@@ -31,6 +31,13 @@ PROHIBITED_PII_KEYS: frozenset[str] = frozenset(
         "nome_completo",
         "produtor_nome",
         "nome_produtor",
+        "nome_trabalhador",
+        "trabalhador_nome",
+        "nome_empregador",
+        "empregador_nome",
+        "ctps",
+        "numero_ctps",
+        "serie_ctps",
         "proprietario",
         "titular",
         "arrendatario",
@@ -148,6 +155,7 @@ _PROHIBITED_KEY_TOKENS: frozenset[str] = frozenset(
         "pasep",
         "nit",
         "cnh",
+        "ctps",
         "cei",
         "caepf",
         "email",
@@ -208,6 +216,9 @@ _ALLOWED_BOOLEAN_COMPOSITE_KEYS: frozenset[str] = frozenset(
         # Flags booleanas do Plano Safra (WBS 3.4); nunca contêm número de CAF/DAP nem código CAR.
         "possui_caf_ativo",
         "possui_car_validado",
+        # Flags booleanas do Segurado Especial (WBS 7.2); nunca contêm número de CAF/DAP nem CNPJ.
+        "possui_caf_ativa",
+        "possui_cnpj_ou_empresa",
     }
 )
 

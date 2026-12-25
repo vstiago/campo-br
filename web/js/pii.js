@@ -16,6 +16,13 @@ export const RURAL_PROHIBITED_KEYS = new Set([
   "titulo_eleitoral",
   "produtor_nome",
   "nome_produtor",
+  "nome_trabalhador",
+  "trabalhador_nome",
+  "nome_empregador",
+  "empregador_nome",
+  "ctps",
+  "numero_ctps",
+  "serie_ctps",
   "proprietario",
   "titular",
   "arrendatario",
@@ -98,6 +105,7 @@ const PROHIBITED_KEY_TOKENS = new Set([
   "pasep",
   "nit",
   "cnh",
+  "ctps",
   "cei",
   "caepf",
   "email",
@@ -153,6 +161,8 @@ const ALLOWED_BOOLEAN_COMPOSITE_KEYS = new Set([
   "exploracao_proprietario_ou_familia",
   "possui_caf_ativo",
   "possui_car_validado",
+  "possui_caf_ativa",
+  "possui_cnpj_ou_empresa",
 ]);
 
 const ALLOWED_OPTIONAL_BOOLEAN_COMPOSITE_KEYS = new Set(["imovel_em_poligono_secas"]);

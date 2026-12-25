@@ -22,7 +22,9 @@ from campo_br.models.irpf_lcdpr import IrpfLcdprInput
 from campo_br.models.municipio import MunicipioAgro
 from campo_br.models.raio_x import RaioXProdutorInput
 from campo_br.models.reforma_rural import ReformaRuralInput
+from campo_br.models.segurado_especial import SeguradoEspecialInput
 from campo_br.models.terra_itr import TerraItrInput
+from campo_br.models.trabalho_rural import TrabalhoRuralInput
 from campo_br.models.zarc import ZarcInput
 from campo_br.rules.calendario_campo import gerar_calendario_campo
 from campo_br.rules.credito_safra import calcular_credito_safra
@@ -30,7 +32,9 @@ from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
 from campo_br.rules.raio_x import calcular_raio_x
 from campo_br.rules.reforma_rural import calcular_reforma_rural
+from campo_br.rules.segurado_especial import avaliar_segurado_especial
 from campo_br.rules.terra_itr import calcular_terra_itr
+from campo_br.rules.trabalho_rural import calcular_trabalho_rural
 from campo_br.rules.zarc import consultar_zarc, descrever_decendio, obter_guia_solos_ad
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -1184,3 +1188,255 @@ def test_parity_calendario_campo() -> None:
         assert py_r.eventos_criticos == js_r["eventos_criticos"], f"{name}.eventos_criticos"
         assert py_r.ics_filename == js_r["ics_filename"], f"{name}.ics_filename"
         assert py_r.ics_content == js_r["ics_content"], f"{name}.ics_content divergiu byte-a-byte"
+
+
+# ---------------------------------------------------------------------------
+# 9. segurado-especial
+# ---------------------------------------------------------------------------
+def test_parity_segurado_especial() -> None:
+    muni_ce = get_municipio(2311306)  # Quixadá/CE
+    limite_4_mf = muni_ce.mf_ha * Decimal("4")
+    cases: list[tuple[str, dict[str, Any]]] = [
+        (
+            "exato_4_mf_120_limites",
+            {
+                "codigo_ibge": "2311306",
+                "area_total_ha": str(limite_4_mf),
+                "pessoas_dia_eventual_ano": 120,
+                "possui_empregado_permanente": False,
+                "dias_atividade_urbana_ano": 120,
+                "possui_cnpj_ou_empresa": False,
+                "outra_fonte_renda_descaracterizante": False,
+                "sexo": "F",
+                "idade_anos": 55,
+                "anos_atividade_rural": 15,
+                "possui_caf_ativa": True,
+                "versao_normativa": "2027-01",
+            },
+        ),
+        (
+            "borda_4_mf_mais_0001",
+            {
+                "codigo_ibge": "2311306",
+                "area_total_ha": str(limite_4_mf + Decimal("0.0001")),
+                "pessoas_dia_eventual_ano": 121,
+                "possui_empregado_permanente": True,
+                "dias_atividade_urbana_ano": 121,
+                "possui_cnpj_ou_empresa": True,
+                "outra_fonte_renda_descaracterizante": True,
+                "sexo": "M",
+                "idade_anos": 59,
+                "anos_atividade_rural": 14,
+                "possui_caf_ativa": False,
+                "versao_normativa": "2026-12",
+            },
+        ),
+    ]
+
+    py_results = [
+        (name, avaliar_segurado_especial(SeguradoEspecialInput.model_validate(raw)))
+        for name, raw in cases
+    ]
+    js_code = """
+    import fs from "node:fs";
+    import { avaliarSeguradoEspecial } from "./web/js/segurado-especial.js";
+
+    const { params, muni, cases } = JSON.parse(fs.readFileSync(0, "utf8"));
+    const out = cases.map((c) => ({
+      name: c.name,
+      res: avaliarSeguradoEspecial(c.input, muni, params, c.input.versao_normativa),
+    }));
+    const rejects = [];
+    for (const [label, patch] of [
+      ["bool_pessoas_dia", { pessoas_dia_eventual_ano: true }],
+      ["empty_idade", { idade_anos: "" }],
+      ["bad_sexo", { sexo: "X" }],
+      ["bad_ibge", { codigo_ibge: "12345" }],
+    ]) {
+      let threw = false;
+      try {
+        avaliarSeguradoEspecial({ ...cases[0].input, ...patch }, muni, params);
+      } catch {
+        threw = true;
+      }
+      rejects.push([label, threw]);
+    }
+    console.log(JSON.stringify({ out, rejects }));
+    """
+    res_node = _run_node(
+        js_code,
+        {
+            "params": PARAMS_PAYLOAD,
+            "muni": _muni_to_js(muni_ce),
+            "cases": [{"name": n, "input": r} for n, r in cases],
+        },
+    )
+
+    for label, threw in res_node["rejects"]:
+        assert threw is True, f"JS segurado-especial deveria rejeitar {label}"
+
+    for (name, py_r), js_row in zip(py_results, res_node["out"], strict=True):
+        js_r = js_row["res"]
+        _assert_same_dec(py_r.modulo_fiscal_ha, js_r["modulo_fiscal_ha"], f"{name}.mf")
+        _assert_same_dec(py_r.limite_4_mf_ha, js_r["limite_4_mf_ha"], f"{name}.limite_4_mf")
+        _assert_same_dec(
+            py_r.modulos_fiscais_exibicao,
+            js_r["modulos_fiscais_exibicao"],
+            f"{name}.modulos_fiscais_exibicao",
+        )
+        assert py_r.dentro_limite_4_mf == js_r["dentro_limite_4_mf"], f"{name}.dentro_limite_4_mf"
+        assert py_r.enquadrado == js_r["enquadrado"], f"{name}.enquadrado"
+        assert py_r.status_enquadramento == js_r["status_enquadramento"], f"{name}.status"
+        assert py_r.riscos_descaracterizacao == js_r["riscos_descaracterizacao"], f"{name}.riscos"
+        assert py_r.elegivel_aposentadoria_rural == js_r["elegivel_aposentadoria_rural"]
+        assert py_r.idade_minima_aposentadoria == js_r["idade_minima_aposentadoria"]
+        assert py_r.meses_carencia_exigidos == js_r["meses_carencia_exigidos"]
+        assert py_r.meses_carencia_estimados == js_r["meses_carencia_estimados"]
+        assert py_r.anos_faltantes_idade == js_r["anos_faltantes_idade"]
+        assert py_r.anos_faltantes_tempo == js_r["anos_faltantes_tempo"]
+        assert py_r.compatibilidade_politicas == js_r["compatibilidade_politicas"]
+        assert py_r.alertas == js_r["alertas"]
+        assert py_r.cross_link_direitos_br == js_r["cross_link_direitos_br"]
+
+
+# ---------------------------------------------------------------------------
+# 10. trabalho-rural
+# ---------------------------------------------------------------------------
+def test_parity_trabalho_rural() -> None:
+    cases: list[tuple[str, dict[str, Any]]] = [
+        (
+            "lavoura_fracao_centavo_safra",
+            {
+                "tipo_atividade": "lavoura",
+                "salario_base_mensal": "1000.00",
+                "horas_noturnas_mes": "10",
+                "divisor_horas_mes": 220,
+                "contrato_safra": True,
+                "meses_safra": 5,
+                "desconto_moradia_pct": "20.00",
+                "desconto_alimentacao_pct": "25.00",
+                "versao_normativa": "2026-12",
+            },
+        ),
+        (
+            "pecuaria_2027_excesso_descontos",
+            {
+                "tipo_atividade": "pecuaria",
+                "salario_base_mensal": "2200.00",
+                "horas_noturnas_mes": "40",
+                "divisor_horas_mes": 220,
+                "contrato_safra": True,
+                "meses_safra": 5,
+                "desconto_moradia_pct": "20.01",
+                "desconto_alimentacao_pct": "25.01",
+                "versao_normativa": "2027-01",
+            },
+        ),
+    ]
+
+    py_results = [
+        (name, calcular_trabalho_rural(TrabalhoRuralInput.model_validate(raw)))
+        for name, raw in cases
+    ]
+    js_code = """
+    import fs from "node:fs";
+    import { calcularTrabalhoRural } from "./web/js/trabalho-rural.js";
+
+    const { params, cases } = JSON.parse(fs.readFileSync(0, "utf8"));
+    const out = cases.map((c) => ({
+      name: c.name,
+      res: calcularTrabalhoRural(c.input, params, c.input.versao_normativa),
+    }));
+    const rejects = [];
+    for (const [label, patch] of [
+      ["bool_divisor", { divisor_horas_mes: true }],
+      ["empty_meses", { meses_safra: "" }],
+      ["bad_atividade", { tipo_atividade: "pesca" }],
+      ["empty_salario", { salario_base_mensal: "" }],
+    ]) {
+      let threw = false;
+      try {
+        calcularTrabalhoRural({ ...cases[0].input, ...patch }, params);
+      } catch {
+        threw = true;
+      }
+      rejects.push([label, threw]);
+    }
+    console.log(JSON.stringify({ out, rejects }));
+    """
+    res_node = _run_node(
+        js_code,
+        {"params": PARAMS_PAYLOAD, "cases": [{"name": n, "input": r} for n, r in cases]},
+    )
+
+    for label, threw in res_node["rejects"]:
+        assert threw is True, f"JS trabalho-rural deveria rejeitar {label}"
+
+    for (name, py_r), js_row in zip(py_results, res_node["out"], strict=True):
+        js_r = js_row["res"]
+        assert py_r.provisional == js_r["provisional"], f"{name}.provisional"
+        assert py_r.janela_noturna_label == js_r["janela_noturna_label"]
+        assert py_r.hora_noturna_minutos == js_r["hora_noturna_minutos"]
+        _assert_same_dec(py_r.valor_hora_normal, js_r["valor_hora_normal"], f"{name}.hora_normal")
+        _assert_same_dec(
+            py_r.valor_adicional_por_hora,
+            js_r["valor_adicional_por_hora"],
+            f"{name}.adicional_hora",
+        )
+        _assert_same_dec(
+            py_r.total_adicional_noturno_mes,
+            js_r["total_adicional_noturno_mes"],
+            f"{name}.total_adicional",
+        )
+        _assert_same_dec(
+            py_r.valor_hora_noturna_total,
+            js_r["valor_hora_noturna_total"],
+            f"{name}.hora_noturna_total",
+        )
+        _assert_same_dec(
+            py_r.teto_moradia_valor,
+            js_r["teto_moradia_valor"],
+            f"{name}.teto_moradia",
+        )
+        _assert_same_dec(
+            py_r.desconto_moradia_valor,
+            js_r["desconto_moradia_valor"],
+            f"{name}.desc_moradia",
+        )
+        assert py_r.desconto_moradia_excede_limite == js_r["desconto_moradia_excede_limite"]
+        _assert_same_dec(
+            py_r.teto_alimentacao_valor,
+            js_r["teto_alimentacao_valor"],
+            f"{name}.teto_alim",
+        )
+        _assert_same_dec(
+            py_r.desconto_alimentacao_valor,
+            js_r["desconto_alimentacao_valor"],
+            f"{name}.desc_alim",
+        )
+        assert py_r.desconto_alimentacao_excede_limite == js_r["desconto_alimentacao_excede_limite"]
+        assert py_r.estimativa_safra is not None and js_r["estimativa_safra"] is not None
+        py_s = py_r.estimativa_safra
+        js_s = js_r["estimativa_safra"]
+        _assert_same_dec(py_s.fgts_mensal_brl, js_s["fgts_mensal_brl"], f"{name}.fgts_mensal")
+        _assert_same_dec(
+            py_s.fgts_total_safra_brl,
+            js_s["fgts_total_safra_brl"],
+            f"{name}.fgts_tot",
+        )
+        _assert_same_dec(
+            py_s.decimo_terceiro_prop_brl,
+            js_s["decimo_terceiro_prop_brl"],
+            f"{name}.decimo_terceiro",
+        )
+        _assert_same_dec(
+            py_s.ferias_mais_terco_prop_brl,
+            js_s["ferias_mais_terco_prop_brl"],
+            f"{name}.ferias_terco",
+        )
+        _assert_same_dec(
+            py_s.total_estimado_rescisao_normal_brl,
+            js_s["total_estimado_rescisao_normal_brl"],
+            f"{name}.total_safra",
+        )
+        assert py_r.alertas == js_r["alertas"], f"{name}.alertas"

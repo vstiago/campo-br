@@ -308,6 +308,70 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
             ),
         ),
     ),
+    RouteSpec(
+        slug="segurado-especial",
+        short_title="Segurado Especial & Aposentadoria Rural",
+        category="Previdência Rural",
+        title="Segurado Especial e Aposentadoria por Idade Rural — campo-br",
+        description=(
+            "Verifique enquadramento exato até 4 módulos fiscais, limite de 120 pessoas-dia "
+            "eventuais e 120 dias urbanos, riscos de descaracterização e aposentadoria rural."
+        ),
+        hero_title="Segurado Especial e aposentadoria por idade rural",
+        hero_description=(
+            "Conferência exata sem arredondamento do limite de 4 módulos fiscais nos 5.573 "
+            "municípios IBGE, requisitos 60H/55M + 15 anos e lista educativa de provas."
+        ),
+        pills=("Limite Exato 4 MF", "60H / 55M · 15 Anos", "120 Dias / Ano"),
+        legal_summary=(
+            "Lei nº 8.213/1991 (art. 11, VII, §§ 9º e 10º; art. 39, I; art. 48, § 1º), "
+            "Decreto nº 3.048/1999 (art. 9º, VII) e Lei nº 13.846/2019."
+        ),
+        faqs=(
+            (
+                "Qual é o limite de auxílio eventual e atividade urbana para Segurado Especial?",
+                "Até 120 pessoas-dia por ano civil de auxílio eventual de terceiros e até "
+                "120 dias por ano civil de atividade urbana remunerada.",
+            ),
+            (
+                "O simulador avalia aposentadoria híbrida ou regras gerais do INSS?",
+                "Não. Ele avalia apenas as regras específicas do Segurado Especial rural; "
+                "para simulações gerais do INSS, acesse o direitos-br.",
+            ),
+        ),
+    ),
+    RouteSpec(
+        slug="trabalho-rural",
+        short_title="Trabalho Rural (Noturno & Safra)",
+        category="Trabalhista Rural",
+        title="Adicional Noturno Rural, Descontos e Safra (Lei 5.889/73) — campo-br",
+        description=(
+            "Calcule adicional noturno rural de 25% (hora cheia 60 min), tetos de moradia "
+            "(20%) e alimentação (25%) sobre o salário mínimo e verbas de contrato de safra."
+        ),
+        hero_title="Trabalho Rural: adicional noturno, descontos e contrato de safra",
+        hero_description=(
+            "Janelas da lavoura (21h-05h) e pecuária (20h-04h), descontos in natura sobre "
+            "o salário mínimo vigente e estimativa exata de FGTS 8%, 13º e férias + 1/3."
+        ),
+        pills=("Adicional 25% · 60 min", "Teto SM 20% / 25%", "FGTS 8% Safra"),
+        legal_summary=(
+            "Lei nº 5.889/1973 (arts. 7º, 9º e 14), Decreto nº 10.854/2021, "
+            "CF/1988 (art. 7º, III), Lei nº 8.036/1990 e CLT (art. 479)."
+        ),
+        faqs=(
+            (
+                "Os descontos de moradia e alimentação incidem sobre o salário contratual?",
+                "Não. Conforme o art. 9º da Lei nº 5.889/1973, os limites de 20% (moradia) "
+                "e 25% (alimentação) incidem sempre sobre o salário mínimo vigente.",
+            ),
+            (
+                "No término normal do contrato de safra há multa de 40% do FGTS?",
+                "Não. A multa de 40% e o aviso prévio não se aplicam ao término normal da "
+                "safra; rescisão antecipada sem justa causa segue o art. 479 da CLT.",
+            ),
+        ),
+    ),
 )
 
 

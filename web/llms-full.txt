@@ -15,6 +15,8 @@ Licença: MIT
 - [Terra, ITR, Módulos Fiscais & Reserva Legal](https://vstiago.github.io/campo-br/terra-itr/): Converta hectares em módulos fiscais nos 5.573 municípios IBGE, verifique imunidade de pequena gleba (30/50/100 ha), Reserva Legal e matriz 6x5 do ITR.
 - [IRPF Rural (Real x 20%) & LCDPR](https://vstiago.github.io/campo-br/irpf-lcdpr/): Compare Resultado Real (sem trava de 30% no prejuízo) e Arbitramento de 20%, simule a redução anual da Lei nº 15.270/2025 e verifique o limite de R$ 4,8M do LCDPR.
 - [Calendário Rural Offline (.ics)](https://vstiago.github.io/campo-br/calendario-campo/): Gere offline seu arquivo .ics compatível com Google/Apple/Outlook contendo FUNRURAL, CBS/CNPJ técnico (provisório), IRPF/LCDPR, Plano Safra, DITR e eSocial.
+- [Segurado Especial & Aposentadoria Rural](https://vstiago.github.io/campo-br/segurado-especial/): Verifique enquadramento exato até 4 módulos fiscais, limite de 120 pessoas-dia eventuais e 120 dias urbanos, riscos de descaracterização e aposentadoria rural.
+- [Trabalho Rural (Noturno & Safra)](https://vstiago.github.io/campo-br/trabalho-rural/): Calcule adicional noturno rural de 25% (hora cheia 60 min), tetos de moradia (20%) e alimentação (25%) sobre o salário mínimo e verbas de contrato de safra.
 
 ## Dados públicos e integridade
 - Base municipal offline com 5.573 municípios IBGE (Módulos Fiscais INCRA, Biomas, Amazônia Legal, SUDENE/Semiárido, S2iD/DOU e AdaptaBrasil).
@@ -78,6 +80,20 @@ Descrição: Gere offline seu arquivo .ics compatível com Google/Apple/Outlook 
 Base normativa: Lei nº 13.606/2018, IN RFB nº 2.110/2022, LC nº 214/2025 (acordo STF provisório), IN RFB DITR anual, IN RFB nº 1.848/2018 (LCDPR) e Lei nº 15.236/2025.
 - **P:** O arquivo .ics contém dados pessoais ou da minha propriedade? **R:** Não. Ele é gerado inteiramente no seu navegador usando apenas ano, perfil genérico, UF e flags booleanas, sem CPF, CNPJ, CAR, CCIR ou nome.
 - **P:** Como importar o calendário no celular ou computador? **R:** Baixe o arquivo .ics gerado e abra-o no Google Agenda, Apple Calendário ou Outlook; todos os eventos e alarmes serão adicionados automaticamente.
+
+### Segurado Especial & Aposentadoria Rural
+Rota: https://vstiago.github.io/campo-br/segurado-especial/
+Descrição: Verifique enquadramento exato até 4 módulos fiscais, limite de 120 pessoas-dia eventuais e 120 dias urbanos, riscos de descaracterização e aposentadoria rural.
+Base normativa: Lei nº 8.213/1991 (art. 11, VII, §§ 9º e 10º; art. 39, I; art. 48, § 1º), Decreto nº 3.048/1999 (art. 9º, VII) e Lei nº 13.846/2019.
+- **P:** Qual é o limite de auxílio eventual e atividade urbana para Segurado Especial? **R:** Até 120 pessoas-dia por ano civil de auxílio eventual de terceiros e até 120 dias por ano civil de atividade urbana remunerada.
+- **P:** O simulador avalia aposentadoria híbrida ou regras gerais do INSS? **R:** Não. Ele avalia apenas as regras específicas do Segurado Especial rural; para simulações gerais do INSS, acesse o direitos-br.
+
+### Trabalho Rural (Noturno & Safra)
+Rota: https://vstiago.github.io/campo-br/trabalho-rural/
+Descrição: Calcule adicional noturno rural de 25% (hora cheia 60 min), tetos de moradia (20%) e alimentação (25%) sobre o salário mínimo e verbas de contrato de safra.
+Base normativa: Lei nº 5.889/1973 (arts. 7º, 9º e 14), Decreto nº 10.854/2021, CF/1988 (art. 7º, III), Lei nº 8.036/1990 e CLT (art. 479).
+- **P:** Os descontos de moradia e alimentação incidem sobre o salário contratual? **R:** Não. Conforme o art. 9º da Lei nº 5.889/1973, os limites de 20% (moradia) e 25% (alimentação) incidem sempre sobre o salário mínimo vigente.
+- **P:** No término normal do contrato de safra há multa de 40% do FGTS? **R:** Não. A multa de 40% e o aviso prévio não se aplicam ao término normal da safra; rescisão antecipada sem justa causa segue o art. 479 da CLT.
 
 ## Política de privacidade e aritmética exata
 - Nenhum dado pessoal ou fundiário (CPF, CNPJ, CAR, CCIR, NIRF/CIB, CAF/DAP, matrícula ou coordenadas privadas) é aceito ou transmitido.

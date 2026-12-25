@@ -20,7 +20,9 @@ from campo_br.params import (
     ItrParams,
     ReformaRuralParams,
     SalarioMinimoParams,
+    SeguradoEspecialParams,
     StatutoryParams,
+    TrabalhoRuralParams,
     list_param_versions,
     load_all_parameter_versions,
     load_params,
@@ -37,6 +39,8 @@ NORMATIVE_SECTIONS = (
     "codigo_florestal",
     "irpf_rural",
     "calendario_rural",
+    "segurado_especial",
+    "trabalho_rural",
 )
 
 OFFICIAL_ITR_MATRIX: tuple[tuple[str, str | None, str, str, str, str, str], ...] = (
@@ -112,6 +116,8 @@ def test_provisional_flags_per_version() -> None:
     assert p27.codigo_florestal.provisional is False
     assert p27.irpf_rural.provisional is True
     assert p27.calendario_rural.provisional is True
+    assert p27.segurado_especial.provisional is False
+    assert p27.trabalho_rural.provisional is False
 
 
 def _funrural_tuple(aliq: FunruralAliquota) -> tuple[Decimal, Decimal, Decimal, Decimal]:
@@ -416,6 +422,33 @@ def test_strict_decimal_and_immutability() -> None:
     bad_cal_date["inicio_plano_safra_dia"] = 30
     with pytest.raises(ValidationError, match="Combinacao invalida"):
         CalendarioRuralParams.model_validate(bad_cal_date)
+
+    # Validações de segurado_especial e trabalho_rural
+    bad_se = params.segurado_especial.model_dump()
+    bad_se["max_pessoas_dia_ano"] = True
+    with pytest.raises(ValidationError):
+        SeguradoEspecialParams.model_validate(bad_se)
+
+    bad_se_mf = params.segurado_especial.model_dump()
+    bad_se_mf["max_modulos_fiscais"] = Decimal("0")
+    with pytest.raises(ValidationError):
+        SeguradoEspecialParams.model_validate(bad_se_mf)
+
+    bad_tr = params.trabalho_rural.model_dump()
+    bad_tr["lavoura_inicio_hora"] = 24
+    with pytest.raises(ValidationError):
+        TrabalhoRuralParams.model_validate(bad_tr)
+
+    bad_tr_win = params.trabalho_rural.model_dump()
+    bad_tr_win["pecuaria_inicio_hora"] = 4
+    bad_tr_win["pecuaria_fim_hora"] = 4
+    with pytest.raises(ValidationError, match="pecuaria_inicio_hora"):
+        TrabalhoRuralParams.model_validate(bad_tr_win)
+
+    bad_tr_desc = params.trabalho_rural.model_dump()
+    bad_tr_desc["desconto_max_moradia_pct"] = Decimal("100.01")
+    with pytest.raises(ValidationError):
+        TrabalhoRuralParams.model_validate(bad_tr_desc)
 
 
 def _assert_no_floats(node: object) -> None:
