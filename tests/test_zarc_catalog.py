@@ -20,6 +20,7 @@ from campo_br.catalog import (
     load_zarc_uf,
     query_zarc,
 )
+from campo_br.catalog.zarc import _uf_from_code_muni
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 ZARC_MODULE_FILE = ROOT_DIR / "src" / "campo_br" / "catalog" / "zarc.py"
@@ -153,52 +154,69 @@ def test_solos_ad1_to_ad6_and_legacy_1_2_3_present() -> None:
         assert "1/2022" in solo_codes[ad_code]["label"]
 
 
-def test_safra_2025_2026_fallback_preserved_without_duplicating_2026_2027() -> None:
-    # Em MA, Girassol tem fallback em 2025/2026 (verificado nos dados oficiais do MAPA).
-    ma_shard = load_zarc_uf("MA", local_dir=WEB_ZARC_DIR, offline=True)
-    assert "2025/2026" in ma_shard["safras"]
-    assert "2026/2027" in ma_shard["safras"]
-
+def test_all_27_ufs_geocodigo_prefix_matches_uf() -> None:
     manifest = get_zarc_manifest()
+    assert manifest.ufs["RN"].municipios_count == 167
+    for uf in sorted(ALL_27_UFS):
+        shard = load_zarc_uf(uf, local_dir=WEB_ZARC_DIR, offline=True)
+        geos: list[int] = shard["g"]
+        assert len(geos) == manifest.ufs[uf].municipios_count
+        for code in geos:
+            assert _uf_from_code_muni(code) == uf, (
+                f"Município {code} com prefixo IBGE incompatível com shard {uf}."
+            )
+
+
+def test_safra_2025_2026_fallback_preserved_without_duplicating_2026_2027() -> None:
+    manifest = get_zarc_manifest()
+    # Em MA, Girassol tem fallback em 2025/2026 (verificado nos dados oficiais do MAPA).
     assert manifest.ufs["MA"].safra_counts.get("2025/2026", 0) > 0
 
-    # Nenhum par (code_muni, cultura) pode misturar 2025/2026 e 2026/2027 no mesmo shard.
-    pairs_2026: set[tuple[int, str]] = set()
-    pairs_2025: set[tuple[int, str]] = set()
-    geos: list[int] = ma_shard["g"]
-    culturas: list[str] = ma_shard["culturas"]
-    safras: list[str] = ma_shard["safras"]
-    for group in ma_shard["d"]:
-        c_idx, sa_idx, _, _, _, _, entries = group
-        safra_val = safras[sa_idx]
-        if safra_val not in ("2026/2027", "2025/2026"):
+    # Nenhum par (code_muni, cultura) pode coexistir em 2025/2026 e 2026/2027 em nenhuma UF.
+    total_fallback_pairs = 0
+    for uf in sorted(ALL_27_UFS):
+        shard = load_zarc_uf(uf, local_dir=WEB_ZARC_DIR, offline=True)
+        safras: list[str] = shard["safras"]
+        if "2025/2026" not in safras:
             continue
-        cult_val = culturas[c_idx]
-        for _, _, _, encoded_map in entries:
-            for part in encoded_map.split("|"):
-                _, munis_expr = part.split(":", 1)
-                prev = 0
-                for tok in munis_expr.split(","):
-                    if "." in tok:
-                        gap_s, len_s = tok.split(".", 1)
-                        start = prev + int(gap_s)
-                        rlen = int(len_s)
-                    else:
-                        start = prev + int(tok)
-                        rlen = 1
-                    end = start + rlen - 1
-                    for gi in range(start, end + 1):
-                        pair = (geos[gi], cult_val)
-                        if safra_val == "2026/2027":
-                            pairs_2026.add(pair)
+        assert "2026/2027" in safras
+        geos: list[int] = shard["g"]
+        culturas: list[str] = shard["culturas"]
+        pairs_2026: set[tuple[int, str]] = set()
+        pairs_2025: set[tuple[int, str]] = set()
+        for group in shard["d"]:
+            c_idx, sa_idx, _, _, _, _, entries = group
+            safra_val = safras[sa_idx]
+            if safra_val not in ("2026/2027", "2025/2026"):
+                continue
+            cult_val = culturas[c_idx]
+            for _, _, _, encoded_map in entries:
+                for part in encoded_map.split("|"):
+                    _, munis_expr = part.split(":", 1)
+                    prev = 0
+                    for tok in munis_expr.split(","):
+                        if "." in tok:
+                            gap_s, len_s = tok.split(".", 1)
+                            start = prev + int(gap_s)
+                            rlen = int(len_s)
                         else:
-                            pairs_2025.add(pair)
-                    prev = end
+                            start = prev + int(tok)
+                            rlen = 1
+                        end = start + rlen - 1
+                        for gi in range(start, end + 1):
+                            pair = (geos[gi], cult_val)
+                            if safra_val == "2026/2027":
+                                pairs_2026.add(pair)
+                            else:
+                                pairs_2025.add(pair)
+                        prev = end
 
-    assert pairs_2025, "Esperado fallback 2025/2026 em MA."
-    assert pairs_2026.isdisjoint(pairs_2025), (
-        "Pares (code_muni, cultura) não devem existir simultaneamente em 2025/2026 e 2026/2027."
-    )
+        total_fallback_pairs += len(pairs_2025)
+        assert pairs_2026.isdisjoint(pairs_2025), (
+            f"UF {uf} contém pares (code_muni, cultura) duplicados entre 2025/2026 e 2026/2027."
+        )
+
+    assert total_fallback_pairs > 0
 
 
 def test_real_agricultural_municipalities_queries() -> None:
@@ -214,6 +232,12 @@ def test_real_agricultural_municipalities_queries() -> None:
     assert all(set(r.decendios).issubset({0, 20, 30, 40}) for r in sorriso_soja)
     assert all(any(v > 0 for v in r.decendios) for r in sorriso_soja)
     assert any(r.solo_system == "ad" for r in sorriso_soja)
+
+    # Sanidade sazonal da soja em Sorriso/MT: janela ativa em set-dez (dec. 27..36)
+    # e zero plantio indicado no período seco / vazio sanitário (dec. 10..24).
+    for row in sorriso_soja:
+        assert all(v == 0 for v in row.decendios[9:24])
+        assert any(v > 0 for v in row.decendios[26:36])
 
     # Filtro por solo AD4 em Sorriso/MT.
     sorriso_ad4 = query_zarc(
@@ -265,7 +289,9 @@ def test_real_agricultural_municipalities_queries() -> None:
         sorriso_soja[0].ciclo = "99"
 
 
-def test_rejects_corrupted_sha256_and_wrong_size_before_decompressing(tmp_path: Path) -> None:
+def test_rejects_corrupted_sha256_and_wrong_size_before_decompressing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     manifest = get_zarc_manifest()
     df_entry = manifest.ufs["DF"]
     bad_dir = tmp_path / "bad_zarc"
@@ -282,12 +308,45 @@ def test_rejects_corrupted_sha256_and_wrong_size_before_decompressing(tmp_path: 
     with pytest.raises(ValueError, match="Tamanho inválido"):
         load_zarc_uf("DF", local_dir=bad_dir, cache_dir=tmp_path / "empty_cache", offline=True)
 
-    # Via env var CAMPO_BR_ZARC_DIR com cópia válida funciona normalmente.
+    # Via env var CAMPO_BR_ZARC_DIR (sem passar local_dir) com cópia válida.
     good_dir = tmp_path / "good_zarc"
     good_dir.mkdir()
     shutil.copy2(WEB_ZARC_DIR / df_entry.filename, good_dir / df_entry.filename)
-    df_payload = load_zarc_uf("DF", local_dir=good_dir, offline=True)
+    monkeypatch.setenv("CAMPO_BR_ZARC_DIR", str(good_dir))
+    df_payload = load_zarc_uf("DF", cache_dir=tmp_path / "empty_cache", offline=True)
     assert df_payload["uf"] == "DF"
+
+
+def test_manifest_validators_reject_newline_traversal_and_mismatch() -> None:
+    manifest = get_zarc_manifest()
+    data = manifest.model_dump()
+    assert any(s.skipped_uf_mismatch_rows == 3 for s in manifest.sources)
+
+    for bad_tag in ("data-zarc-2026.12\n", "data-zarc-../evil", ".hidden", "-dash"):
+        bad = dict(data, release_tag=bad_tag)
+        with pytest.raises(ValidationError, match="release_tag"):
+            ZarcManifest.model_validate(bad)
+
+    bad_filename = dict(data)
+    bad_ufs = dict(data["ufs"])
+    bad_ufs["DF"] = dict(bad_ufs["DF"], filename="zarc-DF.json.gz\n")
+    bad_filename["ufs"] = bad_ufs
+    with pytest.raises(ValidationError, match="shard ZARC inválido"):
+        ZarcManifest.model_validate(bad_filename)
+
+    bad_sha = dict(data)
+    bad_ufs_sha = dict(data["ufs"])
+    bad_ufs_sha["DF"] = dict(bad_ufs_sha["DF"], sha256="z" * 64)
+    bad_sha["ufs"] = bad_ufs_sha
+    with pytest.raises(ValidationError, match="SHA-256 hexadecimal inválido"):
+        ZarcManifest.model_validate(bad_sha)
+
+    bad_key = dict(data)
+    bad_ufs_key = dict(data["ufs"])
+    bad_ufs_key["SP"] = dict(bad_ufs_key["DF"])
+    bad_key["ufs"] = bad_ufs_key
+    with pytest.raises(ValidationError, match="Chave UF inconsistente"):
+        ZarcManifest.model_validate(bad_key)
 
 
 def test_offline_mode_missing_cache_fails_cleanly_and_download_verifies_sha256(
