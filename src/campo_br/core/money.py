@@ -35,11 +35,32 @@ def parse_decimal(value: DecimalInput, *, field_name: str = "valor") -> Decimal:
     if not isinstance(value, str):
         raise TypeError(f"Campo '{field_name}' com tipo inválido: {type(value).__name__}.")
 
-    cleaned = value.strip()
+    if "_" in value:
+        raise ValueError(f"Campo '{field_name}' possui separador '_' inválido.")
+
+    cleaned = value.replace("\u00a0", " ").strip()
+    if not cleaned:
+        raise ValueError(f"Campo '{field_name}' está vazio.")
+
+    sign = ""
+    if cleaned[0] in ("+", "-"):
+        sign = cleaned[0]
+        cleaned = cleaned[1:].strip()
+
     if cleaned.upper().startswith("R$"):
         cleaned = cleaned[2:].strip()
-    cleaned = cleaned.replace(" ", "")
+
     if not cleaned:
+        raise ValueError(f"Campo '{field_name}' está vazio.")
+
+    if cleaned[0] in ("+", "-"):
+        if sign:
+            raise ValueError(f"Campo '{field_name}' possui sinal duplicado.")
+        sign = cleaned[0]
+        cleaned = cleaned[1:].strip()
+
+    cleaned = sign + cleaned.replace(" ", "")
+    if not cleaned or cleaned in ("+", "-"):
         raise ValueError(f"Campo '{field_name}' está vazio.")
 
     if "," in cleaned and "." in cleaned:

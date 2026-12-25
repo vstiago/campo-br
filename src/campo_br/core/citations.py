@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from datetime import date
 from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 AVISO_LEGAL_CAMPO = (
     "Resultado informativo e educacional baseado exclusivamente na legislação federal vigente, "
@@ -15,6 +16,18 @@ AVISO_LEGAL_CAMPO = (
     "financeira. Em emergências climáticas ou desastres, acione a Defesa Civil (199), "
     "Bombeiros (193) ou SAMU (192)."
 )
+
+
+def _validate_https_url(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        raise ValueError("url_oficial não pode ser vazia; omita ou informe None.")
+    parsed = urlsplit(cleaned)
+    if parsed.scheme.lower() != "https" or not parsed.netloc:
+        raise ValueError("url_oficial deve usar exclusivamente o esquema https://.")
+    return cleaned
 
 
 class LegalCitation(BaseModel):
@@ -39,6 +52,11 @@ class LegalCitation(BaseModel):
         default=False,
         description="Indica se a norma ou parâmetro ainda aguarda ato regulamentar definitivo.",
     )
+
+    @field_validator("url_oficial")
+    @classmethod
+    def _check_url_oficial(cls, value: str | None) -> str | None:
+        return _validate_https_url(value)
 
 
 class StatutoryDeadline(BaseModel):
@@ -76,6 +94,11 @@ class ActionStep(BaseModel):
         default=None,
         description="Link oficial do canal de atendimento.",
     )
+
+    @field_validator("url_oficial")
+    @classmethod
+    def _check_url_oficial(cls, value: str | None) -> str | None:
+        return _validate_https_url(value)
 
 
 __all__ = [
