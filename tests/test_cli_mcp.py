@@ -1,0 +1,1159 @@
+"""Testes end-to-end da CLI Click, do servidor MCP v2 read-only e dos manifestos."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+import shutil
+import tomllib
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import pytest
+from click.testing import CliRunner
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.shared.exceptions import MCPError
+from mcp.types import (
+    INVALID_PARAMS,
+    CallToolRequestParams,
+    CallToolResult,
+    GetPromptResult,
+    TextContent,
+)
+
+from campo_br import __version__
+from campo_br.cli import main as cli_main
+from campo_br.mcp_server import (
+    MCP_PROMPT_NAMES,
+    MCP_RESOURCE_URIS,
+    MCP_TOOL_NAMES,
+    create_mcp_server,
+)
+from campo_br.models.funrural import FunruralInput
+from campo_br.models.raio_x import RaioXProdutorInput
+from campo_br.rules.funrural import calcular_funrural
+from campo_br.rules.raio_x import calcular_raio_x
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
+WEB_ZARC_DIR = ROOT_DIR / "web" / "data" / "zarc"
+
+# Códigos IBGE de referência (5.573 municípios embarcado no wheel)
+IBGE_SAO_PAULO = "3550308"
+IBGE_SORRISO_MT = "5107925"
+IBGE_QUIXADA_CE = "2311306"
+IBGE_INEXISTENTE = "9999999"
+
+FAKE_CPF = "123.456.789-00"
+FAKE_CAR = "SP-3550308-0123456789ABCDEF0123456789ABCDEF"
+
+
+def _parse_mcp_tool_json(result: Any) -> dict[str, Any]:
+    assert not result.is_error
+    assert len(result.content) == 1
+    payload = json.loads(result.content[0].text)
+    assert isinstance(payload, dict)
+    return payload
+
+
+def _parse_resource_text(contents: Any) -> dict[str, Any]:
+    assert isinstance(contents, list) and len(contents) == 1
+    item = contents[0]
+    raw = item.content if hasattr(item, "content") else item.text
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8")
+    payload = json.loads(raw)
+    assert isinstance(payload, dict)
+    return payload
+
+
+# ---------------------------------------------------------------------------
+# Manifestos (server.json, glama.json, smithery.yaml)
+# ---------------------------------------------------------------------------
+
+
+def test_manifests_parity_and_schema() -> None:
+    pyproject = tomllib.loads((ROOT_DIR / "pyproject.toml").read_text(encoding="utf-8"))
+    expected_version = pyproject["project"]["version"]
+    assert expected_version == __version__
+    scripts = pyproject["project"]["scripts"]
+    assert scripts["campo-br"] == "campo_br.cli:main"
+    assert scripts["campo-br-mcp"] == "campo_br.mcp_server:run_stdio_cli"
+
+    server_json = json.loads((ROOT_DIR / "server.json").read_text(encoding="utf-8"))
+    assert server_json["name"] == "io.github.vstiago/campo-br"
+    assert server_json["version"] == expected_version
+    assert server_json["repository"]["url"] == "https://github.com/vstiago/campo-br"
+    assert server_json["repository"]["source"] == "github"
+    assert 1 <= len(server_json["description"]) <= 100
+    assert len(server_json["packages"]) == 1
+    pkg = server_json["packages"][0]
+    assert pkg["registryType"] == "pypi"
+    assert pkg["identifier"] == "campo-br"
+    assert pkg["version"] == expected_version
+    assert pkg["runtimeHint"] == "uvx"
+    assert pkg["transport"]["type"] == "stdio"
+    assert pkg["packageArguments"] == [{"type": "positional", "value": "serve"}]
+
+    glama_json = json.loads((ROOT_DIR / "glama.json").read_text(encoding="utf-8"))
+    assert glama_json["$schema"] == "https://glama.ai/mcp/schemas/server.json"
+    assert "vstiago" in glama_json["maintainers"]
+
+    smithery_text = (ROOT_DIR / "smithery.yaml").read_text(encoding="utf-8")
+    assert "type: stdio" in smithery_text
+    assert "command: 'uvx'" in smithery_text
+    assert "args: ['campo-br', 'serve']" in smithery_text
+    assert "CAMPO_BR_OFFLINE" in smithery_text
+    assert "CAMPO_BR_ZARC_DIR" in smithery_text
+
+
+# ---------------------------------------------------------------------------
+# CLI (Click)
+# ---------------------------------------------------------------------------
+
+
+def test_cli_help_and_version() -> None:
+    runner = CliRunner()
+    res_help = runner.invoke(cli_main, ["--help"])
+    assert res_help.exit_code == 0
+    for cmd in (
+        "raio-x",
+        "zarc",
+        "funrural",
+        "reforma-rural",
+        "credito-safra",
+        "terra-itr",
+        "dados",
+        "serve",
+    ):
+        assert cmd in res_help.output
+
+    res_ver = runner.invoke(cli_main, ["--version"])
+    assert res_ver.exit_code == 0
+    assert __version__ in res_ver.output
+
+
+def test_cli_raio_x_human_and_json_matches_engine(tmp_path: Path) -> None:
+    runner = CliRunner()
+    args = [
+        "raio-x",
+        "--code-muni",
+        IBGE_QUIXADA_CE,
+        "--area-ha",
+        "20",
+        "--receita-anual",
+        "55000.00",
+        "--perfil",
+        "pf_familiar_caf",
+        "--params-version",
+        "2027-01",
+        "--zarc-dir",
+        str(tmp_path),
+    ]
+    res_human = runner.invoke(cli_main, args)
+    assert res_human.exit_code == 0, res_human.output
+    assert "Raio-X do Produtor Rural" in res_human.output
+    assert "Quixadá" in res_human.output
+
+    res_json = runner.invoke(cli_main, [*args, "--json"])
+    assert res_json.exit_code == 0, res_json.output
+    cli_data = json.loads(res_json.output)
+
+    direct = calcular_raio_x(
+        RaioXProdutorInput(
+            code_muni=int(IBGE_QUIXADA_CE),
+            area_total_ha=Decimal("20"),
+            receita_bruta_anual_brl=Decimal("55000.00"),
+            perfil_produtor="pf_familiar_caf",
+            params_version="2027-01",
+        ),
+        zarc_local_dir=tmp_path,
+    ).model_dump(mode="json")
+
+    assert cli_data["versao_parametros"] == direct["versao_parametros"]
+    assert cli_data["trilha_recomendada"] == direct["trilha_recomendada"]
+    assert cli_data["terra_itr"]["modulos_fiscais"] == direct["terra_itr"]["modulos_fiscais"]
+    assert (
+        cli_data["funrural"]["comercializacao_total_brl"]
+        == (direct["funrural"]["comercializacao_total_brl"])
+    )
+    assert isinstance(cli_data["funrural"]["comercializacao_total_brl"], str)
+
+
+def test_cli_funrural_exact_decimal_human_and_json() -> None:
+    runner = CliRunner()
+    args = [
+        "funrural",
+        "--perfil",
+        "pf_contribuinte_individual",
+        "--receita-anual",
+        "1000000.01",
+        "--folha-anual",
+        "60000.00",
+        "--pct-jan-fev",
+        "25.50",
+        "--params-version",
+        "2027-01",
+    ]
+    res_human = runner.invoke(cli_main, args)
+    assert res_human.exit_code == 0, res_human.output
+    assert "FUNRURAL 2027" in res_human.output
+    assert "PROVISÓRIO" in res_human.output
+
+    res_json = runner.invoke(cli_main, [*args, "--json"])
+    assert res_json.exit_code == 0, res_json.output
+    data = json.loads(res_json.output)
+    direct = calcular_funrural(
+        FunruralInput(
+            perfil="pf_contribuinte_individual",
+            receita_bruta_anual_brl=Decimal("1000000.01"),
+            folha_salarial_anual_brl=Decimal("60000.00"),
+            percentual_receita_jan_fev_pct=Decimal("25.50"),
+        ),
+        version_or_date="2027-01",
+    ).model_dump(mode="json")
+    assert data == direct
+    assert data["receita_jan_fev_brl"] == "255000.00"
+    assert isinstance(data["comercializacao_total_brl"], str)
+
+
+def test_cli_reforma_rural_credito_safra_terra_itr() -> None:
+    runner = CliRunner()
+
+    # reforma-rural
+    res_ref_h = runner.invoke(
+        cli_main,
+        [
+            "reforma-rural",
+            "--receita-anual",
+            "1800000.00",
+            "--pct-b2b",
+            "80",
+            "--valor-operacao-cp",
+            "100000.00",
+            "--params-version",
+            "2027-01",
+        ],
+    )
+    assert res_ref_h.exit_code == 0, res_ref_h.output
+    assert "Reforma Tributária" in res_ref_h.output
+    res_ref_j = runner.invoke(
+        cli_main,
+        [
+            "reforma-rural",
+            "--receita-anual",
+            "1800000.00",
+            "--pct-b2b",
+            "80",
+            "--valor-operacao-cp",
+            "100000.00",
+            "--params-version",
+            "2027-01",
+            "--json",
+        ],
+    )
+    assert res_ref_j.exit_code == 0, res_ref_j.output
+    ref_data = json.loads(res_ref_j.output)
+    assert ref_data["enquadramento"] == "nao_contribuinte"
+    assert isinstance(ref_data["credito_presumido_operacao_brl"], str)
+
+    # credito-safra
+    cs_args = [
+        "credito-safra",
+        "--code-muni",
+        IBGE_QUIXADA_CE,
+        "--area-ha",
+        "15",
+        "--renda-bruta-anual",
+        "45000.00",
+        "--pct-renda-agro",
+        "90",
+        "--caf-ativo",
+        "--car-validado",
+        "--valor-financiado",
+        "20000.00",
+        "--sistema",
+        "price",
+        "--prazo-meses",
+        "12",
+        "--carencia-meses",
+        "2",
+        "--gs-area-plantada-ha",
+        "2",
+        "--gs-renda-mensal",
+        "1500.00",
+        "--gs-cultura",
+        "milho",
+        "--params-version",
+        "2027-01",
+    ]
+    res_cs_h = runner.invoke(cli_main, cs_args)
+    assert res_cs_h.exit_code == 0, res_cs_h.output
+    assert "Plano Safra" in res_cs_h.output
+    res_cs_j = runner.invoke(cli_main, [*cs_args, "--json"])
+    assert res_cs_j.exit_code == 0, res_cs_j.output
+    cs_data = json.loads(res_cs_j.output)
+    assert cs_data["enquadramento_plano_safra"] == "pronaf"
+    assert cs_data["garantia_safra"]["elegivel"] is True
+    assert isinstance(cs_data["simulacao"]["total_pago_brl"], str)
+
+    # terra-itr
+    itr_args = [
+        "terra-itr",
+        "--code-muni",
+        IBGE_SORRISO_MT,
+        "--area-ha",
+        "1000",
+        "--vtn-total",
+        "10000000.00",
+        "--area-app-rl",
+        "350",
+        "--area-utilizada",
+        "600",
+        "--params-version",
+        "2027-01",
+    ]
+    res_itr_h = runner.invoke(cli_main, itr_args)
+    assert res_itr_h.exit_code == 0, res_itr_h.output
+    assert "Sorriso" in res_itr_h.output
+    res_itr_j = runner.invoke(cli_main, [*itr_args, "--json"])
+    assert res_itr_j.exit_code == 0, res_itr_j.output
+    itr_data = json.loads(res_itr_j.output)
+    assert itr_data["municipio"]["code_muni"] == int(IBGE_SORRISO_MT)
+    assert Decimal(itr_data["itr_devido_brl"]) > Decimal("0")
+
+
+def test_cli_zarc_missing_shard_and_real_shard(tmp_path: Path) -> None:
+    runner = CliRunner()
+    res_missing = runner.invoke(
+        cli_main,
+        ["zarc", "--code-muni", IBGE_SORRISO_MT, "--zarc-dir", str(tmp_path), "--json"],
+    )
+    assert res_missing.exit_code == 0, res_missing.output
+    missing_data = json.loads(res_missing.output)
+    assert missing_data["status"] == "shard_indisponivel"
+
+    if WEB_ZARC_DIR.is_dir():
+        res_ok_h = runner.invoke(
+            cli_main,
+            [
+                "zarc",
+                "--code-muni",
+                IBGE_SORRISO_MT,
+                "--cultura",
+                "soja",
+                "--zarc-dir",
+                str(WEB_ZARC_DIR),
+            ],
+        )
+        assert res_ok_h.exit_code == 0, res_ok_h.output
+        assert "ZARC" in res_ok_h.output
+
+        res_ok_j = runner.invoke(
+            cli_main,
+            [
+                "zarc",
+                "--code-muni",
+                IBGE_SORRISO_MT,
+                "--cultura",
+                "soja",
+                "--zarc-dir",
+                str(WEB_ZARC_DIR),
+                "--json",
+            ],
+        )
+        assert res_ok_j.exit_code == 0, res_ok_j.output
+        ok_data = json.loads(res_ok_j.output)
+        assert ok_data["status"] == "ok"
+        assert ok_data["total_janelas"] > 0
+
+
+def test_cli_dados_status_and_baixar(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runner = CliRunner()
+    cache_dir = tmp_path / "cache"
+    cache_dir.mkdir()
+
+    # Estado inicial sem shards
+    res_st_h = runner.invoke(cli_main, ["dados", "status", "--cache-dir", str(cache_dir)])
+    assert res_st_h.exit_code == 0, res_st_h.output
+    assert "5573 municípios" in res_st_h.output
+    assert "SHA-256: OK" in res_st_h.output
+
+    res_st_j = runner.invoke(cli_main, ["dados", "status", "--cache-dir", str(cache_dir), "--json"])
+    assert res_st_j.exit_code == 0, res_st_j.output
+    st = json.loads(res_st_j.output)
+    assert st["municipios_agro"]["sha256_ok"] is True
+    assert st["municipios_agro"]["row_count"] == 5573
+    assert {item["version"] for item in st["parametros_toml"]} >= {"2026-12", "2027-01"}
+    assert st["zarc"]["cached_ufs"] == 0
+
+    # Shard corrompido detectado sem rede
+    bad_shard = cache_dir / "zarc-DF.json.gz"
+    bad_shard.write_bytes(b"corrupted")
+    res_bad = runner.invoke(cli_main, ["dados", "status", "--cache-dir", str(cache_dir), "--json"])
+    assert res_bad.exit_code == 0, res_bad.output
+    bad_st = json.loads(res_bad.output)
+    df_entry = next(item for item in bad_st["zarc"]["ufs"] if item["uf"] == "DF")
+    assert df_entry["cached"] is True
+    assert df_entry["sha256_ok"] is False
+
+    # Shard válido (se disponível em web/data/zarc)
+    if (WEB_ZARC_DIR / "zarc-DF.json.gz").is_file():
+        shutil.copy2(WEB_ZARC_DIR / "zarc-DF.json.gz", bad_shard)
+        res_good = runner.invoke(
+            cli_main, ["dados", "status", "--cache-dir", str(cache_dir), "--json"]
+        )
+        assert res_good.exit_code == 0, res_good.output
+        good_st = json.loads(res_good.output)
+        df_entry = next(item for item in good_st["zarc"]["ufs"] if item["uf"] == "DF")
+        assert df_entry["sha256_ok"] is True
+
+    # dados baixar sem --uf nem --all
+    res_empty = runner.invoke(cli_main, ["dados", "baixar", "--cache-dir", str(cache_dir)])
+    assert res_empty.exit_code == 2
+
+    # dados baixar respeita CAMPO_BR_OFFLINE=1 (sem rede!)
+    monkeypatch.setenv("CAMPO_BR_OFFLINE", "1")
+    empty_cache = tmp_path / "empty_cache"
+    res_off = runner.invoke(
+        cli_main, ["dados", "baixar", "--uf", "SP", "--cache-dir", str(empty_cache)]
+    )
+    assert res_off.exit_code == 2
+    assert "offline" in res_off.output.lower()
+    monkeypatch.delenv("CAMPO_BR_OFFLINE", raising=False)
+
+    # dados baixar mockado (zero rede)
+    captured: dict[str, Any] = {}
+
+    def _fake_download(
+        ufs: list[str],
+        *,
+        cache_dir: Path | None = None,
+        local_dir: Path | None = None,
+    ) -> dict[str, Path]:
+        captured["ufs"] = list(ufs)
+        return {uf: (cache_dir or tmp_path) / f"zarc-{uf}.json.gz" for uf in ufs}
+
+    monkeypatch.setattr("campo_br.cli.download_zarc_ufs", _fake_download)
+    res_mock = runner.invoke(
+        cli_main,
+        ["dados", "baixar", "--uf", "SP", "--uf", "PR", "--cache-dir", str(cache_dir), "--json"],
+    )
+    assert res_mock.exit_code == 0, res_mock.output
+    assert captured["ufs"] == ["SP", "PR"]
+    mock_data = json.loads(res_mock.output)
+    assert mock_data["total"] == 2
+    assert set(mock_data["shards"]) == {"SP", "PR"}
+
+    res_all = runner.invoke(cli_main, ["dados", "baixar", "--all", "--cache-dir", str(cache_dir)])
+    assert res_all.exit_code == 0, res_all.output
+    assert len(captured["ufs"]) == 27
+
+
+def test_cli_serve_invokes_stdio(monkeypatch: pytest.MonkeyPatch) -> None:
+    called = {"count": 0}
+    monkeypatch.setattr(
+        "campo_br.cli.run_stdio",
+        lambda: called.__setitem__("count", called["count"] + 1),
+    )
+    runner = CliRunner()
+    res = runner.invoke(cli_main, ["serve"])
+    assert res.exit_code == 0
+    assert called["count"] == 1
+
+
+def test_cli_zero_pii_and_error_hygiene() -> None:
+    runner = CliRunner()
+
+    # CPF em campo textual não é ecoado nem gera traceback
+    res_cpf = runner.invoke(
+        cli_main, ["zarc", "--code-muni", IBGE_SAO_PAULO, "--cultura", FAKE_CPF]
+    )
+    assert res_cpf.exit_code == 2
+    assert FAKE_CPF not in res_cpf.output
+    assert "Traceback" not in res_cpf.output
+
+    # CAR em campo textual não é ecoado
+    res_car = runner.invoke(
+        cli_main, ["zarc", "--code-muni", IBGE_SAO_PAULO, "--cultura", FAKE_CAR]
+    )
+    assert res_car.exit_code == 2
+    assert FAKE_CAR not in res_car.output
+    assert "Traceback" not in res_car.output
+
+    # Município inexistente
+    res_ibge = runner.invoke(
+        cli_main, ["terra-itr", "--code-muni", IBGE_INEXISTENTE, "--area-ha", "10"]
+    )
+    assert res_ibge.exit_code == 2
+    assert "Traceback" not in res_ibge.output
+
+    # Decimal inválido
+    res_dec = runner.invoke(
+        cli_main,
+        ["funrural", "--perfil", "pj_rural", "--receita-anual", "abc"],
+    )
+    assert res_dec.exit_code == 2
+    assert "Traceback" not in res_dec.output
+
+
+# ---------------------------------------------------------------------------
+# Servidor MCP v2 (9 tools, 4 prompts, 3 resources)
+# ---------------------------------------------------------------------------
+
+
+def test_mcp_annotations_prompts_and_resources_catalog() -> None:
+    async def _run() -> None:
+        server = create_mcp_server()
+        tools = await server.list_tools()
+        assert len(tools) == 9
+        assert tuple(t.name for t in tools) == MCP_TOOL_NAMES
+        for tool in tools:
+            assert tool.annotations is not None
+            assert tool.annotations.read_only_hint is True
+            assert tool.annotations.destructive_hint is False
+            assert tool.annotations.idempotent_hint is True
+            assert tool.annotations.open_world_hint is False
+            assert tool.input_schema.get("additionalProperties") is False
+
+        prompts = await server.list_prompts()
+        assert len(prompts) == 4
+        assert tuple(p.name for p in prompts) == MCP_PROMPT_NAMES
+
+        resources = await server.list_resources()
+        assert len(resources) == 3
+        assert tuple(str(r.uri) for r in resources) == MCP_RESOURCE_URIS
+
+    asyncio.run(_run())
+
+
+def test_mcp_invoke_all_9_tools_end_to_end(tmp_path: Path) -> None:
+    zarc_dir = WEB_ZARC_DIR if WEB_ZARC_DIR.is_dir() else tmp_path
+
+    async def _run() -> None:
+        server = create_mcp_server(zarc_local_dir=zarc_dir)
+
+        # 1. raio_x_produtor
+        r1 = _parse_mcp_tool_json(
+            await server.call_tool(
+                "raio_x_produtor",
+                {
+                    "entrada": {
+                        "code_muni": IBGE_QUIXADA_CE,
+                        "area_total_ha": "20",
+                        "receita_bruta_anual_brl": "55000.00",
+                        "perfil_produtor": "pf_familiar_caf",
+                        "params_version": "2027-01",
+                    }
+                },
+            )
+        )
+        assert r1["trilha_recomendada"] == "familiar"
+        assert r1["versao_parametros"] == "2027-01"
+        assert isinstance(r1["funrural"]["comercializacao_total_brl"], str)
+
+        # 2. consultar_zarc
+        r2 = _parse_mcp_tool_json(
+            await server.call_tool(
+                "consultar_zarc",
+                {
+                    "entrada": {
+                        "code_muni": IBGE_SORRISO_MT,
+                        "cultura": "soja",
+                    }
+                },
+            )
+        )
+        expected_status = "ok" if WEB_ZARC_DIR.is_dir() else "shard_indisponivel"
+        assert r2["status"] == expected_status
+        assert r2["clima_online"]["status"] == "desabilitado"
+
+        # 3. comparar_funrural (Decimal exato via string!)
+        r3 = _parse_mcp_tool_json(
+            await server.call_tool(
+                "comparar_funrural",
+                {
+                    "entrada": {
+                        "perfil": "pf_contribuinte_individual",
+                        "receita_bruta_anual_brl": "1000000.01",
+                        "folha_salarial_anual_brl": "60000.00",
+                        "percentual_receita_jan_fev_pct": "25.50",
+                    },
+                    "data_referencia": "2027-01",
+                },
+            )
+        )
+        assert r3["ano_referencia"] == 2027
+        assert r3["receita_jan_fev_brl"] == "255000.00"
+        assert r3["aliquota_mar_dez_provisoria"] is True
+
+        # 4. simular_reforma_rural
+        r4 = _parse_mcp_tool_json(
+            await server.call_tool(
+                "simular_reforma_rural",
+                {
+                    "entrada": {
+                        "tipo_pessoa": "pf",
+                        "receita_bruta_anual_brl": "1800000.00",
+                        "percentual_vendas_b2b_coop_pct": "80",
+                        "valor_operacao_credito_presumido_brl": "100000.00",
+                    },
+                    "data_referencia": "2027-01",
+                },
+            )
+        )
+        assert r4["enquadramento"] == "nao_contribuinte"
+        assert isinstance(r4["credito_presumido_operacao_brl"], str)
+
+        # 5. simular_credito_safra
+        r5 = _parse_mcp_tool_json(
+            await server.call_tool(
+                "simular_credito_safra",
+                {
+                    "entrada": {
+                        "code_muni": IBGE_QUIXADA_CE,
+                        "area_total_ha": "15",
+                        "renda_bruta_anual_brl": "45000.00",
+                        "pct_renda_agropecuaria": "90",
+                        "possui_caf_ativo": True,
+                        "possui_car_validado": True,
+                        "valor_financiado_brl": "20000.00",
+                        "sistema_amortizacao": "sac",
+                        "prazo_total_meses": 12,
+                        "carencia_meses": 2,
+                        "area_plantada_garantia_safra_ha": "2",
+                        "renda_familiar_mensal_brl": "1500.00",
+                        "cultura_garantia_safra": "milho",
+                    },
+                    "data_referencia": "2027-01",
+                },
+            )
+        )
+        assert r5["enquadramento_plano_safra"] == "pronaf"
+        assert r5["garantia_safra"]["elegivel"] is True
+
+        # 6. calcular_terra_itr (valida ausência de shadowing!)
+        r6 = _parse_mcp_tool_json(
+            await server.call_tool(
+                "calcular_terra_itr",
+                {
+                    "entrada": {
+                        "code_muni": IBGE_SORRISO_MT,
+                        "area_total_ha": "1000",
+                        "vtn_total_brl": "10000000.00",
+                        "area_app_rl_protegida_ha": "350",
+                        "area_utilizada_ha": "600",
+                    },
+                    "data_referencia": "2027-01",
+                },
+            )
+        )
+        assert r6["municipio"]["code_muni"] == int(IBGE_SORRISO_MT)
+        assert Decimal(r6["itr_devido_brl"]) > Decimal("0")
+
+        # 7. consultar_municipio_agro (direta e busca por nome/UF)
+        r7_direct = _parse_mcp_tool_json(
+            await server.call_tool(
+                "consultar_municipio_agro",
+                {"entrada": {"code_muni": IBGE_SORRISO_MT}},
+            )
+        )
+        assert r7_direct["total"] == 1
+        assert r7_direct["resultados"][0]["uf"] == "MT"
+
+        r7_search = _parse_mcp_tool_json(
+            await server.call_tool(
+                "consultar_municipio_agro",
+                {"entrada": {"query": "ribeirao preto", "uf": "SP", "limit": 5}},
+            )
+        )
+        assert r7_search["total"] >= 1
+        assert any(item["name"] == "Ribeirão Preto" for item in r7_search["resultados"])
+
+        # 8. listar_culturas_zarc_municipio
+        if WEB_ZARC_DIR.is_dir():
+            r8 = _parse_mcp_tool_json(
+                await server.call_tool(
+                    "listar_culturas_zarc_municipio",
+                    {"entrada": {"code_muni": IBGE_SORRISO_MT}},
+                )
+            )
+            assert r8["total_culturas"] > 0
+            assert "Soja" in r8["culturas"] or any("soja" in c.lower() for c in r8["culturas"])
+        else:
+            with pytest.raises(ToolError, match="campo-br dados baixar"):
+                await server.call_tool(
+                    "listar_culturas_zarc_municipio",
+                    {"entrada": {"code_muni": IBGE_SORRISO_MT}},
+                )
+
+    asyncio.run(_run())
+
+
+def test_mcp_error_cases_and_zero_pii_no_echo(tmp_path: Path) -> None:
+    async def _run() -> None:
+        server = create_mcp_server(zarc_local_dir=tmp_path)
+
+        # Município inexistente
+        with pytest.raises(ToolError):
+            await server.call_tool(
+                "calcular_terra_itr",
+                {"entrada": {"code_muni": IBGE_INEXISTENTE, "area_total_ha": "50"}},
+            )
+        with pytest.raises(ToolError):
+            await server.call_tool(
+                "consultar_municipio_agro",
+                {"entrada": {"code_muni": IBGE_INEXISTENTE}},
+            )
+
+        # Chave proibida CPF
+        with pytest.raises(ToolError) as exc_cpf_key:
+            await server.call_tool(
+                "calcular_terra_itr",
+                {
+                    "entrada": {
+                        "code_muni": IBGE_SAO_PAULO,
+                        "area_total_ha": "50",
+                        "cpf": FAKE_CPF,
+                    }
+                },
+            )
+        assert FAKE_CPF not in str(exc_cpf_key.value)
+
+        # PII em texto livre (CAR e CPF)
+        with pytest.raises(ToolError) as exc_car_txt:
+            await server.call_tool(
+                "consultar_municipio_agro",
+                {"entrada": {"query": FAKE_CAR}},
+            )
+        assert FAKE_CAR not in str(exc_car_txt.value)
+
+        with pytest.raises(ToolError) as exc_ref_pii:
+            await server.call_tool(
+                "comparar_funrural",
+                {
+                    "entrada": {
+                        "perfil": "pf_contribuinte_individual",
+                        "receita_bruta_anual_brl": "100000",
+                    },
+                    "data_referencia": FAKE_CPF,
+                },
+            )
+        assert FAKE_CPF not in str(exc_ref_pii.value)
+
+        # Consulta online explicitamente recusada para garantir openWorldHint=False
+        with pytest.raises(ToolError, match="openWorldHint=false"):
+            await server.call_tool(
+                "consultar_zarc",
+                {"entrada": {"code_muni": IBGE_SORRISO_MT, "incluir_clima_online": True}},
+            )
+        with pytest.raises(ToolError, match="openWorldHint=false"):
+            await server.call_tool(
+                "raio_x_produtor",
+                {
+                    "entrada": {
+                        "code_muni": IBGE_SORRISO_MT,
+                        "area_total_ha": "100",
+                        "receita_bruta_anual_brl": "100000",
+                        "perfil_produtor": "pf_produtor",
+                        "incluir_clima_online": True,
+                    }
+                },
+            )
+
+        # Shard ausente em listar_culturas_zarc_municipio
+        with pytest.raises(ToolError, match="campo-br dados baixar --uf MT"):
+            await server.call_tool(
+                "listar_culturas_zarc_municipio",
+                {"entrada": {"code_muni": IBGE_SORRISO_MT}},
+            )
+
+        # Float rejeitado em favor de string decimal exata
+        with pytest.raises(ToolError):
+            await server.call_tool(
+                "comparar_funrural",
+                {
+                    "entrada": {
+                        "perfil": "pf_contribuinte_individual",
+                        "receita_bruta_anual_brl": 100000.55,
+                    }
+                },
+            )
+
+    asyncio.run(_run())
+
+
+def test_mcp_prompts_and_resources_end_to_end() -> None:
+    async def _run() -> None:
+        server = create_mcp_server()
+
+        # 4 prompts
+        for prompt_name, args in (
+            ("planejar_safra_familiar", {"code_muni": IBGE_QUIXADA_CE}),
+            ("comparar_funrural_2027", {"perfil": "pj_rural"}),
+            ("avaliar_reforma_tributaria_rural", {"tipo_pessoa": "pf"}),
+            ("checar_zarc_e_risco_climatico", {"code_muni": IBGE_SORRISO_MT}),
+        ):
+            res = await server.get_prompt(prompt_name, args)
+            assert isinstance(res, GetPromptResult)
+            assert len(res.messages) == 1
+            msg_content = res.messages[0].content
+            assert isinstance(msg_content, TextContent)
+            text = msg_content.text
+            assert "PII" in text
+            assert "NUNCA peça" in text
+            assert "Aviso obrigatório" in text
+
+        # Rejeição Zero-PII em prompt sem ecoar PII (MCPError INVALID_PARAMS)
+        with pytest.raises(MCPError) as exc_prompt:
+            await server.get_prompt("planejar_safra_familiar", {"cultura_principal": FAKE_CPF})
+        assert exc_prompt.value.code == INVALID_PARAMS
+        assert "Zero-PII" in str(exc_prompt.value)
+        assert FAKE_CPF not in str(exc_prompt.value)
+
+        # 2 resources + glossário (3 resources no total)
+        params_payload = _parse_resource_text(
+            await server.read_resource("campo://parametros/vigentes")
+        )
+        assert "2026-12" in params_payload["versoes_disponiveis"]
+        assert "2027-01" in params_payload["versoes_disponiveis"]
+        assert "parametros_ativos" in params_payload
+        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", params_payload["data_consulta"])
+
+        zarc_payload = _parse_resource_text(await server.read_resource("campo://zarc/manifesto"))
+        assert zarc_payload["resumo"]["total_ufs"] == 27
+        assert len(zarc_payload["manifesto"]["ufs"]) == 27
+
+        glossario_payload = _parse_resource_text(await server.read_resource("campo://glossario"))
+        assert glossario_payload["total_termos"] >= 19
+        assert "aviso_legal" in glossario_payload
+        gloss_text = " ".join(
+            f"{item['termo']} {item['definicao']}" for item in glossario_payload["termos"]
+        )
+        for required_term in (
+            "Módulo Fiscal",
+            "Pequena Gleba",
+            "Reserva Legal",
+            "VTN / VTNt",
+            "Grau de Utilização",
+            "FUNRURAL",
+            "Segurado Especial",
+            "SENAR",
+            "RAT / FAP",
+            "LC nº 214/2025",
+            "Crédito Presumido",
+            "CNPJ Técnico",
+            "PRONAF",
+            "PRONAMP",
+            "PROAGRO",
+            "Garantia-Safra",
+            "ZARC",
+            "AD1-AD6",
+            "S2iD",
+            "AdaptaBrasil",
+        ):
+            assert required_term in gloss_text
+
+    asyncio.run(_run())
+
+
+def test_mcp_status_dados_campo_no_host_paths(tmp_path: Path) -> None:
+    async def _run() -> None:
+        server = create_mcp_server(zarc_cache_dir=tmp_path, zarc_local_dir=tmp_path)
+        payload = _parse_mcp_tool_json(await server.call_tool("status_dados_campo", {}))
+        assert payload["municipios_agro"]["sha256_ok"] is True
+        assert payload["municipios_agro"]["row_count"] == 5573
+        assert {item["version"] for item in payload["parametros_toml"]} >= {"2026-12", "2027-01"}
+        assert "cache_dir" not in payload["zarc"]
+        assert "local_dir" not in payload["zarc"]
+        assert str(tmp_path) not in json.dumps(payload)
+        assert "aviso_legal" in payload
+
+    asyncio.run(_run())
+
+
+def test_click_pii_error_redaction_and_non_regex_scrubbing() -> None:
+    runner = CliRunner()
+    secret_name = "Joao da Silva"
+    secret_farm = "Fazenda Boa Vista"
+
+    for args in (
+        ["funrural", "--perfil", FAKE_CPF, "--receita-anual", "100"],
+        [
+            "funrural",
+            "--perfil",
+            "pf_contribuinte_individual",
+            "--receita-anual",
+            "100",
+            "--ano-referencia",
+            FAKE_CPF,
+        ],
+        [
+            "raio-x",
+            "--code-muni",
+            IBGE_SAO_PAULO,
+            "--area-ha",
+            "10",
+            "--receita-anual",
+            "100",
+            "--perfil",
+            FAKE_CPF,
+        ],
+        [
+            "credito-safra",
+            "--code-muni",
+            IBGE_SAO_PAULO,
+            "--area-ha",
+            "10",
+            "--renda-bruta-anual",
+            "100",
+            "--pct-renda-agro",
+            "100",
+            "--prazo-meses",
+            FAKE_CPF,
+        ],
+        ["reforma-rural", "--receita-anual", "100", "--tipo-pessoa", FAKE_CPF],
+        ["funrural", "--cpf", FAKE_CPF],
+        ["zarc", "--code-muni", IBGE_SAO_PAULO, "--data-referencia", secret_name],
+        [
+            "funrural",
+            "--perfil",
+            "pj_rural",
+            "--receita-anual",
+            "100",
+            "--params-version",
+            secret_farm,
+        ],
+        ["dados", "baixar", "--uf", secret_name],
+        ["terra-itr", "--code-muni", secret_name, "--area-ha", "10"],
+        ["zarc", "--code-muni", IBGE_SAO_PAULO, "--cultura", "soja\x00"],
+    ):
+        res = runner.invoke(cli_main, args)
+        assert res.exit_code == 2, f"Expected exit 2 for {args}, got {res.exit_code}: {res.output}"
+        assert FAKE_CPF not in res.output
+        assert secret_name not in res.output
+        assert secret_farm not in res.output
+        assert "--cpf" not in res.output
+        assert "Traceback" not in res.output
+
+
+def test_mcp_top_level_extra_forbid_all_9_tools(tmp_path: Path) -> None:
+    async def _run() -> None:
+        server = create_mcp_server(zarc_local_dir=tmp_path)
+        valid_entries: dict[str, dict[str, Any]] = {
+            "raio_x_produtor": {
+                "entrada": {
+                    "code_muni": IBGE_QUIXADA_CE,
+                    "area_total_ha": "20",
+                    "receita_bruta_anual_brl": "50000",
+                    "perfil_produtor": "pf_familiar_caf",
+                }
+            },
+            "consultar_zarc": {"entrada": {"code_muni": IBGE_SORRISO_MT}},
+            "comparar_funrural": {
+                "entrada": {
+                    "perfil": "pj_rural",
+                    "receita_bruta_anual_brl": "100000",
+                }
+            },
+            "simular_reforma_rural": {"entrada": {"receita_bruta_anual_brl": "100000"}},
+            "simular_credito_safra": {
+                "entrada": {
+                    "code_muni": IBGE_QUIXADA_CE,
+                    "area_total_ha": "15",
+                    "renda_bruta_anual_brl": "40000",
+                    "pct_renda_agropecuaria": "100",
+                }
+            },
+            "calcular_terra_itr": {
+                "entrada": {"code_muni": IBGE_SORRISO_MT, "area_total_ha": "100"}
+            },
+            "consultar_municipio_agro": {"entrada": {"code_muni": IBGE_SORRISO_MT}},
+            "listar_culturas_zarc_municipio": {"entrada": {"code_muni": IBGE_SORRISO_MT}},
+            "status_dados_campo": {},
+        }
+        assert tuple(valid_entries.keys()) == MCP_TOOL_NAMES
+        for tool_name, base_args in valid_entries.items():
+            req = CallToolRequestParams(name=tool_name, arguments={**base_args, "cpf": FAKE_CPF})
+            wire_res = await server._handle_call_tool(None, req)  # type: ignore[arg-type]
+            assert isinstance(wire_res, CallToolResult)
+            assert wire_res.is_error is True
+            err_text = wire_res.content[0].text  # type: ignore[union-attr]
+            assert FAKE_CPF not in err_text
+
+    asyncio.run(_run())
+
+
+def test_mcp_non_regex_pii_path_scrub_and_edge_cases(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    secret_name = "Joao da Silva"
+    secret_farm = "Fazenda Boa Vista"
+    secret_path = "/home/secret/path/zarc-MT.json.gz"
+
+    def _boom(*args: Any, **kwargs: Any) -> Any:
+        raise ValueError(
+            f"SHA-256 inválido para shard ZARC MT (local:{secret_path}): esperado aaa, obtido bbb."
+        )
+
+    monkeypatch.setattr("campo_br.mcp_server._consultar_zarc", _boom)
+
+    async def _run() -> None:
+        server = create_mcp_server(zarc_local_dir=tmp_path)
+
+        # Caminho absoluto vazado por shard corrompido é omitido
+        with pytest.raises(ToolError) as exc_path:
+            await server.call_tool("consultar_zarc", {"entrada": {"code_muni": IBGE_SORRISO_MT}})
+        assert secret_path not in str(exc_path.value)
+        assert "SHA-256" in str(exc_path.value)
+
+        # Nomes próprios não-regex não são ecoados em erros MCP
+        with pytest.raises(ToolError) as exc_itr:
+            await server.call_tool(
+                "calcular_terra_itr",
+                {
+                    "entrada": {"code_muni": secret_name, "area_total_ha": "100"},
+                    "data_referencia": secret_farm,
+                },
+            )
+        assert secret_name not in str(exc_itr.value)
+        assert secret_farm not in str(exc_itr.value)
+
+        with pytest.raises(ToolError) as exc_rx:
+            await server.call_tool(
+                "raio_x_produtor",
+                {
+                    "entrada": {
+                        "code_muni": IBGE_QUIXADA_CE,
+                        "area_total_ha": "20",
+                        "receita_bruta_anual_brl": "50000",
+                        "perfil_produtor": "pf_familiar_caf",
+                        "params_version": secret_farm,
+                    }
+                },
+            )
+        assert secret_farm not in str(exc_rx.value)
+
+        # consultar_municipio_agro vazio
+        with pytest.raises(ToolError, match="code_muni"):
+            await server.call_tool("consultar_municipio_agro", {"entrada": {}})
+
+        # Caractere de controle nulo em cultura
+        with pytest.raises(ToolError, match="controle"):
+            await server.call_tool(
+                "consultar_zarc",
+                {"entrada": {"code_muni": IBGE_SORRISO_MT, "cultura": "soja\x00"}},
+            )
+
+        # data_referencia inválida (não-regex) em comparar_funrural
+        with pytest.raises(ToolError) as exc_ver:
+            await server.call_tool(
+                "comparar_funrural",
+                {
+                    "entrada": {"perfil": "pj_rural", "receita_bruta_anual_brl": "100000"},
+                    "data_referencia": secret_name,
+                },
+            )
+        assert secret_name not in str(exc_ver.value)
+        assert "2026-12" in str(exc_ver.value)
+
+    asyncio.run(_run())
+
+
+def test_cli_mcp_raio_x_full_equality_and_extra_flags(tmp_path: Path) -> None:
+    runner = CliRunner()
+    cli_res = runner.invoke(
+        cli_main,
+        [
+            "raio-x",
+            "--code-muni",
+            IBGE_QUIXADA_CE,
+            "--area-ha",
+            "20",
+            "--receita-anual",
+            "55000.00",
+            "--perfil",
+            "pf_familiar_caf",
+            "--params-version",
+            "2027-01",
+            "--zarc-dir",
+            str(tmp_path),
+            "--json",
+        ],
+    )
+    assert cli_res.exit_code == 0, cli_res.output
+    cli_data = json.loads(cli_res.output)
+
+    async def _call_mcp() -> dict[str, Any]:
+        server = create_mcp_server(zarc_local_dir=tmp_path)
+        return _parse_mcp_tool_json(
+            await server.call_tool(
+                "raio_x_produtor",
+                {
+                    "entrada": {
+                        "code_muni": IBGE_QUIXADA_CE,
+                        "area_total_ha": "20",
+                        "receita_bruta_anual_brl": "55000.00",
+                        "perfil_produtor": "pf_familiar_caf",
+                        "params_version": "2027-01",
+                    }
+                },
+            )
+        )
+
+    mcp_data = asyncio.run(_call_mcp())
+    assert cli_data == mcp_data
+
+    # reforma-rural --optar-regime-regular
+    res_opt = runner.invoke(
+        cli_main,
+        [
+            "reforma-rural",
+            "--receita-anual",
+            "1000000.00",
+            "--optar-regime-regular",
+            "--params-version",
+            "2027-01",
+            "--json",
+        ],
+    )
+    assert res_opt.exit_code == 0, res_opt.output
+    assert json.loads(res_opt.output)["enquadramento"] == "contribuinte_optante_voluntario"
+
+    # credito-safra --praticas-sustentaveis, --sem-descontos-sustentaveis, --proagro-zarc
+    res_cs = runner.invoke(
+        cli_main,
+        [
+            "credito-safra",
+            "--code-muni",
+            IBGE_QUIXADA_CE,
+            "--area-ha",
+            "15",
+            "--renda-bruta-anual",
+            "45000.00",
+            "--pct-renda-agro",
+            "90",
+            "--car-validado",
+            "--praticas-sustentaveis",
+            "--sem-descontos-sustentaveis",
+            "--proagro-zarc",
+            "sim",
+            "--params-version",
+            "2027-01",
+            "--json",
+        ],
+    )
+    assert res_cs.exit_code == 0, res_cs.output
+    cs_data = json.loads(res_cs.output)
+    assert Decimal(cs_data["simulacao"]["desconto_total_aplicado_pp"]) == Decimal("0")
+    assert cs_data["proagro"]["enquadrado_zarc"] is True
+
+    # dados status humano inclui aviso legal
+    res_st = runner.invoke(cli_main, ["dados", "status", "--cache-dir", str(tmp_path)])
+    assert res_st.exit_code == 0, res_st.output
+    assert "Aviso:" in res_st.output

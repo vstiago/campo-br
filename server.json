@@ -1,0 +1,47 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.vstiago/campo-br",
+  "title": "campo-br",
+  "description": "Zero-PII BR rural tools: Raio-X, ZARC, FUNRURAL 2027, LC 214, Plano Safra, PROAGRO & ITR.",
+  "version": "0.1.0",
+  "websiteUrl": "https://vstiago.github.io/campo-br/",
+  "repository": {
+    "url": "https://github.com/vstiago/campo-br",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "campo-br",
+      "version": "0.1.0",
+      "runtimeHint": "uvx",
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "serve"
+        }
+      ],
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "CAMPO_BR_OFFLINE",
+          "description": "Set to 1 to force strict offline mode with zero outbound network requests.",
+          "format": "string",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "1"
+        },
+        {
+          "name": "CAMPO_BR_ZARC_DIR",
+          "description": "Optional directory path containing downloaded per-state (UF) ZARC .json.gz shards.",
+          "format": "filepath",
+          "isRequired": false,
+          "isSecret": false
+        }
+      ]
+    }
+  ]
+}

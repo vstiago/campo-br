@@ -1,0 +1,21 @@
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties:
+      offline:
+        type: boolean
+        default: true
+        description: Sets CAMPO_BR_OFFLINE=1 (MCP tools are always strictly offline; this also blocks CLI shard downloads).
+      zarcDir:
+        type: string
+        description: Optional local directory path containing per-state (UF) ZARC .json.gz shards.
+  commandFunction: |-
+    (config) => ({
+      command: 'uvx',
+      args: ['campo-br', 'serve'],
+      env: {
+        ...(config.offline === false ? {} : { CAMPO_BR_OFFLINE: '1' }),
+        ...(config.zarcDir ? { CAMPO_BR_ZARC_DIR: config.zarcDir } : {})
+      }
+    })
