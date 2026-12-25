@@ -339,3 +339,26 @@ irpf_lcdpr_mes = 5
 provisional = true
 legal_basis = "Lei nº 13.606/2018; IN RFB nº 2.110/2022 (opção FUNRURAL); acordo STF 21/12/2026 (CBS/CNPJ técnico em 01/03/2027, provisório); IN RFB DITR anual; IN RFB nº 1.848/2018 e nº 1.903/2019 (LCDPR); MCR/Plano Safra"
 
+[segurado_especial]
+max_modulos_fiscais = "4.0"
+max_pessoas_dia_ano = 120
+max_dias_atividade_urbana_ano = 120
+idade_aposentadoria_homem = 60
+idade_aposentadoria_mulher = 55
+carencia_meses = 180
+provisional = false
+legal_basis = "Lei nº 8.213/1991 (art. 11, VII; § 9º; art. 39, I; art. 48, § 1º); Decreto nº 3.048/1999 (art. 9º, VII); Lei nº 13.846/2019 (autodeclaração rural)"
+
+[trabalho_rural]
+adicional_noturno_pct = "25.00"
+hora_noturna_minutos = 60
+lavoura_inicio_hora = 21
+lavoura_fim_hora = 5
+pecuaria_inicio_hora = 20
+pecuaria_fim_hora = 4
+divisor_mensal_padrao = 220
+desconto_max_moradia_pct = "20.00"
+desconto_max_alimentacao_pct = "25.00"
+fgts_pct = "8.00"
+provisional = false
+legal_basis = "Lei nº 5.889/1973 (arts. 7º, 9º e 14); Decreto nº 10.854/2021; CF/1988 (art. 7º, III); Lei nº 8.036/1990; CLT (art. 479)"

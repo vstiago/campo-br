@@ -381,6 +381,30 @@
         "legal_basis": "Decreto nº 12.797/2025 (Salário Mínimo Nacional vigente em 2026)",
         "provisional": false,
         "valor": "1621.00"
+      },
+      "segurado_especial": {
+        "carencia_meses": 180,
+        "idade_aposentadoria_homem": 60,
+        "idade_aposentadoria_mulher": 55,
+        "legal_basis": "Lei nº 8.213/1991 (art. 11, VII; § 9º; art. 39, I; art. 48, § 1º); Decreto nº 3.048/1999 (art. 9º, VII); Lei nº 13.846/2019 (autodeclaração rural)",
+        "max_dias_atividade_urbana_ano": 120,
+        "max_modulos_fiscais": "4.0",
+        "max_pessoas_dia_ano": 120,
+        "provisional": false
+      },
+      "trabalho_rural": {
+        "adicional_noturno_pct": "25.00",
+        "desconto_max_alimentacao_pct": "25.00",
+        "desconto_max_moradia_pct": "20.00",
+        "divisor_mensal_padrao": 220,
+        "fgts_pct": "8.00",
+        "hora_noturna_minutos": 60,
+        "lavoura_fim_hora": 5,
+        "lavoura_inicio_hora": 21,
+        "legal_basis": "Lei nº 5.889/1973 (arts. 7º, 9º e 14); Decreto nº 10.854/2021; CF/1988 (art. 7º, III); Lei nº 8.036/1990; CLT (art. 479)",
+        "pecuaria_fim_hora": 4,
+        "pecuaria_inicio_hora": 20,
+        "provisional": false
       }
     },
     {
@@ -764,6 +788,30 @@
         "legal_basis": "Provisório (MPO/Agência Brasil 18/12/2026: R$ 1.743,00 — aguarda Decreto Presidencial no DOU)",
         "provisional": true,
         "valor": "1743.00"
+      },
+      "segurado_especial": {
+        "carencia_meses": 180,
+        "idade_aposentadoria_homem": 60,
+        "idade_aposentadoria_mulher": 55,
+        "legal_basis": "Lei nº 8.213/1991 (art. 11, VII; § 9º; art. 39, I; art. 48, § 1º); Decreto nº 3.048/1999 (art. 9º, VII); Lei nº 13.846/2019 (autodeclaração rural)",
+        "max_dias_atividade_urbana_ano": 120,
+        "max_modulos_fiscais": "4.0",
+        "max_pessoas_dia_ano": 120,
+        "provisional": false
+      },
+      "trabalho_rural": {
+        "adicional_noturno_pct": "25.00",
+        "desconto_max_alimentacao_pct": "25.00",
+        "desconto_max_moradia_pct": "20.00",
+        "divisor_mensal_padrao": 220,
+        "fgts_pct": "8.00",
+        "hora_noturna_minutos": 60,
+        "lavoura_fim_hora": 5,
+        "lavoura_inicio_hora": 21,
+        "legal_basis": "Lei nº 5.889/1973 (arts. 7º, 9º e 14); Decreto nº 10.854/2021; CF/1988 (art. 7º, III); Lei nº 8.036/1990; CLT (art. 479)",
+        "pecuaria_fim_hora": 4,
+        "pecuaria_inicio_hora": 20,
+        "provisional": false
       }
     }
   ]

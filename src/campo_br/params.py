@@ -356,6 +356,44 @@ class CalendarioRuralParams(StrictOutputModel):
         return self
 
 
+class SeguradoEspecialParams(StrictOutputModel):
+    """Parâmetros previdenciários do Segurado Especial (Lei nº 8.213/1991)."""
+
+    max_modulos_fiscais: StrictDecimal = Field(gt=0)
+    max_pessoas_dia_ano: StrictInt = Field(ge=0, le=3650)
+    max_dias_atividade_urbana_ano: StrictInt = Field(ge=0, le=365)
+    idade_aposentadoria_homem: StrictInt = Field(ge=18, le=100)
+    idade_aposentadoria_mulher: StrictInt = Field(ge=18, le=100)
+    carencia_meses: StrictInt = Field(gt=0, le=600)
+    provisional: bool
+    legal_basis: str = Field(min_length=1)
+
+
+class TrabalhoRuralParams(StrictOutputModel):
+    """Parâmetros trabalhistas rurais (Lei nº 5.889/1973 e FGTS)."""
+
+    adicional_noturno_pct: StrictDecimal = Field(ge=0, le=100)
+    hora_noturna_minutos: StrictInt = Field(ge=1, le=60)
+    lavoura_inicio_hora: StrictInt = Field(ge=0, le=23)
+    lavoura_fim_hora: StrictInt = Field(ge=0, le=23)
+    pecuaria_inicio_hora: StrictInt = Field(ge=0, le=23)
+    pecuaria_fim_hora: StrictInt = Field(ge=0, le=23)
+    divisor_mensal_padrao: StrictInt = Field(ge=100, le=300)
+    desconto_max_moradia_pct: StrictDecimal = Field(ge=0, le=100)
+    desconto_max_alimentacao_pct: StrictDecimal = Field(ge=0, le=100)
+    fgts_pct: StrictDecimal = Field(ge=0, le=100)
+    provisional: bool
+    legal_basis: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _validate_windows(self) -> TrabalhoRuralParams:
+        if self.lavoura_inicio_hora == self.lavoura_fim_hora:
+            raise ValueError("lavoura_inicio_hora e lavoura_fim_hora não podem ser iguais.")
+        if self.pecuaria_inicio_hora == self.pecuaria_fim_hora:
+            raise ValueError("pecuaria_inicio_hora e pecuaria_fim_hora não podem ser iguais.")
+        return self
+
+
 class StatutoryParams(StrictOutputModel):
     """Conjunto completo e imutável de parâmetros normativos de uma versão."""
 
@@ -370,6 +408,8 @@ class StatutoryParams(StrictOutputModel):
     codigo_florestal: CodigoFlorestalParams
     irpf_rural: IrpfRuralParams
     calendario_rural: CalendarioRuralParams
+    segurado_especial: SeguradoEspecialParams
+    trabalho_rural: TrabalhoRuralParams
 
 
 @lru_cache(maxsize=1)
@@ -455,8 +495,10 @@ __all__ = [
     "ProagroParams",
     "ReformaRuralParams",
     "SalarioMinimoParams",
+    "SeguradoEspecialParams",
     "StatutoryParams",
     "StrictDecimal",
+    "TrabalhoRuralParams",
     "list_param_versions",
     "load_all_parameter_versions",
     "load_params",
