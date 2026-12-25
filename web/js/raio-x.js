@@ -467,10 +467,10 @@ export function calcularRaioX(input, muni, paramsPayload, zarcShard = null, opti
     alertas.push({
       severidade: "medio",
       modulo: "reforma-rural",
-      titulo: "Receita próxima ao corte IBS/CBS (R$ 3,6M)",
+      titulo: "Receita próxima ao corte de contribuinte IBS/CBS",
       detalhe: `Utilizou ${fmtPctBr(reforma.percentual_limite_utilizado_pct)}% do limite de não contribuinte.`,
       data_limite: null,
-      provisional: reforma.provisional,
+      provisional: false,
       deeplink: deeplinks["reforma-rural"],
     });
   }
@@ -485,13 +485,39 @@ export function calcularRaioX(input, muni, paramsPayload, zarcShard = null, opti
       deeplink: deeplinks["credito-safra"],
     });
   } else {
+    const grupoB = credito.elegivel_pronaf_grupo_b ? " (elegível ao Grupo B)" : "";
     alertas.push({
       severidade: "info",
       modulo: "credito-safra",
-      titulo: `Plano Safra ${credito.safra}: ${credito.enquadramento_plano_safra.toUpperCase()}`,
-      detalhe: `Linha de referência '${credito.simulacao.linha_nome}' com taxa nominal de ${fmtPctBr(credito.simulacao.taxa_nominal_anual_pct)}% a.a.`,
+      titulo: `Enquadramento Plano Safra ${credito.safra}: ${credito.enquadramento_plano_safra.toUpperCase()}`,
+      detalhe: `Linha de referência '${credito.simulacao.linha_nome}'${grupoB} com taxa nominal de ${fmtPctBr(credito.simulacao.taxa_nominal_anual_pct)}% a.a.`,
       data_limite: null,
-      provisional: credito.provisional,
+      provisional: false,
+      deeplink: deeplinks["credito-safra"],
+    });
+  }
+  const gs = credito.garantia_safra;
+  if (gs.municipio_elegivel) {
+    const sevGs = gs.status_elegibilidade === "pendente_confirmacao" ? "medio" : "info";
+    const partesGs = [];
+    if (gs.motivos_inelegibilidade?.length) {
+      partesGs.push(
+        `Restrições: ${gs.motivos_inelegibilidade.map((item) => item.replace(/\.+$/, "")).join("; ")}.`,
+      );
+    }
+    if (gs.criterios_pendentes?.length) {
+      partesGs.push(
+        `Pendências: ${gs.criterios_pendentes.map((item) => item.replace(/\.+$/, "")).join("; ")}.`,
+      );
+    }
+    const complemento = partesGs.length ? ` ${partesGs.join(" ")}` : "";
+    alertas.push({
+      severidade: sevGs,
+      modulo: "credito-safra",
+      titulo: `Garantia-Safra ${gs.safra} (${gs.status_elegibilidade})`,
+      detalhe: `Município habilitado (gatilho de perda de ${fmtPctBr(gs.gatilho_perda_pct)}%, cota ${rFormatBrl(gs.contribuicao_agricultor_brl)} → benefício ${rFormatBrl(gs.beneficio_valor_brl)}).${complemento}`,
+      data_limite: null,
+      provisional: Boolean(gs.provisional),
       deeplink: deeplinks["credito-safra"],
     });
   }
@@ -500,7 +526,28 @@ export function calcularRaioX(input, muni, paramsPayload, zarcShard = null, opti
       severidade: "info",
       modulo: "terra-itr",
       titulo: "Elegível à consolidação de Reserva Legal (art. 67)",
-      detalhe: `Imóvel com ${fmtPctBr(terra.modulos_fiscais)} MF (marco ${formatDateBr(terra.rl_marco_temporal_consolidacao)}).`,
+      detalhe: `Imóvel com ${fmtPctBr(terra.modulos_fiscais)} MF: regra geral de ${fmtPctBr(terra.rl_percentual_obrigatorio)}% (${fmtPctBr(terra.rl_area_obrigatoria_ha)} ha), com possível consolidação até o marco de ${formatDateBr(terra.rl_marco_temporal_consolidacao)} (confirme no CAR/PRA).`,
+      data_limite: null,
+      provisional: false,
+      deeplink: deeplinks["terra-itr"],
+    });
+  } else {
+    alertas.push({
+      severidade: "medio",
+      modulo: "terra-itr",
+      titulo: `Reserva Legal obrigatória estimada em ${fmtPctBr(terra.rl_percentual_obrigatorio)}%`,
+      detalhe: `Área estimada de ${fmtPctBr(terra.rl_area_obrigatoria_ha)} ha (imóvel com ${fmtPctBr(terra.modulos_fiscais)} MF, porte '${terra.porte_fundiario}'). Confirme a fitofisionomia no CAR/ZEE.`,
+      data_limite: null,
+      provisional: false,
+      deeplink: deeplinks["terra-itr"],
+    });
+  }
+  if (terra.pequena_gleba_imune) {
+    alertas.push({
+      severidade: "info",
+      modulo: "terra-itr",
+      titulo: "Imunidade de Pequena Gleba Rural (ITR)",
+      detalhe: `Área dentro do limite regional de ${fmtPctBr(terra.pequena_gleba_limite_ha)} ha (art. 153, § 4º, II, CF e art. 2º da Lei nº 9.393/1996, condicionada a imóvel único explorado pelo proprietário ou família).`,
       data_limite: null,
       provisional: false,
       deeplink: deeplinks["terra-itr"],
@@ -510,7 +557,7 @@ export function calcularRaioX(input, muni, paramsPayload, zarcShard = null, opti
     alertas.push({
       severidade: historico.s2id_seca_count >= S2ID_SECA_ALTO_MIN ? "alto" : "medio",
       modulo: "zarc",
-      titulo: `${historico.s2id_seca_count} decreto(s) históricos de estiagem/seca`,
+      titulo: `Histórico S2iD/DOU: ${historico.s2id_seca_count} decreto(s) de seca`,
       detalhe: `Município ${muni.name}/${muni.uf} possui histórico S2iD/DOU de seca. Priorize janelas de risco 20%.`,
       data_limite: null,
       provisional: false,
@@ -521,7 +568,7 @@ export function calcularRaioX(input, muni, paramsPayload, zarcShard = null, opti
     alertas.push({
       severidade: "medio",
       modulo: "zarc",
-      titulo: `${historico.s2id_excesso_hidrico_count} decreto(s) históricos de excesso hídrico`,
+      titulo: `Histórico S2iD/DOU: ${historico.s2id_excesso_hidrico_count} decreto(s) de excesso hídrico`,
       detalhe: `Município ${muni.name}/${muni.uf} possui histórico S2iD/DOU de excesso hídrico/inundação.`,
       data_limite: null,
       provisional: false,

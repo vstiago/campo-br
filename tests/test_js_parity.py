@@ -1,0 +1,911 @@
+"""Suíte de paridade matemática exata Python (`Decimal`) ↔ Node/JS (`BigInt`).
+
+Cobre os 6 motores determinísticos (`terra-itr`, `funrural`, `reforma-rural`,
+`credito-safra`, `zarc`, `raio-x`), deep-links `#s=` e geração offline de QR SVG.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+from campo_br.catalog.municipios import get_municipio
+from campo_br.models.credito_safra import CreditoSafraInput
+from campo_br.models.funrural import FunruralInput
+from campo_br.models.municipio import MunicipioAgro
+from campo_br.models.raio_x import RaioXProdutorInput
+from campo_br.models.reforma_rural import ReformaRuralInput
+from campo_br.models.terra_itr import TerraItrInput
+from campo_br.models.zarc import ZarcInput
+from campo_br.rules.credito_safra import calcular_credito_safra
+from campo_br.rules.funrural import calcular_funrural
+from campo_br.rules.raio_x import calcular_raio_x
+from campo_br.rules.reforma_rural import calcular_reforma_rural
+from campo_br.rules.terra_itr import calcular_terra_itr
+from campo_br.rules.zarc import consultar_zarc, descrever_decendio, obter_guia_solos_ad
+
+ROOT = Path(__file__).resolve().parent.parent
+WEB_DATA_DIR = ROOT / "web" / "data"
+ZARC_DIR = WEB_DATA_DIR / "zarc"
+PARAMS_PAYLOAD: dict[str, Any] = json.loads((WEB_DATA_DIR / "params.json").read_text("utf-8"))
+
+
+def _muni_to_js(muni: MunicipioAgro) -> dict[str, Any]:
+    return muni.model_dump(mode="json")
+
+
+def _run_node(js_code: str, payload: Any) -> Any:
+    node = shutil.which("node")
+    assert node is not None, "Node.js (v22+) não encontrado no PATH."
+    proc = subprocess.run(
+        [node, "--input-type=module", "-e", js_code],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=ROOT,
+    )
+    return json.loads(proc.stdout)
+
+
+def _norm_dec(val: Decimal | str | None, places: int | None = None) -> str | None:
+    if val is None:
+        return None
+    d = Decimal(str(val))
+    if places is not None:
+        return f"{d:.{places}f}"
+    return format(d.normalize(), "f") if d != 0 else "0"
+
+
+def _assert_same_dec(py_val: Decimal | str | None, js_val: str | None, label: str) -> None:
+    if py_val is None or js_val is None:
+        assert py_val is None and js_val is None, f"{label}: py={py_val!r} js={js_val!r}"
+        return
+    py_d = Decimal(str(py_val))
+    js_d = Decimal(str(js_val))
+    assert py_d == js_d, f"{label}: divergência py={py_d!r} vs js={js_d!r}"
+
+
+# ---------------------------------------------------------------------------
+# 1. terra-itr
+# ---------------------------------------------------------------------------
+def test_parity_terra_itr() -> None:
+    cases: list[tuple[str, dict[str, Any], str]] = [
+        (
+            "small_gleba_min_itr_10",
+            {
+                "code_muni": 5003207,  # Corumbá/MS (mf=110)
+                "area_total_ha": "0.005",
+                "vtn_total_brl": "100000",
+                "possui_outro_imovel": True,
+                "exploracao_proprietario_ou_familia": True,
+            },
+            "2026-12",
+        ),
+        (
+            "small_gleba_imune",
+            {
+                "code_muni": 5003207,
+                "area_total_ha": "50",
+                "vtn_total_brl": "500000",
+                "possui_outro_imovel": False,
+                "exploracao_proprietario_ou_familia": True,
+            },
+            "2026-12",
+        ),
+        (
+            "app_rl_100_pct",
+            {
+                "code_muni": 5107925,  # Sorriso/MT
+                "area_total_ha": "500",
+                "area_app_rl_protegida_ha": "500",
+                "vtn_total_brl": "5000000",
+                "possui_outro_imovel": True,
+            },
+            "2026-12",
+        ),
+        (
+            "large_farm_gu_aliquota",
+            {
+                "code_muni": 5107925,
+                "area_total_ha": "2500",
+                "area_app_rl_protegida_ha": "875",
+                "area_outras_nao_tributaveis_ha": "25",
+                "area_utilizada_ha": "1100",
+                "vtn_total_brl": "25000000",
+                "possui_outro_imovel": True,
+            },
+            "2027-01",
+        ),
+        (
+            "mf_fallback_noronha",
+            {
+                "code_muni": 2605459,
+                "area_total_ha": "10",
+                "vtn_total_brl": "200000",
+                "possui_outro_imovel": False,
+            },
+            "2026-12",
+        ),
+        (
+            "mf_fallback_boa_esperanca_norte",
+            {
+                "code_muni": 5101837,
+                "area_total_ha": "400",
+                "area_app_rl_protegida_ha": "140",
+                "area_utilizada_ha": "220",
+                "vtn_total_brl": "4000000",
+            },
+            "2026-12",
+        ),
+    ]
+
+    js_inputs = []
+    py_results = []
+    for name, raw, ver in cases:
+        muni = get_municipio(raw["code_muni"])
+        py_res = calcular_terra_itr(TerraItrInput.model_validate(raw), version_or_date=ver)
+        py_results.append((name, py_res))
+        js_inputs.append({"name": name, "input": raw, "muni": _muni_to_js(muni), "ver": ver})
+
+    js_code = """
+    import fs from "node:fs";
+    import { calcularTerraItr } from "./web/js/terra-itr.js";
+
+    const { params, cases } = JSON.parse(fs.readFileSync(0, "utf8"));
+    const out = cases.map((c) => ({
+      name: c.name,
+      res: calcularTerraItr(c.input, c.muni, params, c.ver),
+    }));
+    console.log(JSON.stringify(out));
+    """
+    js_results = _run_node(js_code, {"params": PARAMS_PAYLOAD, "cases": js_inputs})
+
+    for (name, py_r), js_row in zip(py_results, js_results, strict=True):
+        js_r = js_row["res"]
+        _assert_same_dec(py_r.modulos_fiscais, js_r["modulos_fiscais"], f"{name}.modulos_fiscais")
+        assert py_r.porte_fundiario == js_r["porte_fundiario"], f"{name}.porte"
+        assert py_r.mf_source == js_r["mf_source"], f"{name}.mf_source"
+        _assert_same_dec(
+            py_r.rl_percentual_obrigatorio, js_r["rl_percentual_obrigatorio"], f"{name}.rl_pct"
+        )
+        _assert_same_dec(
+            py_r.rl_area_obrigatoria_ha, js_r["rl_area_obrigatoria_ha"], f"{name}.rl_area"
+        )
+        assert py_r.rl_art67_elegivel == js_r["rl_art67_elegivel"], f"{name}.art67"
+        assert py_r.pequena_gleba_imune == js_r["pequena_gleba_imune"], f"{name}.imune"
+        _assert_same_dec(py_r.area_tributavel_ha, js_r["area_tributavel_ha"], f"{name}.area_trib")
+        _assert_same_dec(
+            py_r.area_aproveitavel_ha, js_r["area_aproveitavel_ha"], f"{name}.area_aprov"
+        )
+        _assert_same_dec(py_r.vtnt_brl, js_r["vtnt_brl"], f"{name}.vtnt")
+        _assert_same_dec(py_r.grau_utilizacao_pct, js_r["grau_utilizacao_pct"], f"{name}.gu")
+        _assert_same_dec(py_r.aliquota_itr_pct, js_r["aliquota_itr_pct"], f"{name}.aliquota")
+        _assert_same_dec(py_r.itr_bruto_brl, js_r["itr_bruto_brl"], f"{name}.itr_bruto")
+        _assert_same_dec(py_r.itr_devido_brl, js_r["itr_devido_brl"], f"{name}.itr_devido")
+        assert py_r.itr_minimo_aplicado == js_r["itr_minimo_aplicado"], f"{name}.min_aplicado"
+        if name in {"mf_fallback_noronha", "mf_fallback_boa_esperanca_norte"}:
+            assert any("fallback" in a.lower() for a in py_r.alertas)
+            assert any("fallback" in a.lower() for a in js_r["alertas"])
+
+
+# ---------------------------------------------------------------------------
+# 2. funrural
+# ---------------------------------------------------------------------------
+def test_parity_funrural() -> None:
+    cases: list[tuple[str, dict[str, Any], str]] = [
+        (
+            "pf_2026_12_default",
+            {
+                "perfil": "pf_contribuinte_individual",
+                "receita_bruta_anual_brl": "1200000.00",
+                "folha_salarial_anual_brl": "80000.00",
+            },
+            "2026-12",
+        ),
+        *[
+            (
+                f"pf_2027_01_split_{pct}",
+                {
+                    "perfil": "pf_contribuinte_individual",
+                    "receita_bruta_anual_brl": "1500000.33",
+                    "folha_salarial_anual_brl": "100000.00",
+                    "percentual_receita_jan_fev_pct": pct,
+                },
+                "2027-01",
+            )
+            for pct in ["0", "30", "50", "100", None]
+        ],
+        (
+            "pj_rural_2027_senar",
+            {
+                "perfil": "pj_rural",
+                "receita_bruta_anual_brl": "5000000.00",
+                "folha_salarial_anual_brl": "450000.00",
+                "percentual_receita_jan_fev_pct": "25",
+            },
+            "2027-01",
+        ),
+        (
+            "segurado_especial_2027",
+            {
+                "perfil": "segurado_especial",
+                "receita_bruta_anual_brl": "180000.00",
+                "folha_salarial_anual_brl": "0",
+            },
+            "2027-01",
+        ),
+    ]
+
+    py_results = [
+        (name, calcular_funrural(FunruralInput.model_validate(raw), version_or_date=ver))
+        for name, raw, ver in cases
+    ]
+    js_code = """
+    import fs from "node:fs";
+    import { calcularFunrural } from "./web/js/funrural.js";
+
+    const { params, cases } = JSON.parse(fs.readFileSync(0, "utf8"));
+    console.log(JSON.stringify(cases.map((c) => ({
+      name: c.name,
+      res: calcularFunrural(c.input, params, c.ver),
+    }))));
+    """
+    js_results = _run_node(
+        js_code,
+        {
+            "params": PARAMS_PAYLOAD,
+            "cases": [{"name": n, "input": r, "ver": v} for n, r, v in cases],
+        },
+    )
+
+    for (name, py_r), js_row in zip(py_results, js_results, strict=True):
+        js_r = js_row["res"]
+        assert py_r.ano_referencia == js_r["ano_referencia"], f"{name}.ano_referencia"
+        assert py_r.provisional == js_r["provisional"], f"{name}.provisional"
+        assert py_r.aliquota_mar_dez_provisoria == js_r["aliquota_mar_dez_provisoria"]
+        _assert_same_dec(py_r.receita_jan_fev_brl, js_r["receita_jan_fev_brl"], f"{name}.r_jf")
+        _assert_same_dec(py_r.receita_mar_dez_brl, js_r["receita_mar_dez_brl"], f"{name}.r_md")
+        _assert_same_dec(py_r.aliquota_jan_fev_pct, js_r["aliquota_jan_fev_pct"], f"{name}.a_jf")
+        _assert_same_dec(py_r.aliquota_mar_dez_pct, js_r["aliquota_mar_dez_pct"], f"{name}.a_md")
+        _assert_same_dec(
+            py_r.aliquota_efetiva_comercializacao_pct,
+            js_r["aliquota_efetiva_comercializacao_pct"],
+            f"{name}.a_efet",
+        )
+        _assert_same_dec(
+            py_r.comercializacao_prev_rat_brl,
+            js_r["comercializacao_prev_rat_brl"],
+            f"{name}.com_prev_rat",
+        )
+        _assert_same_dec(
+            py_r.comercializacao_senar_brl, js_r["comercializacao_senar_brl"], f"{name}.com_senar"
+        )
+        _assert_same_dec(
+            py_r.comercializacao_total_brl, js_r["comercializacao_total_brl"], f"{name}.com_total"
+        )
+        _assert_same_dec(
+            py_r.folha_prev_rat_brl, js_r["folha_prev_rat_brl"], f"{name}.fol_prev_rat"
+        )
+        _assert_same_dec(
+            py_r.folha_senar_sobre_comercializacao_brl,
+            js_r["folha_senar_sobre_comercializacao_brl"],
+            f"{name}.fol_senar",
+        )
+        _assert_same_dec(py_r.folha_total_brl, js_r["folha_total_brl"], f"{name}.fol_total")
+        _assert_same_dec(
+            py_r.ponto_equilibrio_folha_brl, js_r["ponto_equilibrio_folha_brl"], f"{name}.pe_brl"
+        )
+        _assert_same_dec(
+            py_r.ponto_equilibrio_folha_pct_receita,
+            js_r["ponto_equilibrio_folha_pct_receita"],
+            f"{name}.pe_pct",
+        )
+        assert py_r.opcao_mais_economica == js_r["opcao_mais_economica"], f"{name}.opcao"
+        _assert_same_dec(py_r.economia_anual_brl, js_r["economia_anual_brl"], f"{name}.economia")
+        if name == "pj_rural_2027_senar":
+            assert py_r.prazo_opcao is not None
+            assert str(py_r.prazo_opcao.data_limite) == "2027-02-19"
+            assert js_r["prazo_opcao"]["data_limite"] == "2027-02-19"
+            # PJ rural mantém SENAR 0,25% sobre a receita mesmo na opção pela folha
+            assert py_r.folha_senar_sobre_comercializacao_brl == Decimal("12500.00")
+
+
+# ---------------------------------------------------------------------------
+# 3. reforma-rural
+# ---------------------------------------------------------------------------
+def test_parity_reforma_rural() -> None:
+    cases: list[tuple[str, dict[str, Any], str]] = [
+        (
+            "abaixo_3_6m_unrounded_rates",
+            {
+                "tipo_pessoa": "pf",
+                "receita_bruta_anual_brl": "1000000.00",
+                "credito_presumido_c_pct": "2.455",
+                "valor_operacao_credito_presumido_brl": "1000000.00",
+                "insumos_tributados_anual_brl": "1000000.00",
+                "aliquota_media_insumos_pct": "4.12345",
+                "regime_produto": "redutor_60",
+                "percentual_vendas_b2b_coop_pct": "80",
+            },
+            "2027-01",
+        ),
+        (
+            "exato_3_6m_obrigatorio",
+            {
+                "tipo_pessoa": "pf",
+                "receita_bruta_anual_brl": "3600000.00",
+                "regime_produto": "cesta_basica_zero",
+            },
+            "2027-01",
+        ),
+        (
+            "acima_3_6m_padrao",
+            {
+                "tipo_pessoa": "pj",
+                "receita_bruta_anual_brl": "5000000.00",
+                "insumos_tributados_anual_brl": "2000000.00",
+                "regime_produto": "aliquota_padrao",
+                "custo_conformidade_anual_brl": "12000.00",
+            },
+            "2027-01",
+        ),
+        (
+            "optante_voluntario_redutor60",
+            {
+                "tipo_pessoa": "pf",
+                "receita_bruta_anual_brl": "2000000.00",
+                "optar_regime_regular": True,
+                "percentual_vendas_b2b_coop_pct": "100",
+                "insumos_tributados_anual_brl": "1200000.00",
+                "credito_presumido_c_pct": "2.4",
+                "custo_conformidade_anual_brl": "8000.00",
+                "regime_produto": "redutor_60",
+            },
+            "2027-01",
+        ),
+    ]
+
+    py_results = [
+        (name, calcular_reforma_rural(ReformaRuralInput.model_validate(raw), version_or_date=ver))
+        for name, raw, ver in cases
+    ]
+    js_code = """
+    import fs from "node:fs";
+    import { calcularReformaRural } from "./web/js/reforma-rural.js";
+
+    const { params, cases } = JSON.parse(fs.readFileSync(0, "utf8"));
+    console.log(JSON.stringify(cases.map((c) => ({
+      name: c.name,
+      res: calcularReformaRural(c.input, params, c.ver),
+    }))));
+    """
+    js_results = _run_node(
+        js_code,
+        {
+            "params": PARAMS_PAYLOAD,
+            "cases": [{"name": n, "input": r, "ver": v} for n, r, v in cases],
+        },
+    )
+
+    for (name, py_r), js_row in zip(py_results, js_results, strict=True):
+        js_r = js_row["res"]
+        assert py_r.provisional == js_r["provisional"], f"{name}.provisional"
+        assert py_r.enquadramento == js_r["enquadramento"], f"{name}.enquadramento"
+        assert py_r.recomendacao_regime == js_r["recomendacao_regime"], f"{name}.recomendacao"
+        assert py_r.dispensa_cnpj_aplicavel == js_r["dispensa_cnpj_aplicavel"]
+        assert py_r.exige_cnpj_tecnico == js_r["exige_cnpj_tecnico"]
+        assert js_r["credito_presumido_c_pct"] == _norm_dec(py_r.credito_presumido_c_pct)
+        assert js_r["aliquota_media_insumos_pct"] == _norm_dec(py_r.aliquota_media_insumos_pct)
+        _assert_same_dec(
+            py_r.credito_presumido_operacao_brl,
+            js_r["credito_presumido_operacao_brl"],
+            f"{name}.cp_op",
+        )
+        _assert_same_dec(
+            py_r.credito_presumido_b2b_anual_brl,
+            js_r["credito_presumido_b2b_anual_brl"],
+            f"{name}.cp_b2b",
+        )
+        _assert_same_dec(
+            py_r.credito_insumos_estimado_brl,
+            js_r["credito_insumos_estimado_brl"],
+            f"{name}.cred_insumos",
+        )
+        _assert_same_dec(py_r.debito_saida_total_brl, js_r["debito_saida_total_brl"], f"{name}.deb")
+        _assert_same_dec(
+            py_r.imposto_liquido_a_recolher_regular_brl,
+            js_r["imposto_liquido_a_recolher_regular_brl"],
+            f"{name}.imp_liq",
+        )
+        _assert_same_dec(
+            py_r.credito_acumulado_regular_brl,
+            js_r["credito_acumulado_regular_brl"],
+            f"{name}.cred_acum",
+        )
+        _assert_same_dec(
+            py_r.impacto_liquido_opcao_brl,
+            js_r["impacto_liquido_opcao_brl"],
+            f"{name}.impacto_liq",
+        )
+        if name == "abaixo_3_6m_unrounded_rates":
+            assert js_r["credito_presumido_c_pct"] == "2.455"
+            assert js_r["credito_presumido_operacao_brl"] == "23961.74"
+            assert js_r["aliquota_media_insumos_pct"] == "4.12345"
+            assert js_r["credito_insumos_estimado_brl"] == "41234.50"
+
+
+# ---------------------------------------------------------------------------
+# 4. credito-safra
+# ---------------------------------------------------------------------------
+def test_parity_credito_safra() -> None:
+    cases: list[tuple[str, dict[str, Any], str]] = [
+        (
+            "pronaf_limite_4mf_manaus_excedido",
+            {
+                "code_muni": 1302603,  # Manaus/AM (mf=10)
+                "area_total_ha": "40.0004",
+                "renda_bruta_anual_brl": "250000",
+                "pct_renda_agropecuaria": "90",
+                "possui_caf_ativo": True,
+                "valor_financiado_brl": "100000",
+                "prazo_total_meses": 12,
+                "carencia_meses": 2,
+                "sistema_amortizacao": "sac",
+                "juros_na_carencia": "pagar",
+                "area_plantada_garantia_safra_ha": "2.0",
+                "proagro_regime_hidrico": "sequeiro",
+                "renda_familiar_mensal_brl": "1500",
+                "aposentadoria_rural_mensal_brl": "0",
+            },
+            "2026-12",
+        ),
+        (
+            "pronaf_grupo_b_piso_zero_price_capitalizar",
+            {
+                "code_muni": 2200053,  # Acauã/PI (SUDENE/Semiárido)
+                "area_total_ha": "20",
+                "renda_bruta_anual_brl": "40000",
+                "pct_renda_agropecuaria": "90",
+                "possui_caf_ativo": True,
+                "possui_car_validado": True,
+                "adota_praticas_sustentaveis": True,
+                "valor_financiado_brl": "15000",
+                "prazo_total_meses": 12,
+                "carencia_meses": 3,
+                "sistema_amortizacao": "price",
+                "juros_na_carencia": "capitalizar",
+                "proagro_valor_custeio_brl": "15000",
+                "proagro_aliquota_pct": "3.0",
+                "area_plantada_garantia_safra_ha": "3.0",
+                "proagro_regime_hidrico": "sequeiro",
+                "renda_familiar_mensal_brl": "3800",
+                "aposentadoria_rural_mensal_brl": "1600",
+                "perda_municipal_estimada_pct": "40",
+            },
+            "2027-01",
+        ),
+        (
+            "gs_inelegivel_sem_caf",
+            {
+                "code_muni": 2200053,
+                "area_total_ha": "10",
+                "renda_bruta_anual_brl": "30000",
+                "pct_renda_agropecuaria": "90",
+                "possui_caf_ativo": False,
+                "area_plantada_garantia_safra_ha": "2.0",
+                "valor_financiado_brl": "20000",
+                "prazo_total_meses": 6,
+                "carencia_meses": 0,
+                "sistema_amortizacao": "sac",
+                "juros_na_carencia": "capitalizar",
+            },
+            "2026-12",
+        ),
+        (
+            "pronamp_price_sem_carencia_proagro",
+            {
+                "code_muni": 5107925,
+                "area_total_ha": "500",
+                "renda_bruta_anual_brl": "2000000",
+                "pct_renda_agropecuaria": "85",
+                "possui_caf_ativo": False,
+                "possui_car_validado": True,
+                "valor_financiado_brl": "500000",
+                "prazo_total_meses": 10,
+                "carencia_meses": 0,
+                "sistema_amortizacao": "price",
+                "juros_na_carencia": "pagar",
+                "proagro_valor_custeio_brl": "500000",
+            },
+            "2026-12",
+        ),
+        (
+            "empresarial_sac_capitalizar_carencia",
+            {
+                "code_muni": 5107925,
+                "area_total_ha": "1500",
+                "renda_bruta_anual_brl": "8000000",
+                "pct_renda_agropecuaria": "95",
+                "possui_caf_ativo": False,
+                "valor_financiado_brl": "1200000",
+                "prazo_total_meses": 8,
+                "carencia_meses": 2,
+                "sistema_amortizacao": "sac",
+                "juros_na_carencia": "capitalizar",
+            },
+            "2026-12",
+        ),
+    ]
+
+    py_results = []
+    js_inputs = []
+    for name, raw, ver in cases:
+        muni = get_municipio(raw["code_muni"])
+        py_res = calcular_credito_safra(CreditoSafraInput.model_validate(raw), version_or_date=ver)
+        py_results.append((name, py_res))
+        js_inputs.append({"name": name, "input": raw, "muni": _muni_to_js(muni), "ver": ver})
+
+    js_code = """
+    import fs from "node:fs";
+    import { calcularCreditoSafra } from "./web/js/credito-safra.js";
+
+    const { params, cases } = JSON.parse(fs.readFileSync(0, "utf8"));
+    console.log(JSON.stringify(cases.map((c) => ({
+      name: c.name,
+      res: calcularCreditoSafra(c.input, c.muni, params, c.ver),
+    }))));
+    """
+    js_results = _run_node(js_code, {"params": PARAMS_PAYLOAD, "cases": js_inputs})
+
+    for (name, py_r), js_row in zip(py_results, js_results, strict=True):
+        js_r = js_row["res"]
+        assert py_r.enquadramento_plano_safra == js_r["enquadramento_plano_safra"], f"{name}.enq"
+        assert py_r.elegivel_pronaf_grupo_b == js_r["elegivel_pronaf_grupo_b"], f"{name}.grupo_b"
+        _assert_same_dec(py_r.modulos_fiscais, js_r["modulos_fiscais"], f"{name}.mf")
+        assert py_r.simulacao.linha_codigo == js_r["simulacao"]["linha_codigo"]
+        _assert_same_dec(
+            py_r.simulacao.taxa_efetiva_anual_pct,
+            js_r["simulacao"]["taxa_efetiva_anual_pct"],
+            f"{name}.taxa_anual",
+        )
+        _assert_same_dec(
+            py_r.simulacao.desconto_total_aplicado_pp,
+            js_r["simulacao"]["desconto_total_aplicado_pp"],
+            f"{name}.desc_pp",
+        )
+        _assert_same_dec(
+            py_r.simulacao.total_juros_brl, js_r["simulacao"]["total_juros_brl"], f"{name}.juros"
+        )
+        _assert_same_dec(
+            py_r.simulacao.total_pago_brl, js_r["simulacao"]["total_pago_brl"], f"{name}.total_pago"
+        )
+        # Paridade exata parcela por parcela (SAC e Price, pagar e capitalizar, com/sem carência)
+        py_cron = py_r.simulacao.parcelas
+        js_cron = js_r["simulacao"]["parcelas"]
+        assert len(py_cron) == len(js_cron), f"{name}.cron_len"
+        for py_p, js_p in zip(py_cron, js_cron, strict=True):
+            assert py_p.mes == js_p["mes"]
+            _assert_same_dec(py_p.prestacao_brl, js_p["prestacao_brl"], f"{name}.m{py_p.mes}.prest")
+            _assert_same_dec(py_p.juros_mes_brl, js_p["juros_mes_brl"], f"{name}.m{py_p.mes}.juros")
+            _assert_same_dec(
+                py_p.amortizacao_brl, js_p["amortizacao_brl"], f"{name}.m{py_p.mes}.amort"
+            )
+            _assert_same_dec(
+                py_p.saldo_devedor_final_brl,
+                js_p["saldo_devedor_final_brl"],
+                f"{name}.m{py_p.mes}.saldo",
+            )
+        # PROAGRO
+        _assert_same_dec(
+            py_r.proagro.adicional_estimado_min_brl,
+            js_r["proagro"]["adicional_estimado_min_brl"],
+            f"{name}.proagro_min",
+        )
+        _assert_same_dec(
+            py_r.proagro.adicional_estimado_max_brl,
+            js_r["proagro"]["adicional_estimado_max_brl"],
+            f"{name}.proagro_max",
+        )
+        _assert_same_dec(
+            py_r.proagro.adicional_estimado_brl,
+            js_r["proagro"]["adicional_estimado_brl"],
+            f"{name}.proagro_adic",
+        )
+        # Garantia-Safra
+        assert (
+            py_r.garantia_safra.status_elegibilidade
+            == js_r["garantia_safra"]["status_elegibilidade"]
+        ), f"{name}.gs_status"
+        assert py_r.garantia_safra.elegivel == js_r["garantia_safra"]["elegivel"], (
+            f"{name}.gs_elegivel"
+        )
+        _assert_same_dec(
+            py_r.garantia_safra.gatilho_perda_pct,
+            js_r["garantia_safra"]["gatilho_perda_pct"],
+            f"{name}.gs_gatilho",
+        )
+        _assert_same_dec(
+            py_r.garantia_safra.beneficio_valor_brl,
+            js_r["garantia_safra"]["beneficio_valor_brl"],
+            f"{name}.gs_beneficio",
+        )
+        assert py_r.garantia_safra.provisional == js_r["garantia_safra"]["provisional"]
+        if name == "pronaf_limite_4mf_manaus_excedido":
+            # Manaus/AM é elegível via estados_fora_sudene, mas >4 MF torna inelegível
+            assert py_r.garantia_safra.uf_elegivel is True
+            assert js_r["garantia_safra"]["uf_elegivel"] is True
+            assert py_r.garantia_safra.area_imovel_elegivel is False
+            assert js_r["garantia_safra"]["area_imovel_elegivel"] is False
+        if name == "pronaf_grupo_b_piso_zero_price_capitalizar":
+            assert py_r.garantia_safra.renda_elegivel is True
+            assert py_r.garantia_safra.gatilho_acionado is True
+            assert py_r.garantia_safra.provisional is True
+            assert py_r.simulacao.taxa_piso_zero_aplicado is True
+        if name == "gs_inelegivel_sem_caf":
+            assert py_r.garantia_safra.elegivel is False
+            assert js_r["garantia_safra"]["elegivel"] is False
+
+
+# ---------------------------------------------------------------------------
+# 5. zarc (real shard decoding via DecompressionStream("gzip") + SHA-256)
+# ---------------------------------------------------------------------------
+def test_parity_zarc_real_shards_and_guides() -> None:
+    muni_mt = get_municipio(5107925)  # Sorriso/MT
+    muni_ac = get_municipio(1200401)  # Rio Branco/AC
+
+    py_mt = consultar_zarc(
+        ZarcInput(code_muni=5107925, cultura="Soja", solo="AD3"),
+        local_dir=ZARC_DIR,
+        offline=True,
+    )
+    py_ac = consultar_zarc(
+        ZarcInput(code_muni=1200401, cultura="Milho"),
+        local_dir=ZARC_DIR,
+        offline=True,
+    )
+    manifest = json.loads((ZARC_DIR / "zarc-manifest.json").read_text("utf-8"))
+
+    js_code = """
+    import fs from "node:fs";
+    import { verifyAndGunzipJson } from "./web/js/catalogs.js";
+    import {
+      GUIA_SOLOS_AD,
+      consultarZarcOffline,
+      descreverDecendio,
+    } from "./web/js/zarc.js";
+
+    const data = JSON.parse(fs.readFileSync(0, "utf8"));
+    const loadShard = async (uf) => {
+      const entry = data.manifest.ufs[uf];
+      const bytes = fs.readFileSync(data.zarcDir + "/" + entry.filename);
+      const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+      return verifyAndGunzipJson(buf, {
+        expectedSha256: entry.sha256,
+        expectedSizeBytes: entry.size_bytes,
+        label: entry.filename,
+      });
+    };
+    const shardMT = await loadShard("MT");
+    const shardAC = await loadShard("AC");
+    const resMT = consultarZarcOffline(data.muniMT, shardMT, { cultura: "Soja", solo: "AD3" });
+    const resAC = consultarZarcOffline(data.muniAC, shardAC, { cultura: "Milho" });
+    console.log(JSON.stringify({
+      resMT,
+      resAC,
+      dec6: descreverDecendio(6),
+      guiaCount: GUIA_SOLOS_AD.length,
+    }));
+    """
+    js_out = _run_node(
+        js_code,
+        {
+            "manifest": manifest,
+            "zarcDir": str(ZARC_DIR),
+            "muniMT": _muni_to_js(muni_mt),
+            "muniAC": _muni_to_js(muni_ac),
+        },
+    )
+
+    assert js_out["dec6"] == descrever_decendio(6)
+    assert "21-28/29 fev" in js_out["dec6"]
+    assert js_out["guiaCount"] == len(obter_guia_solos_ad()) == 6
+
+    for label, py_r, js_r in [
+        ("MT_Soja_AD3", py_mt, js_out["resMT"]),
+        ("AC_Milho", py_ac, js_out["resAC"]),
+    ]:
+        assert py_r.status == js_r["status"], f"{label}.status"
+        assert py_r.contem_safra_fallback == js_r["contem_safra_fallback"]
+        assert len(py_r.janelas) == len(js_r["janelas"]), f"{label}.len"
+        if py_r.janelas:
+            py_sigs = sorted(
+                (j.cultura, j.safra, j.ciclo, j.solo_code, j.decendios_raw) for j in py_r.janelas
+            )
+            js_sigs = sorted(
+                (j["cultura"], j["safra"], j["ciclo"], j["solo_code"], j["decendios_raw"])
+                for j in js_r["janelas"]
+            )
+            assert py_sigs == js_sigs, f"{label}.janelas mismatch"
+
+
+# ---------------------------------------------------------------------------
+# 6. raio-x (4 archetypes + default year + alerts + #s= deep-link + QR SVG)
+# ---------------------------------------------------------------------------
+def test_parity_raio_x_archetypes_and_offline_qr() -> None:
+    archetypes: list[tuple[str, dict[str, Any], str]] = [
+        (
+            "semiarido_familiar",
+            {
+                "code_muni": 2200053,  # Acauã/PI
+                "area_total_ha": "25",
+                "receita_bruta_anual_brl": "45000",
+                "perfil_produtor": "pf_familiar_caf",
+                "cultura_principal": "Milho",
+            },
+            "2026-12",
+        ),
+        (
+            "sul_medio_pf",
+            {
+                "code_muni": 4314902,  # Porto Alegre/RS
+                "area_total_ha": "80",
+                "receita_bruta_anual_brl": "900000",
+                "folha_salarial_anual_brl": "60000",
+                "perfil_produtor": "pf_produtor",
+            },
+            "2027-01",
+        ),
+        (
+            "centro_oeste_grande_pf",
+            {
+                "code_muni": 5107925,  # Sorriso/MT (excesso hídrico = 11)
+                "area_total_ha": "2000",
+                "receita_bruta_anual_brl": "12000000",
+                "folha_salarial_anual_brl": "400000",
+                "perfil_produtor": "pf_produtor",
+                "cultura_principal": "Soja",
+            },
+            "2027-01",
+        ),
+        (
+            "pj_rural_2027",
+            {
+                "code_muni": 5107925,
+                "area_total_ha": "1200",
+                "receita_bruta_anual_brl": "4500000",
+                "folha_salarial_anual_brl": "500000",
+                "perfil_produtor": "pj_rural",
+            },
+            "2027-01",
+        ),
+        (
+            "reforma_proximidade_80_pct_2027",
+            {
+                "code_muni": 4314902,  # Porto Alegre/RS
+                "area_total_ha": "200",
+                "receita_bruta_anual_brl": "3000000",
+                "folha_salarial_anual_brl": "120000",
+                "perfil_produtor": "pf_produtor",
+            },
+            "2027-01",
+        ),
+    ]
+
+    py_results = []
+    js_inputs = []
+    for name, raw, ver in archetypes:
+        muni = get_municipio(raw["code_muni"])
+        py_res = calcular_raio_x(
+            RaioXProdutorInput.model_validate(raw),
+            version_or_date=ver,
+            zarc_local_dir=ZARC_DIR,
+        )
+        py_results.append((name, py_res))
+        js_inputs.append({"name": name, "input": raw, "muni": _muni_to_js(muni), "ver": ver})
+
+    js_code = """
+    import fs from "node:fs";
+    import { calcularRaioX, parseSafeDeeplinkHash } from "./web/js/raio-x.js";
+    import { createQrSvgElement } from "./web/vendor/ecobr/qrcode.js";
+
+    const { params, cases } = JSON.parse(fs.readFileSync(0, "utf8"));
+    const results = cases.map((c) => {
+      const r = calcularRaioX(c.input, c.muni, params, null, { versionOrDate: c.ver });
+      return { name: c.name, res: r, parsedHash: parseSafeDeeplinkHash(r.share_hash) };
+    });
+
+    // Offline QR Code SVG smoke test com mock minimalista de Document
+    const makeEl = (tag) => {
+      const attrs = {};
+      const children = [];
+      return {
+        tagName: tag,
+        attrs,
+        children,
+        setAttribute(k, v) { attrs[k] = String(v); },
+        getAttribute(k) { return attrs[k]; },
+        appendChild(ch) { children.push(ch); return ch; },
+      };
+    };
+    const mockDoc = { createElementNS: (_ns, tag) => makeEl(tag) };
+    const sampleUrl = "https://vstiago.github.io/campo-br/" + results[0].res.share_hash;
+    const svg = createQrSvgElement(mockDoc, sampleUrl, { size: 120, label: "QR teste" });
+    console.log(JSON.stringify({
+      results,
+      qr: {
+        tagName: svg.tagName,
+        width: svg.attrs.width,
+        viewBox: svg.attrs.viewBox,
+        childrenCount: svg.children.length,
+        pathLen: (svg.children[1]?.attrs?.d || "").length,
+      },
+    }));
+    """
+    js_out = _run_node(js_code, {"params": PARAMS_PAYLOAD, "cases": js_inputs})
+
+    for (name, py_r), js_row in zip(py_results, js_out["results"], strict=True):
+        js_r = js_row["res"]
+        assert py_r.trilha_recomendada == js_r["trilha_recomendada"], f"{name}.trilha"
+        assert py_r.funrural.ano_referencia == js_r["funrural"]["ano_referencia"]
+        assert py_r.reforma_rural.enquadramento == js_r["reforma_rural"]["enquadramento"]
+        assert (
+            py_r.credito_safra.enquadramento_plano_safra
+            == js_r["credito_safra"]["enquadramento_plano_safra"]
+        )
+        _assert_same_dec(
+            py_r.terra_itr.modulos_fiscais, js_r["terra_itr"]["modulos_fiscais"], f"{name}.mf"
+        )
+        _assert_same_dec(
+            py_r.funrural.comercializacao_total_brl,
+            js_r["funrural"]["comercializacao_total_brl"],
+            f"{name}.funrural_com",
+        )
+        assert js_row["parsedHash"] is not None
+        assert js_row["parsedHash"]["m"] == str(py_r.code_muni)
+        assert js_row["parsedHash"]["t"] == py_r.trilha_recomendada
+
+        # Verifica paridade de (severidade, titulo, provisional, data_limite)
+        py_alerts = {
+            (
+                a.severidade,
+                a.titulo,
+                a.provisional,
+                str(a.data_limite) if a.data_limite is not None else None,
+            )
+            for a in py_r.alertas_priorizados
+            if a.modulo != "zarc" or a.titulo.startswith("Histórico S2iD/DOU:")
+        }
+        js_alerts = {
+            (a["severidade"], a["titulo"], a["provisional"], a["data_limite"])
+            for a in js_r["alertas"]
+            if a["modulo"] != "zarc" or a["titulo"].startswith("Histórico S2iD/DOU:")
+        }
+        assert py_alerts == js_alerts, (
+            f"{name}.alertas divergência:\nPY={py_alerts}\nJS={js_alerts}"
+        )
+
+        if name == "semiarido_familiar":
+            assert py_r.funrural.ano_referencia == 2026
+            assert js_r["funrural"]["ano_referencia"] == 2026
+        if name == "centro_oeste_grande_pf":
+            assert any("excesso hídrico" in a["titulo"].lower() for a in js_r["alertas"])
+        if name == "reforma_proximidade_80_pct_2027":
+            expected_prox = (
+                "medio",
+                "Receita próxima ao corte de contribuinte IBS/CBS",
+                False,
+                None,
+            )
+            assert expected_prox in py_alerts
+            assert expected_prox in js_alerts
+
+    # Offline QR SVG assertion
+    assert js_out["qr"]["tagName"] == "svg"
+    assert js_out["qr"]["width"] == "120"
+    assert js_out["qr"]["childrenCount"] == 2
+    assert js_out["qr"]["pathLen"] > 100
