@@ -394,6 +394,7 @@ def test_parity_reforma_rural() -> None:
 
     for (name, py_r), js_row in zip(py_results, js_results, strict=True):
         js_r = js_row["res"]
+        assert py_r.provisional == js_r["provisional"], f"{name}.provisional"
         assert py_r.enquadramento == js_r["enquadramento"], f"{name}.enquadramento"
         assert py_r.recomendacao_regime == js_r["recomendacao_regime"], f"{name}.recomendacao"
         assert py_r.dispensa_cnpj_aplicavel == js_r["dispensa_cnpj_aplicavel"]
@@ -782,6 +783,17 @@ def test_parity_raio_x_archetypes_and_offline_qr() -> None:
             },
             "2027-01",
         ),
+        (
+            "reforma_proximidade_80_pct_2027",
+            {
+                "code_muni": 4314902,  # Porto Alegre/RS
+                "area_total_ha": "200",
+                "receita_bruta_anual_brl": "3000000",
+                "folha_salarial_anual_brl": "120000",
+                "perfil_produtor": "pf_produtor",
+            },
+            "2027-01",
+        ),
     ]
 
     py_results = []
@@ -857,14 +869,19 @@ def test_parity_raio_x_archetypes_and_offline_qr() -> None:
         assert js_row["parsedHash"]["m"] == str(py_r.code_muni)
         assert js_row["parsedHash"]["t"] == py_r.trilha_recomendada
 
-        # Verifica paridade de títulos e severidades (todos os módulos + histórico S2iD/DOU)
+        # Verifica paridade de (severidade, titulo, provisional, data_limite)
         py_alerts = {
-            (a.severidade, a.titulo)
+            (
+                a.severidade,
+                a.titulo,
+                a.provisional,
+                str(a.data_limite) if a.data_limite is not None else None,
+            )
             for a in py_r.alertas_priorizados
             if a.modulo != "zarc" or a.titulo.startswith("Histórico S2iD/DOU:")
         }
         js_alerts = {
-            (a["severidade"], a["titulo"])
+            (a["severidade"], a["titulo"], a["provisional"], a["data_limite"])
             for a in js_r["alertas"]
             if a["modulo"] != "zarc" or a["titulo"].startswith("Histórico S2iD/DOU:")
         }
@@ -877,6 +894,15 @@ def test_parity_raio_x_archetypes_and_offline_qr() -> None:
             assert js_r["funrural"]["ano_referencia"] == 2026
         if name == "centro_oeste_grande_pf":
             assert any("excesso hídrico" in a["titulo"].lower() for a in js_r["alertas"])
+        if name == "reforma_proximidade_80_pct_2027":
+            expected_prox = (
+                "medio",
+                "Receita próxima ao corte de contribuinte IBS/CBS",
+                False,
+                None,
+            )
+            assert expected_prox in py_alerts
+            assert expected_prox in js_alerts
 
     # Offline QR SVG assertion
     assert js_out["qr"]["tagName"] == "svg"

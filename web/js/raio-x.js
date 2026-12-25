@@ -467,10 +467,10 @@ export function calcularRaioX(input, muni, paramsPayload, zarcShard = null, opti
     alertas.push({
       severidade: "medio",
       modulo: "reforma-rural",
-      titulo: "Receita próxima ao corte IBS/CBS (R$ 3,6M)",
+      titulo: "Receita próxima ao corte de contribuinte IBS/CBS",
       detalhe: `Utilizou ${fmtPctBr(reforma.percentual_limite_utilizado_pct)}% do limite de não contribuinte.`,
       data_limite: null,
-      provisional: reforma.provisional,
+      provisional: false,
       deeplink: deeplinks["reforma-rural"],
     });
   }
@@ -492,7 +492,7 @@ export function calcularRaioX(input, muni, paramsPayload, zarcShard = null, opti
       titulo: `Enquadramento Plano Safra ${credito.safra}: ${credito.enquadramento_plano_safra.toUpperCase()}`,
       detalhe: `Linha de referência '${credito.simulacao.linha_nome}'${grupoB} com taxa nominal de ${fmtPctBr(credito.simulacao.taxa_nominal_anual_pct)}% a.a.`,
       data_limite: null,
-      provisional: credito.provisional,
+      provisional: false,
       deeplink: deeplinks["credito-safra"],
     });
   }
