@@ -1,0 +1,138 @@
+{
+  "artifact": {
+    "encoding": "columnar-json-gzip",
+    "filename": "municipios-agro.json.gz",
+    "schema_version": "1.0.0",
+    "sha256": "3e7593f4fce36f66f51123a0234369b40852ded8ccf4da5edb912617617837d3",
+    "size_bytes": 117868,
+    "uncompressed_size_bytes": 407286,
+    "units": {
+      "adapta_scale": 100,
+      "flags_bits": {
+        "amazonia_legal": 1,
+        "semiarido": 4,
+        "sudene": 2
+      },
+      "fmp_scale": 1,
+      "lat_lon_scale": 10000,
+      "mf_scale": 1
+    }
+  },
+  "bioma_fallbacks": [
+    {
+      "bioma": "Cerrado",
+      "code_muni": 5101837,
+      "name": "Boa Esperança do Norte",
+      "reason": "fallback_vizinhos_ibge_2024: transição Cerrado/Amazônia; vizinhos mais próximos Santa Rita do Trivelato (Cerrado), Paranatinga (Cerrado) e Sorriso (Cerrado); Nova Ubiratã é Amazônia.",
+      "uf": "MT"
+    }
+  ],
+  "built_at_utc": "2026-12-25T17:03:44.203695+00:00",
+  "coverage": {
+    "adapta_drought_non_null": 5570,
+    "amazonia_legal_count": 773,
+    "ibge_bioma_2024_parsed": 5572,
+    "incra_2013_parsed": 5569,
+    "s2id_municipalities_with_history": 5263,
+    "semiarido_count": 1477,
+    "sudene_count": 2074
+  },
+  "mf_fallbacks": [
+    {
+      "code_muni": 2605459,
+      "fmp_ha": "2",
+      "mf_ha": "5",
+      "mf_source": "distrito_estadual_ref_fallback",
+      "name": "Fernando de Noronha",
+      "note": "Fernando de Noronha/PE: Distrito Estadual (art. 15 ADCT), ausente na tabela municipal rural INCRA 2013. Adotado valor referencial mínimo da capital Recife (2611606, MF=5 ha, FMP=2 ha).",
+      "uf": "PE"
+    },
+    {
+      "code_muni": 4300001,
+      "fmp_ha": "2",
+      "mf_ha": "25",
+      "mf_source": "area_operacional_ibge_fallback",
+      "name": "Área Operacional \"Lagoa Mirim\"",
+      "note": "Área Operacional \"Lagoa Mirim\"/RS: corpo hídrico operacional do IBGE sem imóveis rurais no INCRA. Adotado valor referencial lindeiro de Rio Grande (4315602, MF=25 ha, FMP=2 ha).",
+      "uf": "RS"
+    },
+    {
+      "code_muni": 4300002,
+      "fmp_ha": "2",
+      "mf_ha": "25",
+      "mf_source": "area_operacional_ibge_fallback",
+      "name": "Área Operacional \"Lagoa dos Patos\"",
+      "note": "Área Operacional \"Lagoa dos Patos\"/RS: corpo hídrico operacional do IBGE sem imóveis rurais no INCRA. Adotado valor referencial lindeiro de Rio Grande/São José do Norte (4315602/4318507, MF=25 ha, FMP=2 ha).",
+      "uf": "RS"
+    },
+    {
+      "code_muni": 5101837,
+      "fmp_ha": "4",
+      "mf_ha": "90",
+      "mf_source": "incra_parent_municipality_fallback",
+      "name": "Boa Esperança do Norte",
+      "note": "Boa Esperança do Norte/MT: município instalado em 01/01/2025 por desmembramento de Sorriso (5107925, MF=90 ha, FMP=4 ha) e Nova Ubiratã (5106240, MF=90 ha, FMP=4 ha).",
+      "uf": "MT"
+    }
+  ],
+  "mf_source_distribution": {
+    "area_operacional_ibge_fallback": 2,
+    "distrito_estadual_ref_fallback": 1,
+    "incra_indices_basicos_2013": 5569,
+    "incra_parent_municipality_fallback": 1
+  },
+  "notes": [
+    "mf_ha e fmp_ha são armazenados em inteiros exatos com escala definida em units.mf_scale e units.fmp_scale.",
+    "lat e lon correspondem ao centróide IBGE arredondado a 4 casas decimais (escala 10000); Zero-PII.",
+    "adapta_drought_present, _2030_pess e _2050_pess são armazenados com escala inteira 100 (0..100).",
+    "Os 2 registros 4300001 e 4300002 são áreas operacionais aquáticas do IBGE presentes no atlas-risco-br.",
+    "Garantia-Safra aplica-se na área de atuação da SUDENE (e AM nos termos da legislação vigente)."
+  ],
+  "row_count": 5573,
+  "schema_version": "1.0.0",
+  "sources": {
+    "atlas_risco_br": {
+      "adapta_drought_class_field": "adapta_drought_present_class",
+      "built_at_utc": "2026-12-06T14:55:03.468995+00:00",
+      "municipalities_br_sha256": "987008d4cbd334df6d1f47b1457fa753243c8c6aa4916b5620726e8fe0cb673f",
+      "s2id_cobrade_excesso_hidrico": [
+        "12100",
+        "12200",
+        "12300"
+      ],
+      "s2id_cobrade_seca": [
+        "14110",
+        "14120"
+      ],
+      "s2id_history_br_sha256": "a906ec03d2bebe103f1db6b3186e6fd701a3d981aae95f9c330587c94095dbd7",
+      "snapshot_tag": "data-v2026.12.06"
+    },
+    "ibge_amazonia_legal": {
+      "sha256": "0282c8d5788dd78f083eb9886d3e99a675f5e745a318afa5bdfbe5d712bd7927",
+      "size_bytes": 71276,
+      "url": "https://geoftp.ibge.gov.br/organizacao_do_territorio/estrutura_territorial/amazonia_legal/2024/Municipios_da_Amazonia_Legal_2024.ods"
+    },
+    "ibge_bioma_predominante_2024": {
+      "sha256": "192dfa72717b541a6dc9963ec12ba6d71df5e3c597c4247c2ac28ee51c4c75d5",
+      "size_bytes": 209074,
+      "url": "https://geoftp.ibge.gov.br/informacoes_ambientais/estudos_ambientais/biomas/documentos/Bioma_Predominante_por_Municipio_2024.csv"
+    },
+    "ibge_semiarido": {
+      "legal_basis": "Delimitação do Semiárido Brasileiro (Resolução CONDEL/SUDENE)",
+      "sha256": "b6eea57e7737950283287bc3420daa2a85a78e929d32607d9b538b6148348cdd",
+      "size_bytes": 51813,
+      "url": "https://geoftp.ibge.gov.br/organizacao_do_territorio/estrutura_territorial/semiarido_brasileiro/Situacao_2022/lista_municipios_Semiarido_2022.xlsx"
+    },
+    "ibge_sudene": {
+      "legal_basis": "LC 125/2007 e LC 185/2021 (9 UFs do NE + municípios de MG e ES)",
+      "sha256": "12e790109b8dffa4d2333cc50c2e15f5795b53a9e0c80000cba995805b05fb1b",
+      "size_bytes": 59539,
+      "url": "https://geoftp.ibge.gov.br/organizacao_do_territorio/estrutura_territorial/area_atuacao_SUDENE/2021/SUDENE_2021.ods"
+    },
+    "incra_indices_basicos_2013": {
+      "sha256": "27a73b9360db24dc5d6eab40f83faf6d9dbccd1afdfe91776fbf431d828dbb0d",
+      "size_bytes": 1831688,
+      "url": "https://www.gov.br/incra/pt-br/acesso-a-informacao/indices_basicos_2013_por_municipio.pdf/@@display-file/file"
+    }
+  }
+}
