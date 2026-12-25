@@ -1,0 +1,96 @@
+name: ETL ZARC 2026/2027 (27 shards estaduais)
+
+on:
+  schedule:
+    # Atualização mensal todo dia 3 às 06:15 UTC (03:15 BRT)
+    - cron: "15 6 3 * *"
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publicar/atualizar GitHub Release data-zarc-* com os 27 shards
+        required: true
+        default: false
+        type: boolean
+      release_tag:
+        description: Tag da release (vazio gera data-zarc-AAAA.MM automaticamente)
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      release_tag: ${{ steps.meta.outputs.release_tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv and Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install runtime and ETL dependencies
+        run: uv sync --frozen --group dev --extra etl
+
+      - name: Resolve release tag
+        id: meta
+        run: |
+          if [ -n "${{ inputs.release_tag }}" ]; then
+            TAG="${{ inputs.release_tag }}"
+          else
+            TAG="data-zarc-$(date -u +%Y.%m)"
+          fi
+          echo "release_tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Run ZARC ETL (CKAN package_show dynamic discovery)
+        run: |
+          uv run python -m etl.build_zarc \
+            --cache-dir /tmp/zarc_raw \
+            --release-tag "${{ steps.meta.outputs.release_tag }}"
+
+      - name: Validate generated shards and SHA-256 manifest
+        run: uv run pytest tests/test_zarc_catalog.py -v
+
+      - name: Upload shards artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zarc-shards
+          path: |
+            web/data/zarc/zarc-*.json.gz
+            web/data/zarc/zarc-manifest.json
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: github.event_name == 'schedule' || inputs.publish_release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download shards artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: zarc-shards
+          path: dist-zarc
+
+      - name: Publish or update data-zarc-* GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.build.outputs.release_tag }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist-zarc/zarc-*.json.gz dist-zarc/zarc-manifest.json --clobber
+          else
+            gh release create "$TAG" \
+              dist-zarc/zarc-*.json.gz \
+              dist-zarc/zarc-manifest.json \
+              --title "ZARC 2026/2027 + Perenes/Olerícolas ($TAG)" \
+              --notes "27 shards estaduais .json.gz (morton-delta-json-gzip) com SHA-256 verificado. Fonte: MAPA Dados Abertos (CC-BY)." \
+              --latest=false
+          fi
