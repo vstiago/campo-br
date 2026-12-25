@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Runtime compartilhado de Service Worker para PWAs do Ecossistema Aberto BR.
  * Script clássico compatível com `importScripts("./vendor/ecobr/sw-runtime.js")`.
@@ -6,9 +7,59 @@
  * `cachePrefix` é obrigatório e deve terminar com "-" (ex.: "estudante-br-"),
  * garantindo que nenhum aplicativo apague caches de irmãos na mesma origem.
  */
+
+/**
+ * @typedef {object} SwExtendableEvent
+ * @property {(promise: Promise<unknown>) => void} waitUntil
+ */
+
+/**
+ * @typedef {object} SwFetchEvent
+ * @property {Request} request
+ * @property {(response: Response | Promise<Response>) => void} respondWith
+ * @property {(promise: Promise<unknown>) => void} [waitUntil]
+ */
+
+/**
+ * @typedef {object} SwRuntimeCacheRule
+ * @property {string} cacheName
+ * @property {(pathname: string) => boolean} match
+ */
+
+/**
+ * @typedef {object} SwRegisterOptions
+ * @property {string} cachePrefix
+ * @property {string} cacheName
+ * @property {readonly string[]} [precacheUrls]
+ * @property {readonly string[]} [extraKeepCaches]
+ * @property {readonly string[]} [bypassPathPrefixes]
+ * @property {readonly SwRuntimeCacheRule[]} [runtimeCaches]
+ * @property {boolean} [offlineRedirectSingleSlug]
+ * @property {((url: URL, request: Request) => boolean) | null} [networkFirstMatcher]
+ */
+
+/**
+ * @typedef {object} SwGlobalScope
+ * @property {{ origin: string, href?: string }} location
+ * @property {{ scope: string }} registration
+ * @property {() => Promise<void>} skipWaiting
+ * @property {{ claim: () => Promise<void> }} clients
+ * @property {((type: "install" | "activate", listener: (event: SwExtendableEvent) => void) => void) & ((type: "fetch", listener: (event: SwFetchEvent) => void) => void)} addEventListener
+ * @property {EcoBrSwApi} [EcoBrSw]
+ */
+
+/**
+ * @typedef {object} EcoBrSwApi
+ * @property {(swScope: SwGlobalScope, config: SwRegisterOptions) => void} registerServiceWorker
+ */
+
 (function (globalScope) {
   "use strict";
 
+  /**
+   * @param {SwRegisterOptions} config
+   * @returns {void}
+   */
   function validateConfig(config) {
     if (!config || typeof config !== "object") {
       throw new Error("EcoBrSw: configuração do Service Worker é obrigatória.");
@@ -27,6 +78,11 @@
     }
   }
 
+  /**
+   * @param {SwGlobalScope} swScope
+   * @param {SwRegisterOptions} config
+   * @returns {void}
+   */
   function registerServiceWorker(swScope, config) {
     validateConfig(config);
 
@@ -93,6 +149,10 @@
       );
     });
 
+    /**
+     * @param {string} pathname
+     * @returns {string | null}
+     */
     function matchRuntimeCache(pathname) {
       for (var i = 0; i < runtimeCaches.length; i += 1) {
         var rule = runtimeCaches[i];
@@ -102,6 +162,11 @@
       return null;
     }
 
+    /**
+     * @param {string} pathname
+     * @param {string} prefix
+     * @returns {boolean}
+     */
     function matchesBypassPrefix(pathname, prefix) {
       if (!prefix) return false;
       var cleaned = String(prefix).replace(/^\.\//, "");
@@ -116,6 +181,13 @@
       );
     }
 
+    /**
+     * @param {SwFetchEvent} event
+     * @param {string} targetCacheName
+     * @param {string} cacheKey
+     * @param {Response} respClone
+     * @returns {void}
+     */
     function persistCachePut(event, targetCacheName, cacheKey, respClone) {
       var putPromise = caches
         .open(targetCacheName)
@@ -128,6 +200,10 @@
       }
     }
 
+    /**
+     * @param {URL} url
+     * @returns {Promise<Response>}
+     */
     function offlineNavigationFallback(url) {
       if (offlineRedirectSingleSlug) {
         var scopeUrl = swScope.registration.scope;
@@ -227,4 +303,4 @@
   globalScope.EcoBrSw = {
     registerServiceWorker: registerServiceWorker,
   };
-})(self);
+})(/** @type {SwGlobalScope} */ (/** @type {unknown} */ (self)));

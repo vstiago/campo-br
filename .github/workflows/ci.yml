@@ -45,6 +45,9 @@ jobs:
       - name: Check JS syntax with Node
         run: find web -name '*.js' -print0 | xargs -0 -n1 node --check
 
+      - name: TypeScript/JSDoc check (tsc)
+        run: npx --yes -p typescript@5.8.3 tsc -p jsconfig.json --noEmit
+
       - name: Pytest suite (unit, Zero-PII audit, JS parity via Node v22, CLI and MCP)
         run: uv run pytest -v
 
@@ -67,3 +70,4 @@ jobs:
           --expected-mcp-name io.github.vstiago/campo-br
           --sw-js web/sw.js
           --sw-cache-prefix campo-br-
+          --index-html web/index.html

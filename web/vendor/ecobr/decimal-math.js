@@ -1,8 +1,23 @@
+// @ts-check
 /**
  * Aritmética decimal exata com BigInt (zero ponto flutuante IEEE-754).
  * Equivalente a `decimal.Decimal` com `ROUND_HALF_UP` no Python.
  */
 
+/**
+ * @typedef {object} DecimalParts
+ * @property {bigint} intVal
+ * @property {number} scale
+ */
+
+/**
+ * @typedef {string | number | bigint | null | undefined} DecimalInput
+ */
+
+/**
+ * @param {DecimalInput} raw
+ * @returns {DecimalParts}
+ */
 export function parseDecimalParts(raw) {
   if (raw === null || raw === undefined || raw === "") {
     return { intVal: 0n, scale: 0 };
@@ -30,6 +45,11 @@ export function parseDecimalParts(raw) {
   };
 }
 
+/**
+ * @param {bigint} numerator
+ * @param {bigint} denominator
+ * @returns {bigint}
+ */
 export function divHalfUpBigInt(numerator, denominator) {
   if (denominator <= 0n) {
     throw new Error("Divisor deve ser positivo.");
@@ -45,6 +65,11 @@ export function divHalfUpBigInt(numerator, denominator) {
   return negative ? -rounded : rounded;
 }
 
+/**
+ * @param {DecimalInput} raw
+ * @param {number} targetScale
+ * @returns {bigint}
+ */
 export function toScaled(raw, targetScale) {
   const { intVal, scale } = parseDecimalParts(raw);
   if (scale === targetScale) {
@@ -56,10 +81,19 @@ export function toScaled(raw, targetScale) {
   return divHalfUpBigInt(intVal, 10n ** BigInt(scale - targetScale));
 }
 
+/**
+ * @param {DecimalInput} raw
+ * @returns {bigint}
+ */
 export function toCents(raw) {
   return toScaled(raw, 2);
 }
 
+/**
+ * @param {bigint} scaledVal
+ * @param {number} [scale=2]
+ * @returns {string}
+ */
 export function fromScaled(scaledVal, scale = 2) {
   const negative = scaledVal < 0n;
   const absVal = negative ? -scaledVal : scaledVal;
@@ -70,14 +104,28 @@ export function fromScaled(scaledVal, scale = 2) {
   return scale > 0 ? `${prefix}${intPart}.${fracPart}` : `${prefix}${intPart}`;
 }
 
+/**
+ * @param {bigint} cents
+ * @returns {string}
+ */
 export function fromCents(cents) {
   return fromScaled(cents, 2);
 }
 
+/**
+ * @param {bigint} cents
+ * @returns {string}
+ */
 export function centsToFixed(cents) {
   return fromScaled(cents, 2);
 }
 
+/**
+ * @param {DecimalInput} rawA
+ * @param {DecimalInput} rawB
+ * @param {number} [resultScale=2]
+ * @returns {bigint}
+ */
 export function mulDecimalHalfUp(rawA, rawB, resultScale = 2) {
   const a = parseDecimalParts(rawA);
   const b = parseDecimalParts(rawB);
@@ -90,6 +138,11 @@ export function mulDecimalHalfUp(rawA, rawB, resultScale = 2) {
   return divHalfUpBigInt(prod, 10n ** BigInt(totalScale - resultScale));
 }
 
+/**
+ * @param {DecimalInput} rawA
+ * @param {DecimalInput} rawB
+ * @returns {-1 | 0 | 1}
+ */
 export function compareDecimal(rawA, rawB) {
   const a = parseDecimalParts(rawA);
   const b = parseDecimalParts(rawB);
@@ -101,6 +154,10 @@ export function compareDecimal(rawA, rawB) {
   return 0;
 }
 
+/**
+ * @param {bigint} cents
+ * @returns {string}
+ */
 export function formatBrlFromCents(cents) {
   const negative = cents < 0n;
   const absVal = negative ? -cents : cents;
@@ -112,15 +169,30 @@ export function formatBrlFromCents(cents) {
   return `R$ ${prefix}${groupedInt},${fracPart}`;
 }
 
+/**
+ * @param {DecimalInput} decimalStr
+ * @returns {string}
+ */
 export function formatBrlStr(decimalStr) {
   return formatBrlFromCents(toCents(decimalStr));
 }
 
+/**
+ * @param {bigint} totalCents
+ * @param {number | string} numMembers
+ * @returns {bigint}
+ */
 export function perCapitaCents(totalCents, numMembers) {
   const n = BigInt(Math.max(1, Math.trunc(Number(numMembers) || 1)));
   return divHalfUpBigInt(totalCents, n);
 }
 
+/**
+ * @param {bigint} totalCents
+ * @param {number | string} numMembers
+ * @param {bigint} limitCents
+ * @returns {boolean}
+ */
 export function withinPerCapitaLimit(totalCents, numMembers, limitCents) {
   const n = BigInt(Math.max(1, Math.trunc(Number(numMembers) || 1)));
   return totalCents <= limitCents * n;

@@ -1,8 +1,78 @@
+// @ts-check
 /**
  * Componentes de navegação global do Ecossistema Aberto BR:
  * Micro-Bar entre portais e Paleta de Comandos acessível (Ctrl+K / Cmd+K).
  */
 
+/**
+ * @typedef {object} EcosystemSite
+ * @property {string} [id]
+ * @property {string} [name]
+ * @property {string} [navLabel]
+ * @property {string} [url]
+ */
+
+/**
+ * @typedef {object} EcosystemRegistry
+ * @property {EcosystemSite[]} [sites]
+ * @property {string} [devHubUrl]
+ */
+
+/**
+ * @typedef {object} CommandPaletteItem
+ * @property {string} [id]
+ * @property {string} [title]
+ * @property {string} [category]
+ * @property {string} [site]
+ * @property {string | readonly string[]} [keywords]
+ * @property {string} [url]
+ * @property {string} [slug]
+ */
+
+/**
+ * @typedef {object} CommandPaletteOptions
+ * @property {readonly CommandPaletteItem[]} [items]
+ * @property {((item: CommandPaletteItem) => void) | null} [onSelect]
+ * @property {string} [placeholder]
+ * @property {string} [emptyMessage]
+ * @property {HTMLElement | null} [triggerEl]
+ * @property {boolean} [shortcut]
+ * @property {Document | null} [doc]
+ * @property {Window | null} [win]
+ */
+
+/**
+ * @typedef {object} CommandPaletteController
+ * @property {() => void} open
+ * @property {(opts?: { restoreFocus?: boolean }) => void} close
+ * @property {() => CommandPaletteItem[]} getFiltered
+ * @property {() => number} getActiveIndex
+ * @property {(nextItems: readonly CommandPaletteItem[]) => void} setItems
+ * @property {() => void} destroy
+ */
+
+/**
+ * @typedef {object} MicroBarOptions
+ * @property {string} [currentSiteId]
+ * @property {string} [currentSiteHref]
+ * @property {EcosystemRegistry | null} [registry]
+ * @property {boolean} [includeDevLink]
+ * @property {string} [devUrl]
+ * @property {HTMLElement | null} [utilsEl]
+ * @property {Document | null} [doc]
+ */
+
+/**
+ * @typedef {object} HubSearchShortcutOptions
+ * @property {HTMLElement | null} [clearBtn]
+ * @property {(() => void) | null} [onClear]
+ * @property {Document | null} [doc]
+ */
+
+/**
+ * @param {string | null | undefined} raw
+ * @returns {string}
+ */
 export function normalizeSearchText(raw) {
   return String(raw ?? "")
     .normalize("NFD")
@@ -13,64 +83,78 @@ export function normalizeSearchText(raw) {
     .trim();
 }
 
+/**
+ * @param {{ navigator?: { userAgentData?: { platform?: string }, platform?: string, userAgent?: string } } | Window | null} [win=null]
+ * @returns {"⌘K" | "Ctrl+K"}
+ */
 export function formatShortcutLabel(win = null) {
   const w = win || (typeof window !== "undefined" ? window : null);
-  const nav = w?.navigator || (typeof navigator !== "undefined" ? navigator : null);
+  const nav = /** @type {{ userAgentData?: { platform?: string }, platform?: string, userAgent?: string } | null} */ (
+    w?.navigator || (typeof navigator !== "undefined" ? navigator : null)
+  );
   const platform = String(nav?.userAgentData?.platform || nav?.platform || nav?.userAgent || "");
   return /mac|iphone|ipad|ipod/i.test(platform) ? "⌘K" : "Ctrl+K";
 }
 
+/**
+ * @param {HTMLElement | null | undefined} inputEl
+ * @param {HubSearchShortcutOptions} [options]
+ * @returns {{ syncClear: () => void, destroy: () => void }}
+ */
 export function bindHubSearchShortcuts(
   inputEl,
   { clearBtn = null, onClear = null, doc = null } = {},
 ) {
   if (!inputEl) return { syncClear() {}, destroy() {} };
-  const d = doc || inputEl.ownerDocument || (typeof document !== "undefined" ? document : null);
+  const field = /** @type {HTMLInputElement} */ (inputEl);
+  const d = doc || field.ownerDocument || (typeof document !== "undefined" ? document : null);
 
   const syncClear = () => {
     if (clearBtn) {
-      clearBtn.hidden = String(inputEl.value || "").trim().length === 0;
+      clearBtn.hidden = String(field.value || "").trim().length === 0;
     }
   };
 
   const handleClear = () => {
-    inputEl.value = "";
+    field.value = "";
     syncClear();
     if (typeof onClear === "function") {
       onClear();
-    } else if (typeof inputEl.dispatchEvent === "function" && typeof Event === "function") {
-      inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+    } else if (typeof field.dispatchEvent === "function" && typeof Event === "function") {
+      field.dispatchEvent(new Event("input", { bubbles: true }));
     }
-    inputEl.focus?.();
+    field.focus?.();
   };
 
   const onInput = () => {
     syncClear();
   };
 
+  /** @param {KeyboardEvent} ev */
   const onInputKeydown = (ev) => {
-    if (ev.key === "Escape" && String(inputEl.value || "").length > 0) {
+    if (ev.key === "Escape" && String(field.value || "").length > 0) {
       ev.preventDefault?.();
       handleClear();
     }
   };
 
+  /** @param {KeyboardEvent} ev */
   const onDocKeydown = (ev) => {
     if (ev.key !== "/" || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    const target = ev.target;
+    const target = /** @type {HTMLElement | null} */ (ev.target);
     const tag = String(target?.tagName || "").toUpperCase();
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) {
       return;
     }
-    if (typeof inputEl.offsetParent !== "undefined" && inputEl.offsetParent === null) {
+    if (typeof field.offsetParent !== "undefined" && field.offsetParent === null) {
       return;
     }
     ev.preventDefault?.();
-    inputEl.focus?.();
+    field.focus?.();
   };
 
-  inputEl.addEventListener?.("input", onInput);
-  inputEl.addEventListener?.("keydown", onInputKeydown);
+  field.addEventListener?.("input", onInput);
+  field.addEventListener?.("keydown", onInputKeydown);
   clearBtn?.addEventListener?.("click", handleClear);
   d?.addEventListener?.("keydown", onDocKeydown);
   syncClear();
@@ -78,14 +162,19 @@ export function bindHubSearchShortcuts(
   return {
     syncClear,
     destroy() {
-      inputEl.removeEventListener?.("input", onInput);
-      inputEl.removeEventListener?.("keydown", onInputKeydown);
+      field.removeEventListener?.("input", onInput);
+      field.removeEventListener?.("keydown", onInputKeydown);
       clearBtn?.removeEventListener?.("click", handleClear);
       d?.removeEventListener?.("keydown", onDocKeydown);
     },
   };
 }
 
+/**
+ * @param {HTMLElement | null | undefined} hostEl
+ * @param {MicroBarOptions} [options]
+ * @returns {HTMLDivElement | null}
+ */
 export function renderEcoMicroBar(
   hostEl,
   {
@@ -148,6 +237,10 @@ export function renderEcoMicroBar(
   return inner;
 }
 
+/**
+ * @param {CommandPaletteOptions} [options]
+ * @returns {CommandPaletteController}
+ */
 export function createCommandPalette({
   items = [],
   onSelect = null,
@@ -164,9 +257,12 @@ export function createCommandPalette({
     throw new Error("Documento indisponível para criar a Paleta de Comandos.");
   }
 
+  /** @type {CommandPaletteItem[]} */
   let allItems = Array.isArray(items) ? [...items] : [];
+  /** @type {CommandPaletteItem[]} */
   let filtered = [...allItems];
   let activeIndex = 0;
+  /** @type {Element | null} */
   let lastTriggerEl = null;
   const listId = `eco-cmd-list-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -205,12 +301,18 @@ export function createCommandPalette({
   dialog.appendChild(list);
   d.body?.appendChild?.(dialog);
 
+  /**
+   * @param {CommandPaletteItem} item
+   * @param {string} normalizedQuery
+   * @param {string[]} tokens
+   * @returns {number}
+   */
   const scoreItem = (item, normalizedQuery, tokens) => {
     if (!normalizedQuery) return 1;
     const titleNorm = normalizeSearchText(item?.title || "");
     const metaNorm = normalizeSearchText(`${item?.category || ""} ${item?.site || ""}`);
     const kwNorm = normalizeSearchText(
-      Array.isArray(item?.keywords) ? item.keywords.join(" ") : item?.keywords || "",
+      Array.isArray(item?.keywords) ? item.keywords.join(" ") : /** @type {string} */ (item?.keywords || ""),
     );
     const haystack = `${titleNorm} ${kwNorm} ${metaNorm}`;
     for (const tok of tokens) {
@@ -224,6 +326,10 @@ export function createCommandPalette({
     return score;
   };
 
+  /**
+   * @param {{ scrollToActive?: boolean }} [opts]
+   * @returns {void}
+   */
   const renderList = ({ scrollToActive = false } = {}) => {
     list.innerHTML = "";
     if (filtered.length === 0) {
@@ -240,6 +346,7 @@ export function createCommandPalette({
       activeIndex = 0;
     }
 
+    /** @type {HTMLLIElement | null} */
     let activeEl = null;
     filtered.forEach((item, index) => {
       const optId = `${listId}-opt-${index}`;
@@ -274,11 +381,16 @@ export function createCommandPalette({
       list.appendChild(li);
     });
 
-    if (scrollToActive && activeEl && typeof activeEl.scrollIntoView === "function") {
-      activeEl.scrollIntoView({ block: "nearest" });
+    const selectedLi = /** @type {HTMLLIElement | null} */ (activeEl);
+    if (scrollToActive && selectedLi && typeof selectedLi.scrollIntoView === "function") {
+      selectedLi.scrollIntoView({ block: "nearest" });
     }
   };
 
+  /**
+   * @param {string} rawQuery
+   * @returns {void}
+   */
   const applyQuery = (rawQuery) => {
     const norm = normalizeSearchText(rawQuery);
     const tokens = norm ? norm.split(/\s+/).filter(Boolean) : [];
@@ -295,6 +407,10 @@ export function createCommandPalette({
     renderList();
   };
 
+  /**
+   * @param {{ restoreFocus?: boolean }} [opts]
+   * @returns {void}
+   */
   const close = ({ restoreFocus = true } = {}) => {
     if (typeof dialog.close === "function" && dialog.open) {
       dialog.close();
@@ -304,11 +420,16 @@ export function createCommandPalette({
     }
     input.setAttribute("aria-expanded", "false");
     input.removeAttribute?.("aria-activedescendant");
-    if (restoreFocus && lastTriggerEl && typeof lastTriggerEl.focus === "function") {
-      lastTriggerEl.focus();
+    const focusableTrigger = /** @type {HTMLElement | null} */ (lastTriggerEl);
+    if (restoreFocus && focusableTrigger && typeof focusableTrigger.focus === "function") {
+      focusableTrigger.focus();
     }
   };
 
+  /**
+   * @param {CommandPaletteItem} item
+   * @returns {void}
+   */
   const chooseItem = (item) => {
     close({ restoreFocus: false });
     if (typeof onSelect === "function") {
@@ -336,6 +457,7 @@ export function createCommandPalette({
     applyQuery(input.value);
   };
 
+  /** @param {KeyboardEvent} ev */
   const onInputKeydown = (ev) => {
     if (ev.key === "ArrowDown") {
       ev.preventDefault?.();
@@ -360,12 +482,14 @@ export function createCommandPalette({
     }
   };
 
+  /** @param {MouseEvent} ev */
   const onDialogClick = (ev) => {
     if (ev.target === dialog) {
       close({ restoreFocus: true });
     }
   };
 
+  /** @param {Event} ev */
   const onDialogCancel = (ev) => {
     ev.preventDefault?.();
     close({ restoreFocus: true });
@@ -375,6 +499,7 @@ export function createCommandPalette({
     open();
   };
 
+  /** @param {KeyboardEvent} ev */
   const onGlobalKeydown = (ev) => {
     if (!shortcut) return;
     if ((ev.ctrlKey || ev.metaKey) && String(ev.key || "").toLowerCase() === "k") {
@@ -383,7 +508,7 @@ export function createCommandPalette({
         close({ restoreFocus: true });
         return;
       }
-      const target = ev.target;
+      const target = /** @type {HTMLElement | null} */ (ev.target);
       const tag = String(target?.tagName || "").toUpperCase();
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) {
         return;

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Serialização segura e sem dados pessoais em fragmento de URL (`#...&s=...` ou `#s=...`).
  * Nunca utiliza query strings (`?`) para manter dados 100% no aparelho.
@@ -5,8 +6,21 @@
 
 import { containsPiiInInput } from "./pii-guard.js";
 
+/** @typedef {import("./pii-guard.js").PiiOptions} PiiOptions */
+
+/**
+ * @typedef {object} ParsedShareHash
+ * @property {string | null} slug
+ * @property {string} s
+ * @property {Record<string, unknown>} payload
+ */
+
 export const MAX_SHARE_PAYLOAD_CHARS = 4096;
 
+/**
+ * @param {string | null | undefined} text
+ * @returns {string}
+ */
 export function base64UrlEncodeUtf8(text) {
   const bytes = new TextEncoder().encode(String(text ?? ""));
   let bin = "";
@@ -16,6 +30,10 @@ export function base64UrlEncodeUtf8(text) {
   return btoa(bin).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/g, "");
 }
 
+/**
+ * @param {string | null | undefined} encoded
+ * @returns {string}
+ */
 export function base64UrlDecodeUtf8(encoded) {
   const normalized = String(encoded ?? "")
     .trim()
@@ -33,6 +51,11 @@ export function base64UrlDecodeUtf8(encoded) {
   return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 }
 
+/**
+ * @param {Record<string, unknown> | null | undefined} fields
+ * @param {{ allowedFieldIds?: Set<string> | null, defaultFields?: Record<string, unknown> | null, piiOptions?: PiiOptions }} [options]
+ * @returns {Record<string, unknown>}
+ */
 export function sanitizeShareFields(
   fields,
   { allowedFieldIds = null, defaultFields = null, piiOptions = {} } = {},
@@ -40,6 +63,7 @@ export function sanitizeShareFields(
   if (!fields || typeof fields !== "object" || Array.isArray(fields)) {
     return {};
   }
+  /** @type {Record<string, unknown>} */
   const clean = {};
   for (const [k, v] of Object.entries(fields)) {
     if (allowedFieldIds && !allowedFieldIds.has(k)) continue;
@@ -56,6 +80,11 @@ export function sanitizeShareFields(
   return clean;
 }
 
+/**
+ * @param {Record<string, unknown>} payload
+ * @param {{ maxChars?: number, piiOptions?: PiiOptions }} [options]
+ * @returns {string}
+ */
 export function encodeSharePayload(
   payload,
   { maxChars = MAX_SHARE_PAYLOAD_CHARS, piiOptions = {} } = {},
@@ -74,6 +103,11 @@ export function encodeSharePayload(
   return base64UrlEncodeUtf8(jsonText);
 }
 
+/**
+ * @param {string | null | undefined} encoded
+ * @param {{ maxChars?: number, piiOptions?: PiiOptions }} [options]
+ * @returns {Record<string, unknown> | null}
+ */
 export function decodeSharePayload(
   encoded,
   { maxChars = MAX_SHARE_PAYLOAD_CHARS, piiOptions = {} } = {},
@@ -93,12 +127,16 @@ export function decodeSharePayload(
     if (containsPiiInInput(parsed, new Set(), piiOptions)) {
       return null;
     }
-    return parsed;
+    return /** @type {Record<string, unknown>} */ (parsed);
   } catch {
     return null;
   }
 }
 
+/**
+ * @param {{ baseUrl?: string, slug?: string, payload?: Record<string, unknown>, format?: "slug_and_s" | "s_only", maxChars?: number, piiOptions?: PiiOptions }} [options]
+ * @returns {string}
+ */
 export function buildFragmentShareUrl({
   baseUrl = "",
   slug = "",
@@ -115,6 +153,11 @@ export function buildFragmentShareUrl({
   return `${cleanBase}${fragment}`;
 }
 
+/**
+ * @param {string | null | undefined} rawHash
+ * @param {{ maxChars?: number, piiOptions?: PiiOptions }} [options]
+ * @returns {ParsedShareHash | null}
+ */
 export function parseFragmentShareHash(
   rawHash,
   { maxChars = MAX_SHARE_PAYLOAD_CHARS, piiOptions = {} } = {},
@@ -126,7 +169,9 @@ export function parseFragmentShareHash(
   if (!trimmed) return null;
 
   const ampParts = trimmed.split("&");
+  /** @type {string | null} */
   let slug = null;
+  /** @type {string | null} */
   let encoded = null;
 
   for (const part of ampParts) {
