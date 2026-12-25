@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
+import re
 import sys
 from collections.abc import Callable
 from datetime import date
-from importlib.resources import files
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -16,16 +14,14 @@ import click
 from pydantic import ValidationError
 
 from campo_br import __version__
-from campo_br.catalog.municipios import get_municipios_manifest
 from campo_br.catalog.zarc import (
-    _default_cache_dir,
-    _resolve_local_dir,
+    _VALID_UFS,
     download_zarc_ufs,
     get_zarc_manifest,
 )
-from campo_br.core.citations import AVISO_LEGAL_CAMPO
 from campo_br.core.money import format_brl
 from campo_br.core.zero_pii import detect_pii_in_string
+from campo_br.dados_status import collect_dados_status
 from campo_br.mcp_server import run_stdio
 from campo_br.models.credito_safra import CreditoSafraInput, CreditoSafraResult
 from campo_br.models.funrural import FunruralInput, FunruralResult
@@ -41,22 +37,85 @@ from campo_br.rules.reforma_rural import calcular_reforma_rural
 from campo_br.rules.terra_itr import calcular_terra_itr
 from campo_br.rules.zarc import consultar_zarc
 
+_ABS_PATH_RE = re.compile(
+    r"(?:local:|cache:|download:)?(?:/[A-Za-z0-9._-]+){2,}|[A-Za-z]:\\[A-Za-z0-9._\\-]+"
+)
+_ZARC_UF_RE = re.compile(r"\bZARC\s+([A-Z]{2})\b")
+_IBGE_MSG_RE = re.compile(r"Código IBGE inválido", re.IGNORECASE)
+_UF_MSG_RE = re.compile(r"UF inválida", re.IGNORECASE)
+_VERSION_MSG_RE = re.compile(r"Versão ou data normativa inválida", re.IGNORECASE)
+_MUNI_NOT_FOUND_RE = re.compile(r"Município IBGE não encontrado", re.IGNORECASE)
+_ZARC_CORRUPT_RE = re.compile(
+    r"(?:SHA-256 inválido|Tamanho inválido|local:|cache:)",
+    re.IGNORECASE,
+)
+
+
+def _available_versions_text() -> str:
+    return ", ".join(item.meta.version for item in load_all_parameter_versions())
+
 
 def _sanitize_error_text(message: str) -> str:
-    """Impede eco de padrões detectáveis de PII em mensagens de erro."""
+    """Impede eco de PII, entradas livres inválidas e caminhos absolutos sensíveis."""
     reason = detect_pii_in_string(message)
     if reason is not None:
         return f"Entrada rejeitada pela política Zero-PII: {reason}"
-    return message
+    if _ZARC_CORRUPT_RE.search(message):
+        uf_match = _ZARC_UF_RE.search(message)
+        uf_label = f" ({uf_match.group(1)})" if uf_match else ""
+        return f"Shard ZARC inválido{uf_label} (tamanho ou SHA-256 divergente)."
+    if _IBGE_MSG_RE.search(message):
+        return "Código IBGE inválido. Informe exatamente 7 dígitos numéricos ASCII."
+    if _UF_MSG_RE.search(message):
+        return "UF inválida. Use sigla de UF brasileira (ex.: MT, PE, RS)."
+    if _VERSION_MSG_RE.search(message):
+        return (
+            f"Versão ou data normativa inválida. Versões disponíveis: {_available_versions_text()}."
+        )
+    if _MUNI_NOT_FOUND_RE.search(message):
+        return "Município IBGE não encontrado na base municipal."
+    return _ABS_PATH_RE.sub("<caminho-omitido>", message)
 
 
 def _format_validation_error(exc: ValidationError) -> str:
     parts: list[str] = []
     for err in exc.errors(include_input=False, include_url=False):
         loc = ".".join(str(item) for item in err.get("loc", ()))
+        if str(err.get("type", "")) == "extra_forbidden":
+            parts.append("Campo extra não permitido (política Zero-PII / extra='forbid').")
+            continue
         msg = _sanitize_error_text(str(err.get("msg", "Valor inválido.")))
         parts.append(f"{loc}: {msg}" if loc else msg)
     return "; ".join(parts) if parts else "Entrada inválida."
+
+
+def _format_click_exception(exc: click.exceptions.ClickException) -> str:
+    """Formata erros do Click sem jamais ecoar valores brutos ou opções desconhecidas."""
+    if isinstance(exc, click.exceptions.NoSuchOption):
+        return "Opção desconhecida. Use --help para ver as opções disponíveis."
+    if isinstance(exc, click.exceptions.MissingParameter):
+        opt = exc.param.opts[0] if exc.param and exc.param.opts else None
+        return f"Parâmetro obrigatório ausente: {opt}." if opt else "Parâmetro obrigatório ausente."
+    if isinstance(exc, click.exceptions.BadParameter):
+        opt = exc.param.opts[0] if exc.param and exc.param.opts else None
+        if exc.param is not None and isinstance(exc.param.type, click.Choice):
+            choices = ", ".join(exc.param.type.choices)
+            return (
+                f"Valor inválido para {opt}. Opções: {choices}."
+                if opt
+                else f"Valor inválido. Opções: {choices}."
+            )
+        return f"Valor inválido para {opt}." if opt else "Valor inválido informado."
+    if isinstance(exc, click.exceptions.BadOptionUsage):
+        return "Uso inválido de opção. Use --help para ver a sintaxe correta."
+    if isinstance(exc, click.exceptions.UsageError):
+        return "Argumentos inválidos. Use --help para ver a sintaxe correta."
+    return _sanitize_error_text(exc.format_message())
+
+
+def _reject_control_chars(value: str | None, field_name: str) -> None:
+    if value is not None and any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in value):
+        raise ValueError(f"Caracteres de controle não são permitidos em '{field_name}'.")
 
 
 def _fail(message: str, exit_code: int = 2) -> NoReturn:
@@ -69,10 +128,9 @@ def _run_safe(fn: Callable[[], None]) -> None:
         fn()
     except ValidationError as exc:
         _fail(_format_validation_error(exc))
-    except KeyError as exc:
-        raw = str(exc.args[0]) if exc.args else "Registro não encontrado."
-        _fail(raw)
-    except (ValueError, FileNotFoundError, RuntimeError) as exc:
+    except KeyError:
+        _fail("Município ou registro solicitado não encontrado na base local.")
+    except (ValueError, FileNotFoundError, RuntimeError, OSError) as exc:
         _fail(str(exc))
 
 
@@ -95,7 +153,13 @@ def _parse_iso_date(value: str | None) -> date | None:
     cleaned = value.strip()
     if not cleaned:
         return None
-    return date.fromisoformat(cleaned)
+    reason = detect_pii_in_string(cleaned)
+    if reason is not None:
+        raise ValueError(f"Entrada rejeitada pela política Zero-PII: {reason}")
+    try:
+        return date.fromisoformat(cleaned)
+    except ValueError as exc:
+        raise ValueError("Data inválida; use o formato YYYY-MM-DD.") from exc
 
 
 def _format_provisional_tag(is_provisional: bool) -> str:
@@ -104,7 +168,7 @@ def _format_provisional_tag(is_provisional: bool) -> str:
 
 def _render_terra_itr(res: TerraItrResult) -> None:
     click.echo(
-        f"Terra, ITR & Reserva Legal — {res.municipio.name}/{res.municipio.uf} "
+        f"Terra, ITR & Reserva Legal - {res.municipio.name}/{res.municipio.uf} "
         f"(IBGE {res.municipio.code_muni})"
     )
     click.echo(
@@ -117,7 +181,7 @@ def _render_terra_itr(res: TerraItrResult) -> None:
     )
     click.echo(
         f"Reserva Legal obrigatória: {res.rl_percentual_obrigatorio}% "
-        f"({res.rl_area_obrigatoria_ha} ha) | Art. 67 (≤4 MF): "
+        f"({res.rl_area_obrigatoria_ha} ha) | Art. 67 (<=4 MF): "
         f"{'elegível' if res.rl_art67_elegivel else 'não elegível'}"
     )
     if res.rl_deficit_ha is not None or res.rl_excedente_ha is not None:
@@ -149,7 +213,7 @@ def _render_terra_itr(res: TerraItrResult) -> None:
 
 
 def _render_funrural(res: FunruralResult) -> None:
-    click.echo(f"FUNRURAL {res.ano_referencia} — Perfil: {res.perfil}")
+    click.echo(f"FUNRURAL {res.ano_referencia} - Perfil: {res.perfil}")
     click.echo(
         f"Parâmetros: {res.versao_parametros}{_format_provisional_tag(res.provisional)}"
         + (" | Alíquota mar-dez provisória" if res.aliquota_mar_dez_provisoria else "")
@@ -189,7 +253,7 @@ def _render_funrural(res: FunruralResult) -> None:
 
 
 def _render_reforma_rural(res: ReformaRuralResult) -> None:
-    click.echo(f"Reforma Tributária no Campo (LC 214/2025) — Pessoa: {res.tipo_pessoa.upper()}")
+    click.echo(f"Reforma Tributária no Campo (LC 214/2025) - Pessoa: {res.tipo_pessoa.upper()}")
     click.echo(
         f"Parâmetros: {res.versao_parametros}{_format_provisional_tag(res.provisional)} | "
         f"Início cobrança efetiva: {res.inicio_cobranca_efetiva.isoformat()}"
@@ -218,7 +282,7 @@ def _render_reforma_rural(res: ReformaRuralResult) -> None:
             f"{format_brl(res.credito_presumido_operacao_brl)}"
         )
     click.echo(
-        f"Regime regular estimado — débitos: {format_brl(res.debito_saida_total_brl)} | "
+        f"Regime regular estimado - débitos: {format_brl(res.debito_saida_total_brl)} | "
         f"créditos insumos: {format_brl(res.credito_insumos_estimado_brl)} | "
         f"a recolher: {format_brl(res.imposto_liquido_a_recolher_regular_brl)}"
     )
@@ -232,7 +296,7 @@ def _render_reforma_rural(res: ReformaRuralResult) -> None:
 
 def _render_credito_safra(res: CreditoSafraResult) -> None:
     click.echo(
-        f"Plano Safra {res.safra} — {res.municipio_nome}/{res.municipio_uf} "
+        f"Plano Safra {res.safra} - {res.municipio_nome}/{res.municipio_uf} "
         f"({res.modulos_fiscais} MF)"
     )
     click.echo(
@@ -273,7 +337,7 @@ def _render_credito_safra(res: CreditoSafraResult) -> None:
 
 def _render_zarc(res: ZarcResult) -> None:
     click.echo(
-        f"ZARC — {res.municipio_nome}/{res.uf} (IBGE {res.code_muni}) | "
+        f"ZARC - {res.municipio_nome}/{res.uf} (IBGE {res.code_muni}) | "
         f"Status: {res.status} | Bioma: {res.bioma}"
     )
     click.echo(
@@ -305,7 +369,7 @@ def _render_zarc(res: ZarcResult) -> None:
 
 def _render_raio_x(res: RaioXResult) -> None:
     click.echo(
-        f"Raio-X do Produtor Rural — {res.municipio_nome}/{res.municipio_uf} (IBGE {res.code_muni})"
+        f"Raio-X do Produtor Rural - {res.municipio_nome}/{res.municipio_uf} (IBGE {res.code_muni})"
     )
     click.echo(
         f"Parâmetros: {res.versao_parametros}{_format_provisional_tag(res.provisional)} | "
@@ -339,114 +403,44 @@ def _render_raio_x(res: RaioXResult) -> None:
     click.echo(f"\nAviso: {res.aviso_legal}")
 
 
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(65536), b""):
-            digest.update(chunk)
-    return digest.hexdigest().lower()
+class _ZeroPiiGroup(click.Group):
+    """Grupo Click que omite valores brutos de usuário em erros de parsing/opções."""
 
-
-def _collect_dados_status(
-    *,
-    cache_dir: Path | None,
-    local_dir: Path | None,
-) -> dict[str, Any]:
-    muni_manifest = get_municipios_manifest()
-    muni_artifact = muni_manifest.get("artifact", {})
-    muni_bytes = files("campo_br.data").joinpath("municipios-agro.json.gz").read_bytes()
-    muni_sha = hashlib.sha256(muni_bytes).hexdigest().lower()
-    muni_expected_sha = str(muni_artifact.get("sha256", "")).lower()
-
-    param_versions = [
-        {
-            "version": item.meta.version,
-            "effective_from": item.meta.effective_from.isoformat(),
-            "provisional": item.meta.provisional,
-            "description": item.meta.description,
-        }
-        for item in load_all_parameter_versions()
-    ]
-
-    zarc_manifest = get_zarc_manifest(cache_dir=cache_dir, local_dir=local_dir)
-    resolved_local = _resolve_local_dir(local_dir)
-    resolved_cache = cache_dir if cache_dir is not None else _default_cache_dir()
-
-    uf_statuses: list[dict[str, Any]] = []
-    cached_count = 0
-    valid_count = 0
-    for uf_code in sorted(zarc_manifest.ufs):
-        entry = zarc_manifest.ufs[uf_code]
-        found_path: Path | None = None
-        origin: str | None = None
-        if resolved_local is not None:
-            candidate = resolved_local / entry.filename
-            if candidate.is_file():
-                found_path = candidate
-                origin = "local"
-        if found_path is None:
-            candidate = resolved_cache / entry.filename
-            if candidate.is_file():
-                found_path = candidate
-                origin = "cache"
-
-        if found_path is None:
-            uf_statuses.append(
-                {
-                    "uf": uf_code,
-                    "filename": entry.filename,
-                    "cached": False,
-                    "origin": None,
-                    "expected_size_bytes": entry.size_bytes,
-                    "actual_size_bytes": None,
-                    "sha256_ok": None,
-                }
+    def main(
+        self,
+        args: Any = None,
+        prog_name: str | None = None,
+        complete_var: str | None = None,
+        standalone_mode: bool = True,
+        **extra: Any,
+    ) -> Any:
+        try:
+            return super().main(
+                args=args,
+                prog_name=prog_name,
+                complete_var=complete_var,
+                standalone_mode=False,
+                **extra,
             )
-        else:
-            cached_count += 1
-            actual_size = found_path.stat().st_size
-            actual_sha = _sha256_file(found_path)
-            sha_ok = actual_size == entry.size_bytes and hmac.compare_digest(
-                actual_sha, entry.sha256.lower()
-            )
-            if sha_ok:
-                valid_count += 1
-            uf_statuses.append(
-                {
-                    "uf": uf_code,
-                    "filename": entry.filename,
-                    "cached": True,
-                    "origin": origin,
-                    "expected_size_bytes": entry.size_bytes,
-                    "actual_size_bytes": actual_size,
-                    "sha256_ok": sha_ok,
-                }
-            )
-
-    return {
-        "municipios_agro": {
-            "filename": "municipios-agro.json.gz",
-            "row_count": muni_manifest.get("row_count"),
-            "size_bytes": len(muni_bytes),
-            "sha256_ok": hmac.compare_digest(muni_sha, muni_expected_sha),
-        },
-        "parametros_toml": param_versions,
-        "zarc": {
-            "release_tag": zarc_manifest.release_tag,
-            "license": zarc_manifest.license,
-            "total_ufs": zarc_manifest.total_ufs,
-            "total_rows": zarc_manifest.total_rows,
-            "cache_dir": str(resolved_cache),
-            "local_dir": str(resolved_local) if resolved_local is not None else None,
-            "cached_ufs": cached_count,
-            "valid_ufs": valid_count,
-            "ufs": uf_statuses,
-        },
-        "aviso_legal": AVISO_LEGAL_CAMPO,
-    }
+        except click.exceptions.Exit as exc:
+            if standalone_mode:
+                raise SystemExit(exc.exit_code) from None
+            return exc.exit_code
+        except click.exceptions.Abort:
+            if standalone_mode:
+                click.echo("Operação abortada.", err=True)
+                raise SystemExit(1) from None
+            raise
+        except click.exceptions.ClickException as exc:
+            msg = _format_click_exception(exc)
+            if standalone_mode:
+                click.echo(f"Erro: {msg}", err=True)
+                raise SystemExit(exc.exit_code) from None
+            raise click.ClickException(msg) from None
 
 
 @click.group(
+    cls=_ZeroPiiGroup,
     context_settings={"help_option_names": ["-h", "--help"]},
     help="Ferramentas determinísticas, offline-first e Zero-PII para o produtor rural brasileiro.",
 )
@@ -556,6 +550,15 @@ def cmd_zarc(
     as_json: bool,
 ) -> None:
     def _exec() -> None:
+        for field_name, field_value in (
+            ("cultura", cultura),
+            ("solo", solo),
+            ("ciclo", ciclo),
+            ("manejo", manejo),
+            ("safra", safra),
+            ("nivel_manejo", nivel_manejo),
+        ):
+            _reject_control_chars(field_value, field_name)
         payload = ZarcInput.model_validate(
             {
                 "code_muni": code_muni,
@@ -870,7 +873,11 @@ def cmd_dados_status(
     as_json: bool,
 ) -> None:
     def _exec() -> None:
-        status = _collect_dados_status(cache_dir=cache_dir, local_dir=local_dir)
+        status = collect_dados_status(
+            cache_dir=cache_dir,
+            local_dir=local_dir,
+            include_paths=True,
+        )
         if as_json:
             _emit_json(status)
             return
@@ -900,6 +907,7 @@ def cmd_dados_status(
                     f"  - {uf_info['uf']}: {uf_info['actual_size_bytes']} bytes "
                     f"({uf_info['origin']}, {sha_label})"
                 )
+        click.echo(f"\nAviso: {status['aviso_legal']}")
 
     _run_safe(_exec)
 
@@ -921,7 +929,18 @@ def cmd_dados_baixar(
         if not ufs and not download_all:
             raise ValueError("Informe ao menos uma --uf ou use --all.")
         manifest = get_zarc_manifest(cache_dir=cache_dir, local_dir=local_dir)
-        target_ufs = sorted(manifest.ufs) if download_all else list(ufs)
+        if download_all:
+            target_ufs = sorted(manifest.ufs)
+        else:
+            target_ufs = []
+            for raw_uf in ufs:
+                reason = detect_pii_in_string(raw_uf)
+                if reason is not None:
+                    raise ValueError(f"Entrada rejeitada pela política Zero-PII: {reason}")
+                normalized_uf = raw_uf.strip().upper()
+                if normalized_uf not in _VALID_UFS:
+                    raise ValueError("UF inválida. Use sigla de UF brasileira (ex.: MT, PE, RS).")
+                target_ufs.append(normalized_uf)
         saved = download_zarc_ufs(target_ufs, cache_dir=cache_dir, local_dir=local_dir)
         payload = {
             "release_tag": manifest.release_tag,

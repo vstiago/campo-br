@@ -6,7 +6,7 @@ startCommand:
       offline:
         type: boolean
         default: true
-        description: Force strict offline mode with zero outbound network requests (CAMPO_BR_OFFLINE=1).
+        description: Sets CAMPO_BR_OFFLINE=1 (MCP tools are always strictly offline; this also blocks CLI shard downloads).
       zarcDir:
         type: string
         description: Optional local directory path containing per-state (UF) ZARC .json.gz shards.
