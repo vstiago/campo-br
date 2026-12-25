@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from campo_br.rules.calendario_campo import (
+    DTSTAMP_FIXO,
+    build_ics_content,
+    gerar_calendario_campo,
+)
 from campo_br.rules.credito_safra import calcular_credito_safra
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
@@ -18,7 +23,9 @@ from campo_br.rules.zarc import (
 )
 
 __all__ = [
+    "DTSTAMP_FIXO",
     "SAFE_DEEPLINK_KEYS",
+    "build_ics_content",
     "calcular_credito_safra",
     "calcular_funrural",
     "calcular_irpf_lcdpr",
@@ -27,6 +34,7 @@ __all__ = [
     "calcular_terra_itr",
     "consultar_zarc",
     "descrever_decendio",
+    "gerar_calendario_campo",
     "gerar_deeplink_atlas_risco",
     "listar_culturas_municipio",
     "obter_guia_solos_ad",

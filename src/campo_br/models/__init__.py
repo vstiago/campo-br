@@ -3,6 +3,14 @@
 from __future__ import annotations
 
 from campo_br.models._base import StrictInputModel, StrictOutputModel, UfBrasil
+from campo_br.models.calendario_campo import (
+    CalendarioCampoInput,
+    CalendarioCampoResult,
+    CategoriaEventoRural,
+    CriticidadeEventoRural,
+    EventoCalendarioRural,
+    PerfilProdutorCalendario,
+)
 from campo_br.models.credito_safra import (
     CreditoSafraInput,
     CreditoSafraResult,
@@ -81,14 +89,19 @@ __all__ = [
     "AnoReferenciaFunrural",
     "AtlasAlertaLive",
     "AtlasLiveResumo",
+    "CalendarioCampoInput",
+    "CalendarioCampoResult",
+    "CategoriaEventoRural",
     "ChecklistDespesaItem",
     "ClimaOnlineResumo",
     "CodeMuniInput",
     "CreditoSafraInput",
     "CreditoSafraResult",
+    "CriticidadeEventoRural",
     "EnquadramentoPlanoSafra",
     "EnquadramentoReforma",
     "EstimativaIrpfAnual",
+    "EventoCalendarioRural",
     "FunruralInput",
     "FunruralResult",
     "GarantiaSafraAvaliacao",
@@ -104,6 +117,7 @@ __all__ = [
     "OpcaoIrpfRural",
     "ParcelaAmortizacao",
     "PerfilFunrural",
+    "PerfilProdutorCalendario",
     "PerfilProdutorRaioX",
     "PorteFundiario",
     "ProagroAvaliacao",
