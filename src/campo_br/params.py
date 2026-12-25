@@ -1,0 +1,373 @@
+"""Carregador versionado dos parâmetros normativos TOML do campo-br."""
+
+from __future__ import annotations
+
+import re
+import tomllib
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
+from functools import lru_cache
+from importlib.resources import files
+from typing import Annotated, Literal
+
+from pydantic import BeforeValidator, Field, model_validator
+
+from campo_br.models._base import StrictOutputModel, UfBrasil
+
+_CANONICAL_DECIMAL_RE = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
+
+
+def _parse_strict_decimal(value: object) -> Decimal:
+    """Converte ``Decimal``, ``int`` ou string decimal canônica (rejeita ``float``/``bool``)."""
+    if isinstance(value, bool):
+        raise ValueError("Valor booleano não é permitido em campo decimal.")
+    if isinstance(value, float):
+        raise ValueError(
+            "Valor float não é permitido nos parâmetros TOML; use string decimal exata."
+        )
+    if isinstance(value, Decimal):
+        if not value.is_finite():
+            raise ValueError("Valor Decimal deve ser finito.")
+        return value
+    if isinstance(value, int):
+        return Decimal(value)
+    if isinstance(value, str):
+        stripped = value.strip()
+        if not _CANONICAL_DECIMAL_RE.fullmatch(stripped):
+            raise ValueError(
+                f"String decimal inválida {value!r}; use ponto decimal canônico (ex.: '1621.00')."
+            )
+        try:
+            dec = Decimal(stripped)
+        except InvalidOperation as exc:
+            raise ValueError(f"Não foi possível converter {value!r} para Decimal.") from exc
+        if not dec.is_finite():
+            raise ValueError("Valor Decimal deve ser finito.")
+        return dec
+    raise ValueError(f"Tipo inválido para campo decimal: {type(value).__name__}.")
+
+
+StrictDecimal = Annotated[Decimal, BeforeValidator(_parse_strict_decimal)]
+
+
+class MetaParams(StrictOutputModel):
+    """Metadados e proveniência de uma versão normativa TOML."""
+
+    version: str = Field(min_length=1)
+    effective_from: date
+    provisional: bool
+    description: str = Field(min_length=1)
+    legal_sources: list[str] = Field(min_length=1)
+
+
+class SalarioMinimoParams(StrictOutputModel):
+    """Parâmetros do Salário Mínimo Nacional."""
+
+    valor: StrictDecimal = Field(gt=0)
+    provisional: bool
+    legal_basis: str = Field(min_length=1)
+
+
+class FunruralAliquota(StrictOutputModel):
+    """Decomposição exata de alíquota de comercialização do FUNRURAL (%)."""
+
+    prev: StrictDecimal = Field(ge=0)
+    rat: StrictDecimal = Field(ge=0)
+    senar: StrictDecimal = Field(ge=0)
+    total: StrictDecimal = Field(ge=0)
+    provisional: bool
+
+    @model_validator(mode="after")
+    def _validate_exact_sum(self) -> FunruralAliquota:
+        expected = self.prev + self.rat + self.senar
+        if expected != self.total:
+            raise ValueError(
+                f"Soma FUNRURAL inconsistente: prev({self.prev}) + rat({self.rat}) + "
+                f"senar({self.senar}) = {expected}, mas total={self.total}."
+            )
+        return self
+
+
+class FunruralParams(StrictOutputModel):
+    """Parâmetros do FUNRURAL (comercialização × folha patronal)."""
+
+    pf_jan_fev: FunruralAliquota
+    pf_mar_dez: FunruralAliquota
+    pj_jan_fev: FunruralAliquota
+    pj_mar_dez: FunruralAliquota
+    segurado_especial: FunruralAliquota
+    folha_patronal_pct: StrictDecimal = Field(ge=0)
+    rat_padrao_pct: StrictDecimal = Field(ge=0)
+    fap_padrao: StrictDecimal = Field(ge=0)
+    data_vigencia_lc239: date
+    prazo_opcao_janeiro_2027: date
+    provisional: bool
+    legal_basis: str = Field(min_length=1)
+
+
+class ReformaRuralParams(StrictOutputModel):
+    """Parâmetros da Reforma Tributária no campo (LC nº 214/2025)."""
+
+    limite_nao_contribuinte_anual: StrictDecimal = Field(gt=0)
+    dispensa_cnpj_ate: date
+    cbs_referencia_pct: StrictDecimal = Field(ge=0)
+    cbs_efetiva_pct: StrictDecimal = Field(ge=0)
+    ibs_teste_pct: StrictDecimal = Field(ge=0)
+    redutor_agro_alimentos_pct: StrictDecimal = Field(ge=0, le=100)
+    inicio_cobranca_efetiva: date
+    credito_presumido_c_default_pct: StrictDecimal = Field(ge=0)
+    nota_transicao: str = Field(min_length=1)
+    provisional: bool
+    legal_basis: str = Field(min_length=1)
+
+
+class PlanoSafraLinha(StrictOutputModel):
+    """Linha de financiamento do Plano Safra."""
+
+    codigo: str = Field(min_length=1)
+    enquadramento: Literal["pronaf", "pronamp", "empresarial"]
+    nome: str = Field(min_length=1)
+    juros_anual_pct: StrictDecimal = Field(ge=0)
+    teto_operacao: StrictDecimal | None = Field(default=None, gt=0)
+    observacao: str | None = None
+
+
+class PlanoSafraParams(StrictOutputModel):
+    """Parâmetros gerais e tabela de linhas do Plano Safra."""
+
+    safra: str = Field(min_length=1)
+    vigencia_inicio: date
+    vigencia_fim: date
+    pronaf_max_modulos_fiscais: StrictDecimal = Field(gt=0)
+    pronaf_min_pct_renda_rural: StrictDecimal = Field(ge=0, le=100)
+    pronaf_limite_renda_bruta_anual: StrictDecimal = Field(gt=0)
+    pronamp_limite_renda_bruta_anual: StrictDecimal = Field(gt=0)
+    pronamp_min_pct_renda_rural: StrictDecimal = Field(ge=0, le=100)
+    desconto_car_regular_pp: StrictDecimal = Field(ge=0)
+    desconto_praticas_sustentaveis_pp: StrictDecimal = Field(ge=0)
+    linhas: list[PlanoSafraLinha] = Field(min_length=1)
+    provisional: bool
+    legal_basis: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _validate_plano_safra(self) -> PlanoSafraParams:
+        if self.vigencia_inicio > self.vigencia_fim:
+            raise ValueError("vigencia_inicio não pode ser posterior a vigencia_fim.")
+        codigos = [linha.codigo for linha in self.linhas]
+        if len(codigos) != len(set(codigos)):
+            raise ValueError("Códigos de linhas do Plano Safra devem ser únicos.")
+        return self
+
+
+class ProagroParams(StrictOutputModel):
+    """Parâmetros e alíquotas referenciais do PROAGRO (MCR 12-10)."""
+
+    resolucao: str = Field(min_length=1)
+    exige_zarc: bool
+    permite_vistoria_unica: bool
+    exige_foto_geoespacial: bool
+    vincula_prorrogacao_custeio: bool
+    aliquota_ref_sequeiro_min_pct: StrictDecimal = Field(ge=0)
+    aliquota_ref_sequeiro_max_pct: StrictDecimal = Field(ge=0)
+    aliquota_ref_irrigado_min_pct: StrictDecimal = Field(ge=0)
+    aliquota_ref_irrigado_max_pct: StrictDecimal = Field(ge=0)
+    aliquota_ref_nota: str = Field(min_length=1)
+    provisional: bool
+    legal_basis: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _validate_ranges(self) -> ProagroParams:
+        if self.aliquota_ref_sequeiro_min_pct > self.aliquota_ref_sequeiro_max_pct:
+            raise ValueError("aliquota_ref_sequeiro_min_pct maior que o máximo.")
+        if self.aliquota_ref_irrigado_min_pct > self.aliquota_ref_irrigado_max_pct:
+            raise ValueError("aliquota_ref_irrigado_min_pct maior que o máximo.")
+        return self
+
+
+class GarantiaSafraParams(StrictOutputModel):
+    """Parâmetros do programa Garantia-Safra."""
+
+    safra: str = Field(min_length=1)
+    gatilho_perda_pct: StrictDecimal = Field(gt=0, le=100)
+    beneficio_valor: StrictDecimal = Field(gt=0)
+    contribuicao_agricultor: StrictDecimal = Field(ge=0)
+    contribuicao_municipio: StrictDecimal = Field(ge=0)
+    contribuicao_estado: StrictDecimal = Field(ge=0)
+    contribuicao_uniao_min: StrictDecimal = Field(ge=0)
+    renda_max_sm: StrictDecimal = Field(gt=0)
+    exclui_aposentadoria_rural: bool
+    area_plantada_min_ha: StrictDecimal = Field(gt=0)
+    area_plantada_max_ha: StrictDecimal = Field(gt=0)
+    max_modulos_fiscais: StrictDecimal = Field(gt=0)
+    estados_habilitados: list[UfBrasil] = Field(min_length=1)
+    culturas_cobertas: list[str] = Field(min_length=1)
+    provisional: bool
+    legal_basis: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _validate_area_bounds(self) -> GarantiaSafraParams:
+        if self.area_plantada_min_ha > self.area_plantada_max_ha:
+            raise ValueError("area_plantada_min_ha não pode ser maior que area_plantada_max_ha.")
+        return self
+
+
+class ItrFaixaAliquota(StrictOutputModel):
+    """Linha da matriz progressiva de alíquotas do ITR (Lei nº 9.393/1996, Anexo)."""
+
+    area_min_exclusiva_ha: StrictDecimal = Field(ge=0)
+    area_max_ha: StrictDecimal | None = Field(default=None, gt=0)
+    gu_acima_80_pct: StrictDecimal = Field(ge=0, le=100)
+    gu_acima_65_ate_80_pct: StrictDecimal = Field(ge=0, le=100)
+    gu_acima_50_ate_65_pct: StrictDecimal = Field(ge=0, le=100)
+    gu_acima_30_ate_50_pct: StrictDecimal = Field(ge=0, le=100)
+    gu_ate_30_pct: StrictDecimal = Field(ge=0, le=100)
+
+    @model_validator(mode="after")
+    def _validate_row_bounds(self) -> ItrFaixaAliquota:
+        if self.area_max_ha is not None and self.area_max_ha <= self.area_min_exclusiva_ha:
+            raise ValueError("area_max_ha deve ser maior que area_min_exclusiva_ha.")
+        return self
+
+
+class ItrParams(StrictOutputModel):
+    """Parâmetros de pequena gleba, imposto mínimo e alíquotas do ITR."""
+
+    pequena_gleba_amazonia_ocidental_pantanal_ha: StrictDecimal = Field(gt=0)
+    pequena_gleba_amazonia_oriental_poligono_secas_ha: StrictDecimal = Field(gt=0)
+    pequena_gleba_demais_regioes_ha: StrictDecimal = Field(gt=0)
+    imposto_minimo: StrictDecimal = Field(ge=0)
+    faixas_aliquota: list[ItrFaixaAliquota] = Field(min_length=6, max_length=6)
+    provisional: bool
+    legal_basis: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _validate_matrix(self) -> ItrParams:
+        if self.faixas_aliquota[0].area_min_exclusiva_ha != Decimal("0"):
+            raise ValueError("Primeira faixa do ITR deve iniciar em 0 ha.")
+        for idx in range(len(self.faixas_aliquota) - 1):
+            curr = self.faixas_aliquota[idx]
+            nxt = self.faixas_aliquota[idx + 1]
+            if curr.area_max_ha is None:
+                raise ValueError("Somente a última faixa do ITR pode ser aberta (sem area_max_ha).")
+            if curr.area_max_ha != nxt.area_min_exclusiva_ha:
+                raise ValueError(
+                    f"Descontinuidade nas faixas do ITR entre {curr.area_max_ha} e "
+                    f"{nxt.area_min_exclusiva_ha}."
+                )
+        if self.faixas_aliquota[-1].area_max_ha is not None:
+            raise ValueError("Última faixa do ITR deve ser aberta (area_max_ha=None).")
+        return self
+
+
+class CodigoFlorestalParams(StrictOutputModel):
+    """Parâmetros de Reserva Legal e consolidação (Lei nº 12.651/2012)."""
+
+    rl_amazonia_floresta_pct: StrictDecimal = Field(ge=0, le=100)
+    rl_amazonia_cerrado_pct: StrictDecimal = Field(ge=0, le=100)
+    rl_demais_regioes_pct: StrictDecimal = Field(ge=0, le=100)
+    art67_max_modulos_fiscais: StrictDecimal = Field(gt=0)
+    marco_temporal_consolidacao: date
+    provisional: bool
+    legal_basis: str = Field(min_length=1)
+
+
+class StatutoryParams(StrictOutputModel):
+    """Conjunto completo e imutável de parâmetros normativos de uma versão."""
+
+    meta: MetaParams
+    salario_minimo: SalarioMinimoParams
+    funrural: FunruralParams
+    reforma_rural: ReformaRuralParams
+    plano_safra: PlanoSafraParams
+    proagro: ProagroParams
+    garantia_safra: GarantiaSafraParams
+    itr: ItrParams
+    codigo_florestal: CodigoFlorestalParams
+
+
+@lru_cache(maxsize=1)
+def load_all_parameter_versions() -> tuple[StatutoryParams, ...]:
+    """Carrega todas as tabelas TOML de ``campo_br.data`` ordenadas por ``effective_from``."""
+    data_pkg = files("campo_br.data")
+    loaded: list[StatutoryParams] = []
+    for entry in sorted(data_pkg.iterdir(), key=lambda p: p.name):
+        if entry.name.endswith(".toml"):
+            raw = tomllib.loads(entry.read_text(encoding="utf-8"))
+            loaded.append(StatutoryParams.model_validate(raw))
+    loaded.sort(key=lambda item: item.meta.effective_from)
+    if not loaded:
+        raise RuntimeError("Nenhuma tabela TOML encontrada em 'campo_br.data'.")
+    seen_versions: set[str] = set()
+    seen_dates: set[date] = set()
+    for item in loaded:
+        if item.meta.version in seen_versions:
+            raise ValueError(f"Versão normativa duplicada: {item.meta.version!r}.")
+        if item.meta.effective_from in seen_dates:
+            raise ValueError(f"Data effective_from duplicada: {item.meta.effective_from!r}.")
+        seen_versions.add(item.meta.version)
+        seen_dates.add(item.meta.effective_from)
+    return tuple(loaded)
+
+
+def list_param_versions() -> list[MetaParams]:
+    """Retorna os metadados de todas as versões normativas disponíveis."""
+    return [item.meta for item in load_all_parameter_versions()]
+
+
+def _select_by_date(ref: date, versions: tuple[StatutoryParams, ...]) -> StatutoryParams:
+    selected = versions[0]
+    for candidate in versions:
+        if candidate.meta.effective_from <= ref:
+            selected = candidate
+    return selected
+
+
+def load_params(version_or_date: str | date | None = None) -> StatutoryParams:
+    """Carrega os parâmetros normativos por versão explícita ou data de referência.
+
+    - ``None``: seleciona a versão vigente em ``date.today()``.
+    - ``date``: seleciona a versão mais recente com ``effective_from <= version_or_date``.
+    - ``str``: tenta correspondência exata com ``meta.version`` (ex.: ``"2026-12"``);
+      caso contrário, interpreta como data ISO-8601 (ex.: ``"2027-01-15"``).
+    """
+    versions = load_all_parameter_versions()
+    if version_or_date is None:
+        return _select_by_date(date.today(), versions)
+    if isinstance(version_or_date, datetime):
+        return _select_by_date(version_or_date.date(), versions)
+    if isinstance(version_or_date, date):
+        return _select_by_date(version_or_date, versions)
+    cleaned = version_or_date.strip()
+    for candidate in versions:
+        if candidate.meta.version == cleaned:
+            return candidate
+    try:
+        parsed_date = date.fromisoformat(cleaned)
+    except ValueError as exc:
+        available = ", ".join(item.meta.version for item in versions)
+        raise ValueError(
+            f"Versão ou data normativa inválida: {version_or_date!r}. "
+            f"Versões disponíveis: {available}."
+        ) from exc
+    return _select_by_date(parsed_date, versions)
+
+
+__all__ = [
+    "CodigoFlorestalParams",
+    "FunruralAliquota",
+    "FunruralParams",
+    "GarantiaSafraParams",
+    "ItrFaixaAliquota",
+    "ItrParams",
+    "MetaParams",
+    "PlanoSafraLinha",
+    "PlanoSafraParams",
+    "ProagroParams",
+    "ReformaRuralParams",
+    "SalarioMinimoParams",
+    "StatutoryParams",
+    "StrictDecimal",
+    "list_param_versions",
+    "load_all_parameter_versions",
+    "load_params",
+]
