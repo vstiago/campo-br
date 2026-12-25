@@ -71,7 +71,7 @@ def test_pf_2026_12_consolidated_flat_rate() -> None:
     assert not any("239/2026" in c.norma for c in res.citacoes)
     assert any("9.528/1997" in c.norma and "6º" in c.dispositivo for c in res.citacoes)
     assert any("8.212/1991" in c.norma and "25, § 13" in c.dispositivo for c in res.citacoes)
-    assert any("10.256/2001" in c.norma for c in res.citacoes)
+    assert any("10.256/2001" in c.norma and c.dispositivo == "Art. 1º" for c in res.citacoes)
     assert any("13.606/2018" in c.norma for c in res.citacoes)
     assert any("0,20%" in a for a in res.alertas)
     assert any("FGTS" in a for a in res.alertas)
@@ -107,7 +107,7 @@ def test_pj_2026_12_retains_senar_on_payroll_option() -> None:
     assert res_comerc.ponto_equilibrio_folha_brl == Decimal("90000.00")
     assert res_comerc.ponto_equilibrio_folha_pct_receita == Decimal("9.0000")
     assert any("8.870/1994" in c.norma for c in res_comerc.citacoes)
-    assert any("10.256/2001" in c.norma for c in res_comerc.citacoes)
+    assert any("10.256/2001" in c.norma and c.dispositivo == "Art. 2º" for c in res_comerc.citacoes)
     assert any("13.606/2018" in c.norma for c in res_comerc.citacoes)
     assert any("2.110/2022" in c.norma for c in res_comerc.citacoes)
     assert any("0,25%" in a and "art. 22-A" in a for a in res_comerc.alertas)
@@ -287,7 +287,7 @@ def test_segurado_especial_unchanged_and_no_payroll_option(version: str) -> None
     assert res.prazo_opcao is None
     assert not any("239/2026" in c.norma for c in res.citacoes)
     assert any("12, VII" in c.dispositivo for c in res.citacoes)
-    assert any("10.256/2001" in c.norma for c in res.citacoes)
+    assert any("10.256/2001" in c.norma and c.dispositivo == "Art. 1º" for c in res.citacoes)
     assert any("1,50%" in a for a in res.alertas)
 
 

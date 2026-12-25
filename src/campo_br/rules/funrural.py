@@ -187,7 +187,7 @@ def _build_citations(
         citacoes.append(
             LegalCitation(
                 norma="Lei nº 10.256/2001",
-                dispositivo="Art. 1º",
+                dispositivo="Art. 2º",
                 url_oficial=_URL_LEI_10256,
                 resumo=(
                     "Redação vigente das contribuições da pessoa jurídica rural sobre a receita "
