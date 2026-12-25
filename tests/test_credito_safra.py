@@ -18,6 +18,7 @@ IBGE_PETROLINA_PE = 2611101  # MF=55, SUDENE=True, Semiarido=True
 IBGE_MONTES_CLAROS_MG = 3143302  # MF=40, SUDENE=True, Semiarido=True
 IBGE_BELO_HORIZONTE_MG = 3106200  # MF=5, SUDENE=False
 IBGE_MANAUS_AM = 1302603  # MF=10, SUDENE=False, AM habilitado
+IBGE_ES_SUDENE = 3200169  # Agua Doce do Norte/ES: SUDENE=True, fora de estados_habilitados
 IBGE_RIBEIRAO_PRETO_SP = 3543402  # MF=10, nao habilitado
 IBGE_PORTO_ALEGRE_RS = 4314902  # MF=5, nao habilitado
 IBGE_LAGOA_MIRIM_RS = 4300001  # fallback area_operacional_ibge_fallback
@@ -608,6 +609,7 @@ def test_garantia_safra_geography_am_sudene_and_excluded_ufs(
             area_total_ha=Decimal("10.00"),
             renda_bruta_anual_brl=Decimal("20000.00"),
             pct_renda_agropecuaria=Decimal("90.00"),
+            possui_caf_ativo=True,
             area_plantada_garantia_safra_ha=Decimal("2.00"),
             renda_familiar_mensal_brl=Decimal("1000.00"),
         ),
@@ -634,6 +636,7 @@ def test_garantia_safra_planted_area_boundaries(area_plantada: str, expected_ok:
             area_total_ha=Decimal("10.00"),
             renda_bruta_anual_brl=Decimal("20000.00"),
             pct_renda_agropecuaria=Decimal("90.00"),
+            possui_caf_ativo=True,
             area_plantada_garantia_safra_ha=Decimal(area_plantada),
             renda_familiar_mensal_brl=Decimal("1000.00"),
         ),
@@ -650,6 +653,7 @@ def test_garantia_safra_2027_provisional_sm_and_pending_status() -> None:
             area_total_ha=Decimal("10.00"),
             renda_bruta_anual_brl=Decimal("25000.00"),
             pct_renda_agropecuaria=Decimal("90.00"),
+            possui_caf_ativo=True,
             area_plantada_garantia_safra_ha=Decimal("2.00"),
             renda_familiar_mensal_brl=Decimal("2550.00"),  # entre 2431,50 (2026) e 2614,50 (2027)
         ),
@@ -662,13 +666,14 @@ def test_garantia_safra_2027_provisional_sm_and_pending_status() -> None:
     assert res_27.garantia_safra.elegivel is True
     assert any("PROVISÓRIO" in a and "1.743,00" in a for a in res_27.alertas)
 
-    # Pendente de confirmacao quando area_plantada / renda nao sao informadas
+    # Pendente de confirmação quando area_plantada / renda não são informadas (com CAF ativo)
     res_pend = calcular_credito_safra(
         CreditoSafraInput(
             code_muni=IBGE_PETROLINA_PE,
             area_total_ha=Decimal("10.00"),
             renda_bruta_anual_brl=Decimal("25000.00"),
             pct_renda_agropecuaria=Decimal("90.00"),
+            possui_caf_ativo=True,
         ),
         version_or_date="2026-12",
     )
@@ -676,13 +681,14 @@ def test_garantia_safra_2027_provisional_sm_and_pending_status() -> None:
     assert res_pend.garantia_safra.elegivel is False
     assert len(res_pend.garantia_safra.criterios_pendentes) == 2
 
-    # Cultura nao coberta
+    # Cultura não coberta
     res_crop = calcular_credito_safra(
         CreditoSafraInput(
             code_muni=IBGE_PETROLINA_PE,
             area_total_ha=Decimal("10.00"),
             renda_bruta_anual_brl=Decimal("25000.00"),
             pct_renda_agropecuaria=Decimal("90.00"),
+            possui_caf_ativo=True,
             area_plantada_garantia_safra_ha=Decimal("2.00"),
             renda_familiar_mensal_brl=Decimal("1000.00"),
             cultura_garantia_safra="soja",
@@ -849,3 +855,335 @@ def test_citations_and_dates() -> None:
     assert "15.236/2025" in normas
     assert "12.889/2026" in normas
     assert "CG/GS nº 2/2026" in normas
+
+
+# ---------------------------------------------------------------------------
+# Regressão de revisão: pt-BR, limites, estados_fora_sudene, CAF e bordas
+# ---------------------------------------------------------------------------
+
+
+def test_garantia_safra_requires_caf_and_formats_pt_br_commas() -> None:
+    res = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_PETROLINA_PE,
+            area_total_ha=Decimal("220.01"),
+            renda_bruta_anual_brl=Decimal("20000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+            possui_caf_ativo=False,
+            area_plantada_garantia_safra_ha=Decimal("5.01"),
+            renda_familiar_mensal_brl=Decimal("1000.00"),
+        ),
+        version_or_date="2026-12",
+    )
+    gs = res.garantia_safra
+    assert gs.elegivel is False
+    assert gs.status_elegibilidade == "inelegivel"
+    assert gs.area_imovel_elegivel is False
+    assert any("CAF/DAP ativo" in m for m in gs.motivos_inelegibilidade)
+    assert any("220,01 ha" in m and "220,0 ha" in m for m in gs.motivos_inelegibilidade)
+    assert any(
+        "5,01 ha" in m and "0,6 ha" in m and "5,0 ha" in m for m in gs.motivos_inelegibilidade
+    )
+    assert all("220.01" not in m and "5.01" not in m for m in gs.motivos_inelegibilidade)
+
+
+def test_garantia_safra_custom_estados_fora_sudene_and_edge_params() -> None:
+    base = load_params("2026-12")
+
+    # Remove AM de estados_fora_sudene -> Manaus deixa de ser elegível
+    no_am = base.model_copy(
+        update={
+            "garantia_safra": base.garantia_safra.model_copy(update={"estados_fora_sudene": []})
+        }
+    )
+    res_no_am = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_MANAUS_AM,
+            area_total_ha=Decimal("10.00"),
+            renda_bruta_anual_brl=Decimal("20000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+            possui_caf_ativo=True,
+            area_plantada_garantia_safra_ha=Decimal("2.00"),
+            renda_familiar_mensal_brl=Decimal("1000.00"),
+        ),
+        params=no_am,
+    )
+    assert res_no_am.garantia_safra.uf_elegivel is True
+    assert res_no_am.garantia_safra.municipio_elegivel is False
+    assert res_no_am.garantia_safra.elegivel is False
+
+    # exclui_aposentadoria_rural=False e contribuicao_agricultor=0
+    custom = base.model_copy(
+        update={
+            "garantia_safra": base.garantia_safra.model_copy(
+                update={
+                    "exclui_aposentadoria_rural": False,
+                    "contribuicao_agricultor": Decimal("0.00"),
+                }
+            )
+        }
+    )
+    res_custom = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_PETROLINA_PE,
+            area_total_ha=Decimal("10.00"),
+            renda_bruta_anual_brl=Decimal("20000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+            possui_caf_ativo=True,
+            area_plantada_garantia_safra_ha=Decimal("2.00"),
+            renda_familiar_mensal_brl=Decimal("3000.00"),
+            aposentadoria_rural_mensal_brl=Decimal("1621.00"),
+        ),
+        params=custom,
+    )
+    assert res_custom.garantia_safra.aposentadoria_rural_excluida_brl == Decimal("0.00")
+    assert res_custom.garantia_safra.renda_considerada_mensal_brl == Decimal("3000.00")
+    assert res_custom.garantia_safra.renda_elegivel is False
+    assert res_custom.garantia_safra.retorno_sobre_cota_agricultor is None
+
+    # ES possui municípios em SUDENE, mas não integra estados_habilitados
+    res_es = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_ES_SUDENE,
+            area_total_ha=Decimal("10.00"),
+            renda_bruta_anual_brl=Decimal("20000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+            possui_caf_ativo=True,
+            area_plantada_garantia_safra_ha=Decimal("2.00"),
+            renda_familiar_mensal_brl=Decimal("1000.00"),
+        ),
+        version_or_date="2026-12",
+    )
+    assert res_es.sudene is True
+    assert res_es.garantia_safra.uf_elegivel is False
+    assert res_es.garantia_safra.municipio_elegivel is False
+    assert res_es.garantia_safra.elegivel is False
+
+
+def test_max_bounds_and_schedule_extreme_edges() -> None:
+    max_brl = Decimal("1000000000000.00")
+    res_max = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_RIBEIRAO_PRETO_SP,
+            area_total_ha=Decimal("100.00"),
+            renda_bruta_anual_brl=Decimal("5000000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+            valor_financiado_brl=max_brl,
+            sistema_amortizacao="price",
+            prazo_total_meses=12,
+            carencia_meses=3,
+            juros_na_carencia="capitalizar",
+        ),
+        version_or_date="2026-12",
+    )
+    _assert_common_invariants(res_max)
+    assert all("E" not in a and "e+" not in a for a in res_max.alertas)
+
+    with pytest.raises(ValidationError):
+        CreditoSafraInput(
+            code_muni=IBGE_RIBEIRAO_PRETO_SP,
+            area_total_ha=Decimal("100.00"),
+            renda_bruta_anual_brl=Decimal("5000000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+            valor_financiado_brl=Decimal("1000000000000.01"),
+        )
+
+    with pytest.raises(ValidationError):
+        CreditoSafraInput(
+            code_muni=IBGE_RIBEIRAO_PRETO_SP,
+            area_total_ha=Decimal("100000000.01"),
+            renda_bruta_anual_brl=Decimal("5000000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+        )
+
+    # prazo=1, carencia=0
+    res_1m = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_RIBEIRAO_PRETO_SP,
+            area_total_ha=Decimal("10.00"),
+            renda_bruta_anual_brl=Decimal("100000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+            valor_financiado_brl=Decimal("1000.00"),
+            prazo_total_meses=1,
+            carencia_meses=0,
+        ),
+        version_or_date="2026-12",
+    )
+    _assert_common_invariants(res_1m)
+
+    # carencia = prazo - 1
+    res_last = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_RIBEIRAO_PRETO_SP,
+            area_total_ha=Decimal("10.00"),
+            renda_bruta_anual_brl=Decimal("100000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+            valor_financiado_brl=Decimal("1000.00"),
+            prazo_total_meses=6,
+            carencia_meses=5,
+            juros_na_carencia="capitalizar",
+        ),
+        version_or_date="2026-12",
+    )
+    _assert_common_invariants(res_last)
+
+    # 0,50% - 0,50 p.p. == 0,00% exato (sem acionar piso zero)
+    res_exact_zero = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_PETROLINA_PE,
+            area_total_ha=Decimal("10.00"),
+            renda_bruta_anual_brl=Decimal("30000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+            possui_caf_ativo=True,
+            possui_car_validado=True,
+            adota_praticas_sustentaveis=False,
+            valor_financiado_brl=Decimal("10000.00"),
+        ),
+        version_or_date="2026-12",
+    )
+    assert res_exact_zero.simulacao.taxa_efetiva_anual_pct == Decimal("0.00")
+    assert res_exact_zero.simulacao.taxa_piso_zero_aplicado is False
+    assert any("microcrédito e investimento" in a for a in res_exact_zero.alertas)
+
+
+def test_exact_mf_rounding_boundary_grupo_b_cap_and_alerts() -> None:
+    # 40,0004 ha em Ribeirão Preto/SP (MF=10 ha): arredonda para 4,0000 MF, mas excede 4,0 MF!
+    res_unrounded = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_RIBEIRAO_PRETO_SP,
+            area_total_ha=Decimal("40.0004"),
+            renda_bruta_anual_brl=Decimal("200000.00"),
+            pct_renda_agropecuaria=Decimal("60.00"),
+            possui_caf_ativo=True,
+        ),
+        version_or_date="2026-12",
+    )
+    assert res_unrounded.modulos_fiscais == Decimal("4.0000")
+    assert res_unrounded.atende_criterios_area_renda_pronaf is False
+    assert res_unrounded.enquadramento_plano_safra == "empresarial"
+
+    # PRONAF sem CAF com 50% <= pct_renda < 80% cai em empresarial com alerta CAF
+    res_no_caf_emp = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_RIBEIRAO_PRETO_SP,
+            area_total_ha=Decimal("20.00"),
+            renda_bruta_anual_brl=Decimal("100000.00"),
+            pct_renda_agropecuaria=Decimal("60.00"),
+            possui_caf_ativo=False,
+        ),
+        version_or_date="2026-12",
+    )
+    assert res_no_caf_emp.atende_criterios_area_renda_pronaf is True
+    assert res_no_caf_emp.enquadramento_plano_safra == "empresarial"
+    assert any("CAF/DAP ativo" in a for a in res_no_caf_emp.alertas)
+
+    # PRONAF Grupo B teto operacional R$ 74.000,00 vs R$ 74.000,01
+    res_b_ok = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_PETROLINA_PE,
+            area_total_ha=Decimal("10.00"),
+            renda_bruta_anual_brl=Decimal("40000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+            possui_caf_ativo=True,
+            linha_codigo="pronaf_grupo_b",
+            valor_financiado_brl=Decimal("74000.00"),
+        ),
+        version_or_date="2026-12",
+    )
+    assert res_b_ok.simulacao.linha_elegivel is True
+    assert any("MCR 8-1" in a for a in res_b_ok.alertas)
+
+    res_b_over = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_PETROLINA_PE,
+            area_total_ha=Decimal("10.00"),
+            renda_bruta_anual_brl=Decimal("40000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+            possui_caf_ativo=True,
+            linha_codigo="pronaf_grupo_b",
+            valor_financiado_brl=Decimal("74000.01"),
+        ),
+        version_or_date="2026-12",
+    )
+    assert res_b_over.simulacao.linha_elegivel is False
+    assert any("74.000,00" in m for m in res_b_over.simulacao.motivos_inelegibilidade_linha)
+
+    # PRONAF Jovem alerta MCR 10-10
+    res_jovem = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_PETROLINA_PE,
+            area_total_ha=Decimal("10.00"),
+            renda_bruta_anual_brl=Decimal("100000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+            possui_caf_ativo=True,
+            linha_codigo="pronaf_jovem",
+            valor_financiado_brl=Decimal("50000.00"),
+        ),
+        version_or_date="2026-12",
+    )
+    assert any("PRONAF Jovem" in a and "MCR 10-10" in a for a in res_jovem.alertas)
+
+
+def test_proagro_edges_unknown_ibge_and_strict_inputs() -> None:
+    res_pg = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_PETROLINA_PE,
+            area_total_ha=Decimal("10.00"),
+            renda_bruta_anual_brl=Decimal("100000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+            proagro_valor_custeio_brl=Decimal("0.00"),
+            proagro_aliquota_pct=Decimal("0.00"),
+            proagro_enquadrado_zarc=None,
+        ),
+        version_or_date="2026-12",
+    )
+    assert res_pg.proagro.adicional_estimado_min_brl == Decimal("0.00")
+    assert res_pg.proagro.adicional_estimado_max_brl == Decimal("0.00")
+    assert res_pg.proagro.adicional_estimado_brl == Decimal("0.00")
+    assert any("confirme a conformidade integral com o ZARC" in a for a in res_pg.alertas)
+
+    # IBGE desconhecido
+    with pytest.raises(KeyError, match="9999999"):
+        calcular_credito_safra(
+            CreditoSafraInput(
+                code_muni=9999999,
+                area_total_ha=Decimal("10.00"),
+                renda_bruta_anual_brl=Decimal("50000.00"),
+                pct_renda_agropecuaria=Decimal("90.00"),
+            )
+        )
+
+    # code_muni inválido (6 dígitos / bool / float)
+    for bad_code in (123456, True, 2611101.0):
+        with pytest.raises(ValidationError):
+            CreditoSafraInput.model_validate(
+                {
+                    "code_muni": bad_code,
+                    "area_total_ha": Decimal("10.00"),
+                    "renda_bruta_anual_brl": Decimal("50000.00"),
+                    "pct_renda_agropecuaria": Decimal("90.00"),
+                }
+            )
+
+    # StrictBool rejeita 1 / 0 / "1" / "0"
+    for bad_bool in (1, 0, "1", "0"):
+        with pytest.raises(ValidationError):
+            CreditoSafraInput.model_validate(
+                {
+                    "code_muni": IBGE_PETROLINA_PE,
+                    "area_total_ha": Decimal("10.00"),
+                    "renda_bruta_anual_brl": Decimal("50000.00"),
+                    "pct_renda_agropecuaria": Decimal("90.00"),
+                    "possui_caf_ativo": bad_bool,
+                }
+            )
+        with pytest.raises(ValidationError):
+            CreditoSafraInput.model_validate(
+                {
+                    "code_muni": IBGE_PETROLINA_PE,
+                    "area_total_ha": Decimal("10.00"),
+                    "renda_bruta_anual_brl": Decimal("50000.00"),
+                    "pct_renda_agropecuaria": Decimal("90.00"),
+                    "possui_car_validado": bad_bool,
+                }
+            )
