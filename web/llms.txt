@@ -13,6 +13,8 @@ Licença: MIT
 - [Reforma Tributária Rural (LC 214/2025)](https://vstiago.github.io/campo-br/reforma-rural/): Simule o corte de R$ 3,6 milhões/ano, dispensa de CNPJ técnico PF até 2028, adiamento STF 2027 e crédito presumido CP = VO x C / (1 + C).
 - [Plano Safra 2026/27, PROAGRO & Garantia-Safra](https://vstiago.github.io/campo-br/credito-safra/): Enquadramento PRONAF/PRONAMP/Empresarial, descontos sustentáveis, simulador SAC e Price com carência, checklist PROAGRO e Garantia-Safra (gatilho 40%).
 - [Terra, ITR, Módulos Fiscais & Reserva Legal](https://vstiago.github.io/campo-br/terra-itr/): Converta hectares em módulos fiscais nos 5.573 municípios IBGE, verifique imunidade de pequena gleba (30/50/100 ha), Reserva Legal e matriz 6x5 do ITR.
+- [IRPF Rural (Real x 20%) & LCDPR](https://vstiago.github.io/campo-br/irpf-lcdpr/): Compare Resultado Real (sem trava de 30% no prejuízo) e Arbitramento de 20%, simule a redução anual da Lei nº 15.270/2025 e verifique o limite de R$ 4,8M do LCDPR.
+- [Calendário Rural Offline (.ics)](https://vstiago.github.io/campo-br/calendario-campo/): Gere offline seu arquivo .ics compatível com Google/Apple/Outlook contendo FUNRURAL, CBS/CNPJ técnico (provisório), IRPF/LCDPR, Plano Safra, DITR e eSocial.
 
 ## Dados públicos e integridade
 - Base municipal offline com 5.573 municípios IBGE (Módulos Fiscais INCRA, Biomas, Amazônia Legal, SUDENE/Semiárido, S2iD/DOU e AdaptaBrasil).

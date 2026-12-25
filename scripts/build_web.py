@@ -244,6 +244,70 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
             ),
         ),
     ),
+    RouteSpec(
+        slug="irpf-lcdpr",
+        short_title="IRPF Rural (Real x 20%) & LCDPR",
+        category="Imposto de Renda Rural",
+        title="IRPF Atividade Rural vs. 20% e Obrigatoriedade LCDPR — campo-br",
+        description=(
+            "Compare Resultado Real (sem trava de 30% no prejuízo) e Arbitramento de 20%, "
+            "simule a redução anual da Lei nº 15.270/2025 e verifique o limite de R$ 4,8M do LCDPR."
+        ),
+        hero_title="IRPF Atividade Rural: Resultado Real vs. Arbitramento 20%",
+        hero_description=(
+            "Apuração exata em parceria/condomínio sem arredondamento intermediário, "
+            "checklist do livro-caixa rural (IN SRF nº 83/2001) e checagem do LCDPR."
+        ),
+        pills=("Real x 20%", "Lei 15.270/2025", "Limite LCDPR R$ 4,8M"),
+        legal_summary=(
+            "Lei nº 8.023/1990 (arts. 4º, 5º e 14), Lei nº 9.250/1995 (arts. 11-A e 18), "
+            "Lei nº 15.270/2025, IN SRF nº 83/2001 e IN RFB nº 1.848/2018 e nº 1.903/2019."
+        ),
+        faqs=(
+            (
+                "Existe trava de 30% para compensar prejuízo rural na pessoa física?",
+                "Não. Na atividade rural PF (Lei nº 8.023/1990), o prejuízo fiscal acumulado "
+                "pode ser compensado até 100% do resultado positivo no regime do resultado real.",
+            ),
+            (
+                "No arbitramento de 20%, posso compensar prejuízos anteriores?",
+                "Não. Quem opta pelo arbitramento de 20% (Lei nº 9.250/1995, art. 18) não "
+                "pode compensar prejuízos de anos anteriores nem apura prejuízo para o futuro.",
+            ),
+        ),
+    ),
+    RouteSpec(
+        slug="calendario-campo",
+        short_title="Calendário Rural Offline (.ics)",
+        category="Prazos & Agenda",
+        title="Calendário Rural 2026/2027 (.ics RFC 5545) — campo-br",
+        description=(
+            "Gere offline seu arquivo .ics compatível com Google/Apple/Outlook contendo "
+            "FUNRURAL, CBS/CNPJ técnico (provisório), IRPF/LCDPR, Plano Safra, DITR e eSocial."
+        ),
+        hero_title="Calendário Rural Offline com Exportação .ics",
+        hero_description=(
+            "Monte sua agenda fiscal e agrícola personalizada por perfil e UF, com alarmes "
+            "de antecedência e download direto no aparelho, sem cadastro."
+        ),
+        pills=("RFC 5545 .ics", "Alarmes VALARM", "100% Offline"),
+        legal_summary=(
+            "Lei nº 13.606/2018, IN RFB nº 2.110/2022, LC nº 214/2025 (acordo STF provisório), "
+            "IN RFB DITR anual, IN RFB nº 1.848/2018 (LCDPR) e Lei nº 15.236/2025."
+        ),
+        faqs=(
+            (
+                "O arquivo .ics contém dados pessoais ou da minha propriedade?",
+                "Não. Ele é gerado inteiramente no seu navegador usando apenas ano, perfil "
+                "genérico, UF e flags booleanas, sem CPF, CNPJ, CAR, CCIR ou nome.",
+            ),
+            (
+                "Como importar o calendário no celular ou computador?",
+                "Baixe o arquivo .ics gerado e abra-o no Google Agenda, Apple Calendário "
+                "ou Outlook; todos os eventos e alarmes serão adicionados automaticamente.",
+            ),
+        ),
+    ),
 )
 
 

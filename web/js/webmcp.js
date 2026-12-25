@@ -5,8 +5,10 @@
 
 import { registerWebMcpToolsBatchAsync } from "../vendor/ecobr/webmcp-core.js";
 import { loadZarcShardForUf } from "./catalogs.js";
+import { gerarCalendarioCampo } from "./calendario-campo.js";
 import { calcularCreditoSafra } from "./credito-safra.js";
 import { calcularFunrural } from "./funrural.js";
+import { calcularIrpfLcdpr } from "./irpf-lcdpr.js";
 import { assertNoRuralPii } from "./pii.js";
 import { calcularRaioX } from "./raio-x.js";
 import { calcularReformaRural } from "./reforma-rural.js";
@@ -180,6 +182,51 @@ export async function registerCampoWebMcpTools(paramsPayload, muniCatalog) {
         return calcularRaioX(args, muni, paramsPayload, shard, {
           versionOrDate: args.versao_parametros || null,
         });
+      },
+    },
+    {
+      name: "simular_irpf_lcdpr",
+      description: "Compara IRPF Rural (Resultado Real vs. Arbitramento 20%), redução Lei 15.270/2025 e obrigatoriedade de LCDPR (sem cadastro).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          receita_bruta_anual: { type: "string" },
+          despesas_custeio_investimento: { type: "string" },
+          prejuizo_acumulado_anterior: { type: "string" },
+          outras_rendas_tributaveis_anuais: { type: "string" },
+          exploracao_em_parceria_ou_condominio: { type: "boolean" },
+          percentual_participacao_pct: { type: "string" },
+          versao_normativa: { type: "string", enum: ["2026-12", "2027-01"] },
+        },
+        required: ["receita_bruta_anual", "despesas_custeio_investimento"],
+        additionalProperties: false,
+      },
+      execute: async (args) => {
+        guardRuralPii(args);
+        return calcularIrpfLcdpr(args, paramsPayload, args.versao_normativa || null);
+      },
+    },
+    {
+      name: "gerar_calendario_campo",
+      description: "Gera calendário rural offline com arquivo .ics RFC 5545 (FUNRURAL, CBS, IRPF/LCDPR, Plano Safra, DITR, CCIR, Garantia-Safra e eSocial).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          ano_calendario: { type: "integer", enum: [2026, 2027] },
+          perfil_produtor: { type: "string", enum: ["segurado_especial", "pf_contribuinte", "pj_rural"] },
+          receita_bruta_anual: { type: "string" },
+          possui_empregados: { type: "boolean" },
+          participa_garantia_safra: { type: "boolean" },
+          uf: { type: "string" },
+          dias_antecedencia: { type: "integer", minimum: 0, maximum: 60 },
+          incluir_vespera: { type: "boolean" },
+          versao_normativa: { type: "string", enum: ["2026-12", "2027-01"] },
+        },
+        additionalProperties: false,
+      },
+      execute: async (args) => {
+        guardRuralPii(args);
+        return gerarCalendarioCampo(args, paramsPayload, args.versao_normativa || null);
       },
     },
   ];

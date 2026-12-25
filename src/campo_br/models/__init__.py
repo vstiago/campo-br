@@ -3,6 +3,14 @@
 from __future__ import annotations
 
 from campo_br.models._base import StrictInputModel, StrictOutputModel, UfBrasil
+from campo_br.models.calendario_campo import (
+    CalendarioCampoInput,
+    CalendarioCampoResult,
+    CategoriaEventoRural,
+    CriticidadeEventoRural,
+    EventoCalendarioRural,
+    PerfilProdutorCalendario,
+)
 from campo_br.models.credito_safra import (
     CreditoSafraInput,
     CreditoSafraResult,
@@ -23,6 +31,14 @@ from campo_br.models.funrural import (
     FunruralResult,
     OpcaoFunrural,
     PerfilFunrural,
+)
+from campo_br.models.irpf_lcdpr import (
+    ChecklistDespesaItem,
+    EstimativaIrpfAnual,
+    IrpfLcdprInput,
+    IrpfLcdprResult,
+    OpcaoIrpfRural,
+    VersaoNormativaIrpf,
 )
 from campo_br.models.municipio import MunicipioAgro
 from campo_br.models.raio_x import (
@@ -73,24 +89,35 @@ __all__ = [
     "AnoReferenciaFunrural",
     "AtlasAlertaLive",
     "AtlasLiveResumo",
+    "CalendarioCampoInput",
+    "CalendarioCampoResult",
+    "CategoriaEventoRural",
+    "ChecklistDespesaItem",
     "ClimaOnlineResumo",
     "CodeMuniInput",
     "CreditoSafraInput",
     "CreditoSafraResult",
+    "CriticidadeEventoRural",
     "EnquadramentoPlanoSafra",
     "EnquadramentoReforma",
+    "EstimativaIrpfAnual",
+    "EventoCalendarioRural",
     "FunruralInput",
     "FunruralResult",
     "GarantiaSafraAvaliacao",
     "HistoricoClimaticoMunicipal",
+    "IrpfLcdprInput",
+    "IrpfLcdprResult",
     "JurosCarencia",
     "LinhaPlanoSafraAvaliada",
     "ModoVisaoRaioX",
     "ModuloRaioX",
     "MunicipioAgro",
     "OpcaoFunrural",
+    "OpcaoIrpfRural",
     "ParcelaAmortizacao",
     "PerfilFunrural",
+    "PerfilProdutorCalendario",
     "PerfilProdutorRaioX",
     "PorteFundiario",
     "ProagroAvaliacao",
@@ -118,6 +145,7 @@ __all__ = [
     "TipoPessoaRural",
     "TrilhaRaioX",
     "UfBrasil",
+    "VersaoNormativaIrpf",
     "ZarcDecendioCalendario",
     "ZarcInput",
     "ZarcJanela",

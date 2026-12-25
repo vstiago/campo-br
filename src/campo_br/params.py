@@ -10,7 +10,7 @@ from functools import lru_cache
 from importlib.resources import files
 from typing import Annotated, Literal
 
-from pydantic import BeforeValidator, Field, model_validator
+from pydantic import BeforeValidator, Field, StrictInt, model_validator
 
 from campo_br.models._base import StrictOutputModel, UfBrasil
 
@@ -273,6 +273,89 @@ class CodigoFlorestalParams(StrictOutputModel):
     legal_basis: str = Field(min_length=1)
 
 
+class IrpfFaixaProgressiva(StrictOutputModel):
+    """Faixa da tabela progressiva anual do IRPF."""
+
+    base_min_exclusiva: StrictDecimal = Field(ge=0)
+    base_max: StrictDecimal | None = Field(default=None, gt=0)
+    aliquota_pct: StrictDecimal = Field(ge=0, le=100)
+    parcela_deduzir: StrictDecimal = Field(ge=0)
+
+    @model_validator(mode="after")
+    def _validate_bounds(self) -> IrpfFaixaProgressiva:
+        if self.base_max is not None and self.base_max <= self.base_min_exclusiva:
+            raise ValueError("base_max deve ser maior que base_min_exclusiva.")
+        return self
+
+
+class IrpfRuralParams(StrictOutputModel):
+    """Parâmetros de IRPF da atividade rural, redução Lei nº 15.270/2025 e LCDPR."""
+
+    percentual_arbitramento_pct: StrictDecimal = Field(gt=0, le=100)
+    limite_lcdpr_anual: StrictDecimal = Field(gt=0)
+    limite_obrigatoriedade_irpf_rural: StrictDecimal = Field(gt=0)
+    reducao_anual_teto_isencao: StrictDecimal = Field(gt=0)
+    reducao_anual_limite_superior: StrictDecimal = Field(gt=0)
+    reducao_anual_valor_isencao_max: StrictDecimal = Field(ge=0)
+    reducao_anual_constante_a: StrictDecimal = Field(ge=0)
+    reducao_anual_coeficiente_b: StrictDecimal = Field(ge=0)
+    tabela_progressiva_anual: list[IrpfFaixaProgressiva] = Field(min_length=5, max_length=5)
+    nota_normativa: str = Field(min_length=1)
+    provisional: bool
+    legal_basis: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _validate_irpf_rural(self) -> IrpfRuralParams:
+        if self.reducao_anual_teto_isencao >= self.reducao_anual_limite_superior:
+            raise ValueError(
+                "reducao_anual_teto_isencao deve ser menor que reducao_anual_limite_superior."
+            )
+        faixas = self.tabela_progressiva_anual
+        if faixas[0].base_min_exclusiva != Decimal("0"):
+            raise ValueError("Primeira faixa do IRPF anual deve iniciar em 0.00.")
+        for idx in range(len(faixas) - 1):
+            curr = faixas[idx]
+            nxt = faixas[idx + 1]
+            if curr.base_max is None:
+                raise ValueError("Somente a última faixa do IRPF anual pode ser aberta.")
+            if curr.base_max != nxt.base_min_exclusiva:
+                raise ValueError(
+                    f"Descontinuidade nas faixas do IRPF anual entre {curr.base_max} e "
+                    f"{nxt.base_min_exclusiva}."
+                )
+            if curr.aliquota_pct > nxt.aliquota_pct:
+                raise ValueError("Alíquotas do IRPF anual devem ser monotonicamente crescentes.")
+        if faixas[-1].base_max is not None:
+            raise ValueError("Última faixa do IRPF anual deve ser aberta (base_max=None).")
+        return self
+
+
+class CalendarioRuralParams(StrictOutputModel):
+    """Parâmetros de datas e meses do calendário fiscal/agrícola rural."""
+
+    prazo_opcao_funrural: date
+    inicio_cbs_cnpj_tecnico: date
+    inicio_plano_safra_mes: StrictInt = Field(ge=1, le=12)
+    inicio_plano_safra_dia: StrictInt = Field(ge=1, le=31)
+    ditr_inicio_mes: StrictInt = Field(ge=1, le=12)
+    ditr_fim_mes: StrictInt = Field(ge=1, le=12)
+    irpf_lcdpr_mes: StrictInt = Field(ge=1, le=12)
+    provisional: bool
+    legal_basis: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _validate_calendar(self) -> CalendarioRuralParams:
+        if self.ditr_inicio_mes > self.ditr_fim_mes:
+            raise ValueError("ditr_inicio_mes não pode ser posterior a ditr_fim_mes.")
+        try:
+            date(2027, self.inicio_plano_safra_mes, self.inicio_plano_safra_dia)
+        except ValueError as exc:
+            raise ValueError(
+                "Combinacao invalida de inicio_plano_safra_mes/inicio_plano_safra_dia."
+            ) from exc
+        return self
+
+
 class StatutoryParams(StrictOutputModel):
     """Conjunto completo e imutável de parâmetros normativos de uma versão."""
 
@@ -285,6 +368,8 @@ class StatutoryParams(StrictOutputModel):
     garantia_safra: GarantiaSafraParams
     itr: ItrParams
     codigo_florestal: CodigoFlorestalParams
+    irpf_rural: IrpfRuralParams
+    calendario_rural: CalendarioRuralParams
 
 
 @lru_cache(maxsize=1)
@@ -355,10 +440,13 @@ def load_params(version_or_date: str | date | None = None) -> StatutoryParams:
 
 
 __all__ = [
+    "CalendarioRuralParams",
     "CodigoFlorestalParams",
     "FunruralAliquota",
     "FunruralParams",
     "GarantiaSafraParams",
+    "IrpfFaixaProgressiva",
+    "IrpfRuralParams",
     "ItrFaixaAliquota",
     "ItrParams",
     "MetaParams",

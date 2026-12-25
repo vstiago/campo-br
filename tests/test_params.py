@@ -13,7 +13,9 @@ from pydantic import ValidationError
 from scripts.export_params_json import DEFAULT_OUTPUT, main, render_params_json
 
 from campo_br.params import (
+    CalendarioRuralParams,
     FunruralAliquota,
+    IrpfRuralParams,
     ItrFaixaAliquota,
     ItrParams,
     ReformaRuralParams,
@@ -33,6 +35,8 @@ NORMATIVE_SECTIONS = (
     "garantia_safra",
     "itr",
     "codigo_florestal",
+    "irpf_rural",
+    "calendario_rural",
 )
 
 OFFICIAL_ITR_MATRIX: tuple[tuple[str, str | None, str, str, str, str, str], ...] = (
@@ -106,6 +110,8 @@ def test_provisional_flags_per_version() -> None:
     assert p27.proagro.provisional is False
     assert p27.itr.provisional is False
     assert p27.codigo_florestal.provisional is False
+    assert p27.irpf_rural.provisional is True
+    assert p27.calendario_rural.provisional is True
 
 
 def _funrural_tuple(aliq: FunruralAliquota) -> tuple[Decimal, Decimal, Decimal, Decimal]:
@@ -382,6 +388,34 @@ def test_strict_decimal_and_immutability() -> None:
     bad_reforma["credito_presumido_c_default_pct"] = Decimal("100.01")
     with pytest.raises(ValidationError):
         ReformaRuralParams.model_validate(bad_reforma)
+
+    # Validações de irpf_rural e calendario_rural
+    bad_irpf = params.irpf_rural.model_dump()
+    bad_irpf["tabela_progressiva_anual"][1]["base_min_exclusiva"] = Decimal("30000.00")
+    with pytest.raises(ValidationError, match="Descontinuidade"):
+        IrpfRuralParams.model_validate(bad_irpf)
+
+    bad_irpf_rate = params.irpf_rural.model_dump()
+    bad_irpf_rate["tabela_progressiva_anual"][2]["aliquota_pct"] = Decimal("5.00")
+    with pytest.raises(ValidationError, match="monotonicamente"):
+        IrpfRuralParams.model_validate(bad_irpf_rate)
+
+    bad_cal = params.calendario_rural.model_dump()
+    bad_cal["ditr_inicio_mes"] = 10
+    bad_cal["ditr_fim_mes"] = 9
+    with pytest.raises(ValidationError, match="ditr_inicio_mes"):
+        CalendarioRuralParams.model_validate(bad_cal)
+
+    bad_cal_bool = params.calendario_rural.model_dump()
+    bad_cal_bool["ditr_inicio_mes"] = True
+    with pytest.raises(ValidationError):
+        CalendarioRuralParams.model_validate(bad_cal_bool)
+
+    bad_cal_date = params.calendario_rural.model_dump()
+    bad_cal_date["inicio_plano_safra_mes"] = 2
+    bad_cal_date["inicio_plano_safra_dia"] = 30
+    with pytest.raises(ValidationError, match="Combinacao invalida"):
+        CalendarioRuralParams.model_validate(bad_cal_date)
 
 
 def _assert_no_floats(node: object) -> None:

@@ -2,6 +2,17 @@
   "generated_from": "src/campo_br/data/*.toml",
   "versions": [
     {
+      "calendario_rural": {
+        "ditr_fim_mes": 9,
+        "ditr_inicio_mes": 8,
+        "inicio_cbs_cnpj_tecnico": "2027-01-01",
+        "inicio_plano_safra_dia": 1,
+        "inicio_plano_safra_mes": 7,
+        "irpf_lcdpr_mes": 5,
+        "legal_basis": "Lei nº 13.606/2018; IN RFB nº 2.110/2022 (opção FUNRURAL); LC nº 214/2025 e Decreto nº 12.955/2026 (base pré-acordo STF); IN RFB DITR anual; IN RFB nº 1.848/2018 e nº 1.903/2019 (LCDPR); MCR/Plano Safra",
+        "prazo_opcao_funrural": "2027-02-19",
+        "provisional": false
+      },
       "codigo_florestal": {
         "art67_max_modulos_fiscais": "4.0",
         "legal_basis": "Lei nº 12.651/2012 (Código Florestal — arts. 12 e 67)",
@@ -93,6 +104,51 @@
         "provisional": false,
         "renda_max_sm": "1.5",
         "safra": "2026/2027"
+      },
+      "irpf_rural": {
+        "legal_basis": "Lei nº 8.023/1990 (arts. 4º, 5º e 14); Lei nº 9.250/1995 (arts. 11-A e 18); Lei nº 15.270/2025; IN SRF nº 83/2001; IN RFB nº 1.848/2018 e nº 1.903/2019 (LCDPR)",
+        "limite_lcdpr_anual": "4800000.00",
+        "limite_obrigatoriedade_irpf_rural": "169440.00",
+        "nota_normativa": "Tabela progressiva anual e redução da Lei nº 15.270/2025 (art. 11-A da Lei nº 9.250/1995) aplicáveis ao ano-calendário 2026 / exercício 2027 (DAA 2027). Premissa conservadora: o teto de redução de R$ 2.694,15 é aplicado diretamente sobre a base informada, sem deduzir automaticamente o desconto simplificado anual (20%, limitado a R$ 17.640,00). Referência de obrigatoriedade DAA atividade rural: receita bruta anual acima de R$ 169.440,00 (confirmar ato anual da RFB para o exercício).",
+        "percentual_arbitramento_pct": "20.00",
+        "provisional": false,
+        "reducao_anual_coeficiente_b": "0.095575",
+        "reducao_anual_constante_a": "8429.73",
+        "reducao_anual_limite_superior": "88200.00",
+        "reducao_anual_teto_isencao": "60000.00",
+        "reducao_anual_valor_isencao_max": "2694.15",
+        "tabela_progressiva_anual": [
+          {
+            "aliquota_pct": "0.00",
+            "base_max": "28467.20",
+            "base_min_exclusiva": "0.00",
+            "parcela_deduzir": "0.00"
+          },
+          {
+            "aliquota_pct": "7.50",
+            "base_max": "33919.80",
+            "base_min_exclusiva": "28467.20",
+            "parcela_deduzir": "2135.04"
+          },
+          {
+            "aliquota_pct": "15.00",
+            "base_max": "45012.60",
+            "base_min_exclusiva": "33919.80",
+            "parcela_deduzir": "4679.03"
+          },
+          {
+            "aliquota_pct": "22.50",
+            "base_max": "55976.16",
+            "base_min_exclusiva": "45012.60",
+            "parcela_deduzir": "8054.97"
+          },
+          {
+            "aliquota_pct": "27.50",
+            "base_max": null,
+            "base_min_exclusiva": "55976.16",
+            "parcela_deduzir": "10853.78"
+          }
+        ]
       },
       "itr": {
         "faixas_aliquota": [
@@ -328,6 +384,17 @@
       }
     },
     {
+      "calendario_rural": {
+        "ditr_fim_mes": 9,
+        "ditr_inicio_mes": 8,
+        "inicio_cbs_cnpj_tecnico": "2027-03-01",
+        "inicio_plano_safra_dia": 1,
+        "inicio_plano_safra_mes": 7,
+        "irpf_lcdpr_mes": 5,
+        "legal_basis": "Lei nº 13.606/2018; IN RFB nº 2.110/2022 (opção FUNRURAL); acordo STF 21/12/2026 (CBS/CNPJ técnico em 01/03/2027, provisório); IN RFB DITR anual; IN RFB nº 1.848/2018 e nº 1.903/2019 (LCDPR); MCR/Plano Safra",
+        "prazo_opcao_funrural": "2027-02-19",
+        "provisional": true
+      },
       "codigo_florestal": {
         "art67_max_modulos_fiscais": "4.0",
         "legal_basis": "Lei nº 12.651/2012 (Código Florestal — arts. 12 e 67)",
@@ -419,6 +486,51 @@
         "provisional": true,
         "renda_max_sm": "1.5",
         "safra": "2026/2027"
+      },
+      "irpf_rural": {
+        "legal_basis": "Lei nº 8.023/1990 (arts. 4º, 5º e 14); Lei nº 9.250/1995 (arts. 11-A e 18); Lei nº 15.270/2025; IN SRF nº 83/2001; IN RFB nº 1.848/2018 e nº 1.903/2019 (LCDPR)",
+        "limite_lcdpr_anual": "4800000.00",
+        "limite_obrigatoriedade_irpf_rural": "169440.00",
+        "nota_normativa": "Tabela progressiva anual e redução da Lei nº 15.270/2025 (art. 11-A da Lei nº 9.250/1995) aplicam-se à DAA exercício 2027 (ano-calendário 2026); parâmetro marcado como provisório para eventual atualização da tabela do ano-calendário 2027. Premissa conservadora: o teto de redução de R$ 2.694,15 é aplicado diretamente sobre a base informada, sem deduzir automaticamente o desconto simplificado anual (20%, limitado a R$ 17.640,00). Referência de obrigatoriedade DAA atividade rural: R$ 169.440,00.",
+        "percentual_arbitramento_pct": "20.00",
+        "provisional": true,
+        "reducao_anual_coeficiente_b": "0.095575",
+        "reducao_anual_constante_a": "8429.73",
+        "reducao_anual_limite_superior": "88200.00",
+        "reducao_anual_teto_isencao": "60000.00",
+        "reducao_anual_valor_isencao_max": "2694.15",
+        "tabela_progressiva_anual": [
+          {
+            "aliquota_pct": "0.00",
+            "base_max": "28467.20",
+            "base_min_exclusiva": "0.00",
+            "parcela_deduzir": "0.00"
+          },
+          {
+            "aliquota_pct": "7.50",
+            "base_max": "33919.80",
+            "base_min_exclusiva": "28467.20",
+            "parcela_deduzir": "2135.04"
+          },
+          {
+            "aliquota_pct": "15.00",
+            "base_max": "45012.60",
+            "base_min_exclusiva": "33919.80",
+            "parcela_deduzir": "4679.03"
+          },
+          {
+            "aliquota_pct": "22.50",
+            "base_max": "55976.16",
+            "base_min_exclusiva": "45012.60",
+            "parcela_deduzir": "8054.97"
+          },
+          {
+            "aliquota_pct": "27.50",
+            "base_max": null,
+            "base_min_exclusiva": "55976.16",
+            "parcela_deduzir": "10853.78"
+          }
+        ]
       },
       "itr": {
         "faixas_aliquota": [

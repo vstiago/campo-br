@@ -13,6 +13,8 @@ Licença: MIT
 - [Reforma Tributária Rural (LC 214/2025)](https://vstiago.github.io/campo-br/reforma-rural/): Simule o corte de R$ 3,6 milhões/ano, dispensa de CNPJ técnico PF até 2028, adiamento STF 2027 e crédito presumido CP = VO x C / (1 + C).
 - [Plano Safra 2026/27, PROAGRO & Garantia-Safra](https://vstiago.github.io/campo-br/credito-safra/): Enquadramento PRONAF/PRONAMP/Empresarial, descontos sustentáveis, simulador SAC e Price com carência, checklist PROAGRO e Garantia-Safra (gatilho 40%).
 - [Terra, ITR, Módulos Fiscais & Reserva Legal](https://vstiago.github.io/campo-br/terra-itr/): Converta hectares em módulos fiscais nos 5.573 municípios IBGE, verifique imunidade de pequena gleba (30/50/100 ha), Reserva Legal e matriz 6x5 do ITR.
+- [IRPF Rural (Real x 20%) & LCDPR](https://vstiago.github.io/campo-br/irpf-lcdpr/): Compare Resultado Real (sem trava de 30% no prejuízo) e Arbitramento de 20%, simule a redução anual da Lei nº 15.270/2025 e verifique o limite de R$ 4,8M do LCDPR.
+- [Calendário Rural Offline (.ics)](https://vstiago.github.io/campo-br/calendario-campo/): Gere offline seu arquivo .ics compatível com Google/Apple/Outlook contendo FUNRURAL, CBS/CNPJ técnico (provisório), IRPF/LCDPR, Plano Safra, DITR e eSocial.
 
 ## Dados públicos e integridade
 - Base municipal offline com 5.573 municípios IBGE (Módulos Fiscais INCRA, Biomas, Amazônia Legal, SUDENE/Semiárido, S2iD/DOU e AdaptaBrasil).
@@ -62,6 +64,20 @@ Descrição: Converta hectares em módulos fiscais nos 5.573 municípios IBGE, v
 Base normativa: CF/1988 art. 153 § 4º II, Lei nº 9.393/1996, Lei nº 4.504/1964, Lei nº 8.629/1993 e Lei nº 12.651/2012 (arts. 12 e 67).
 - **P:** Quando a pequena gleba rural é imune ao ITR? **R:** Quando o imóvel respeita o limite regional (30, 50 ou 100 ha), é explorado pelo proprietário ou família e o titular não possui outro imóvel rural.
 - **P:** Como funciona a consolidação do art. 67 do Código Florestal? **R:** Imóveis com até 4 módulos fiscais em 22/07/2008 podem constituir a Reserva Legal com a vegetação nativa existente naquela data.
+
+### IRPF Rural (Real x 20%) & LCDPR
+Rota: https://vstiago.github.io/campo-br/irpf-lcdpr/
+Descrição: Compare Resultado Real (sem trava de 30% no prejuízo) e Arbitramento de 20%, simule a redução anual da Lei nº 15.270/2025 e verifique o limite de R$ 4,8M do LCDPR.
+Base normativa: Lei nº 8.023/1990 (arts. 4º, 5º e 14), Lei nº 9.250/1995 (arts. 11-A e 18), Lei nº 15.270/2025, IN SRF nº 83/2001 e IN RFB nº 1.848/2018 e nº 1.903/2019.
+- **P:** Existe trava de 30% para compensar prejuízo rural na pessoa física? **R:** Não. Na atividade rural PF (Lei nº 8.023/1990), o prejuízo fiscal acumulado pode ser compensado até 100% do resultado positivo no regime do resultado real.
+- **P:** No arbitramento de 20%, posso compensar prejuízos anteriores? **R:** Não. Quem opta pelo arbitramento de 20% (Lei nº 9.250/1995, art. 18) não pode compensar prejuízos de anos anteriores nem apura prejuízo para o futuro.
+
+### Calendário Rural Offline (.ics)
+Rota: https://vstiago.github.io/campo-br/calendario-campo/
+Descrição: Gere offline seu arquivo .ics compatível com Google/Apple/Outlook contendo FUNRURAL, CBS/CNPJ técnico (provisório), IRPF/LCDPR, Plano Safra, DITR e eSocial.
+Base normativa: Lei nº 13.606/2018, IN RFB nº 2.110/2022, LC nº 214/2025 (acordo STF provisório), IN RFB DITR anual, IN RFB nº 1.848/2018 (LCDPR) e Lei nº 15.236/2025.
+- **P:** O arquivo .ics contém dados pessoais ou da minha propriedade? **R:** Não. Ele é gerado inteiramente no seu navegador usando apenas ano, perfil genérico, UF e flags booleanas, sem CPF, CNPJ, CAR, CCIR ou nome.
+- **P:** Como importar o calendário no celular ou computador? **R:** Baixe o arquivo .ics gerado e abra-o no Google Agenda, Apple Calendário ou Outlook; todos os eventos e alarmes serão adicionados automaticamente.
 
 ## Política de privacidade e aritmética exata
 - Nenhum dado pessoal ou fundiário (CPF, CNPJ, CAR, CCIR, NIRF/CIB, CAF/DAP, matrícula ou coordenadas privadas) é aceito ou transmitido.
