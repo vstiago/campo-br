@@ -1,0 +1,64 @@
+{
+  "id": "/campo-br/",
+  "name": "campo-br — Calculadoras Gratuitas para o Produtor Rural",
+  "short_name": "campo-br",
+  "description": "Hub gratuito, 100% offline e sem cadastro para o produtor rural brasileiro: Raio-X 60s, ZARC 2026/27, FUNRURAL 2027, Reforma Tributária (LC 214), Plano Safra/PROAGRO/Garantia-Safra e Terra/ITR.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "lang": "pt-BR",
+  "background_color": "#faf7f2",
+  "theme_color": "#8a5a12",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Raio-X do Produtor 60s",
+      "short_name": "Raio-X",
+      "url": "./raio-x/",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "ZARC 2026/27 e Risco Climático",
+      "short_name": "ZARC",
+      "url": "./zarc/",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "FUNRURAL 2027",
+      "short_name": "FUNRURAL",
+      "url": "./funrural/",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Crédito Rural e Garantia-Safra",
+      "short_name": "Safra",
+      "url": "./credito-safra/",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}
