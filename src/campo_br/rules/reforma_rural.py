@@ -497,7 +497,7 @@ def calcular_reforma_rural(
     elif (
         abaixo_limite
         and not payload.produtor_integrado
-        and percentual_limite_utilizado_pct >= _PCT_PROXIMIDADE_LIMITE
+        and (receita_total * CEM) >= (limite * _PCT_PROXIMIDADE_LIMITE)
     ):
         alertas.append(
             f"Atenção: receita bruta já atingiu "
