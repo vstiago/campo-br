@@ -89,7 +89,7 @@ class FunruralAliquota(StrictOutputModel):
 
 
 class FunruralParams(StrictOutputModel):
-    """Parâmetros do FUNRURAL (comercialização × folha patronal)."""
+    """Parâmetros do FUNRURAL (comercialização vs. folha patronal)."""
 
     pf_jan_fev: FunruralAliquota
     pf_mar_dez: FunruralAliquota
