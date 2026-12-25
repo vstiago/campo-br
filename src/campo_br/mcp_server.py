@@ -10,7 +10,8 @@ from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp.types import ToolAnnotations
+from mcp.shared.exceptions import MCPError
+from mcp.types import INVALID_PARAMS, ToolAnnotations
 from pydantic import Field, ValidationError
 
 from campo_br import __version__
@@ -157,6 +158,15 @@ def _ensure_zero_pii_arg(name: str, value: str) -> None:
     reason = detect_pii_in_string(value)
     if reason is not None:
         raise ToolError(f"Parâmetro '{name}' rejeitado pela política Zero-PII: {reason}")
+
+
+def _ensure_zero_pii_prompt_arg(name: str, value: str) -> None:
+    reason = detect_pii_in_string(value)
+    if reason is not None:
+        raise MCPError(
+            INVALID_PARAMS,
+            f"Parâmetro '{name}' rejeitado pela política Zero-PII: {reason}",
+        )
 
 
 def _validate_version_or_date(data_referencia: str | None) -> str | None:
@@ -468,10 +478,10 @@ def create_mcp_server(
         receita_bruta_anual_brl: str = "60000",
         cultura_principal: str = "milho",
     ) -> str:
-        _ensure_zero_pii_arg("code_muni", code_muni)
-        _ensure_zero_pii_arg("area_total_ha", area_total_ha)
-        _ensure_zero_pii_arg("receita_bruta_anual_brl", receita_bruta_anual_brl)
-        _ensure_zero_pii_arg("cultura_principal", cultura_principal)
+        _ensure_zero_pii_prompt_arg("code_muni", code_muni)
+        _ensure_zero_pii_prompt_arg("area_total_ha", area_total_ha)
+        _ensure_zero_pii_prompt_arg("receita_bruta_anual_brl", receita_bruta_anual_brl)
+        _ensure_zero_pii_prompt_arg("cultura_principal", cultura_principal)
         muni_hint = code_muni or "(informar código IBGE de 7 dígitos)"
         return (
             "Conduza um planejamento determinístico e estritamente Zero-PII para agricultor "
@@ -506,10 +516,12 @@ def create_mcp_server(
         folha_salarial_anual_brl: str = "120000",
         percentual_receita_jan_fev_pct: str = "20",
     ) -> str:
-        _ensure_zero_pii_arg("perfil", perfil)
-        _ensure_zero_pii_arg("receita_bruta_anual_brl", receita_bruta_anual_brl)
-        _ensure_zero_pii_arg("folha_salarial_anual_brl", folha_salarial_anual_brl)
-        _ensure_zero_pii_arg("percentual_receita_jan_fev_pct", percentual_receita_jan_fev_pct)
+        _ensure_zero_pii_prompt_arg("perfil", perfil)
+        _ensure_zero_pii_prompt_arg("receita_bruta_anual_brl", receita_bruta_anual_brl)
+        _ensure_zero_pii_prompt_arg("folha_salarial_anual_brl", folha_salarial_anual_brl)
+        _ensure_zero_pii_prompt_arg(
+            "percentual_receita_jan_fev_pct", percentual_receita_jan_fev_pct
+        )
         return (
             "Execute a comparação determinística do FUNRURAL 2027 mantendo política Zero-PII "
             "(NUNCA peça CPF, CNPJ, CAEPF, folha nominal ou notas fiscais):\n"
@@ -540,10 +552,12 @@ def create_mcp_server(
         percentual_vendas_b2b_coop_pct: str = "80",
         regime_produto: str = "redutor_60",
     ) -> str:
-        _ensure_zero_pii_arg("tipo_pessoa", tipo_pessoa)
-        _ensure_zero_pii_arg("receita_bruta_anual_brl", receita_bruta_anual_brl)
-        _ensure_zero_pii_arg("percentual_vendas_b2b_coop_pct", percentual_vendas_b2b_coop_pct)
-        _ensure_zero_pii_arg("regime_produto", regime_produto)
+        _ensure_zero_pii_prompt_arg("tipo_pessoa", tipo_pessoa)
+        _ensure_zero_pii_prompt_arg("receita_bruta_anual_brl", receita_bruta_anual_brl)
+        _ensure_zero_pii_prompt_arg(
+            "percentual_vendas_b2b_coop_pct", percentual_vendas_b2b_coop_pct
+        )
+        _ensure_zero_pii_prompt_arg("regime_produto", regime_produto)
         return (
             "Avalie o impacto da Reforma Tributária (LC nº 214/2025) sem coletar PII "
             "(NUNCA peça CPF, CNPJ, inscrição estadual, notas fiscais ou contratos nomeados):\n"
@@ -574,10 +588,10 @@ def create_mcp_server(
         solo: str = "",
         safra: str = "2026/2027",
     ) -> str:
-        _ensure_zero_pii_arg("code_muni", code_muni)
-        _ensure_zero_pii_arg("cultura", cultura)
-        _ensure_zero_pii_arg("solo", solo)
-        _ensure_zero_pii_arg("safra", safra)
+        _ensure_zero_pii_prompt_arg("code_muni", code_muni)
+        _ensure_zero_pii_prompt_arg("cultura", cultura)
+        _ensure_zero_pii_prompt_arg("solo", solo)
+        _ensure_zero_pii_prompt_arg("safra", safra)
         muni_hint = code_muni or "(informar código IBGE de 7 dígitos)"
         return (
             "Verifique as janelas oficiais do ZARC e o risco climático municipal sem PII "
