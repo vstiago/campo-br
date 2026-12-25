@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Mapping
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 PROHIBITED_PII_KEYS: frozenset[str] = frozenset(
@@ -136,20 +137,106 @@ PROHIBITED_PII_KEYS: frozenset[str] = frozenset(
     }
 )
 
+# Tokens usados para bloquear chaves compostas (ex.: cpf_produtor, numero_do_ccir, coord_lat)
+# sem gerar falso positivo em palavras comuns ("cargo", "carta") ou centróides municipais.
+_PROHIBITED_KEY_TOKENS: frozenset[str] = frozenset(
+    {
+        "cpf",
+        "cnpj",
+        "nis",
+        "pis",
+        "pasep",
+        "nit",
+        "cnh",
+        "cei",
+        "caepf",
+        "email",
+        "telefone",
+        "celular",
+        "whatsapp",
+        "pix",
+        "cvv",
+        "senha",
+        "token",
+        "cep",
+        "endereco",
+        "address",
+        "logradouro",
+        "car",
+        "sicar",
+        "ccir",
+        "sncr",
+        "nirf",
+        "cib",
+        "ditr",
+        "caf",
+        "dap",
+        "ufpa",
+        "matricula",
+        "cartorio",
+        "cri",
+        "lat",
+        "lon",
+        "lng",
+        "latitude",
+        "longitude",
+        "coord",
+        "coords",
+        "coordenada",
+        "coordenadas",
+        "gps",
+        "utm",
+        "poligono",
+        "shapefile",
+        "geojson",
+        "kml",
+        "wkt",
+        "nfe",
+        "nfpe",
+        "proprietario",
+        "titular",
+        "arrendatario",
+        "conjuge",
+    }
+)
+
+_ALLOWED_COMPOSITE_KEYS: frozenset[str] = frozenset(
+    {
+        "centroid_lat",
+        "centroid_lon",
+        "lat_centroide",
+        "lon_centroide",
+        "centroide_lat",
+        "centroide_lon",
+    }
+)
+
 _UF_PATTERN = (
     r"(?:AC|AL|AM|AP|BA|CE|DF|ES|GO|MA|MG|MS|MT|PA|PB|PE|PI|PR|RJ|RN|RO|RR|RS|SC|SE|SP|TO)"
 )
 
+_YEAR_OR_SAFRA_RE = re.compile(r"^(?:19|20)\d{2}(?:/(?:19|20)?\d{2})?$")
+_WORD_PLUS_YEAR_RE = re.compile(r"^[A-Za-z]+(?:19|20)\d{2,}$")
+
 _FORMATTED_CAR_RE = re.compile(
-    rf"\b{_UF_PATTERN}-\d{{7}}-(?:[0-9A-Fa-f]{{32}}|(?:[0-9A-Fa-f]{{4}}[\s.-]){{7}}[0-9A-Fa-f]{{4}})\b"
+    rf"\b{_UF_PATTERN}-\d{{7}}-(?:[0-9A-Fa-f]{{32}}|(?:[0-9A-Fa-f]{{4}}[\s.-]){{7}}[0-9A-Fa-f]{{4}})\b",
+    re.IGNORECASE,
 )
 _FORMATTED_CPF_RE = re.compile(r"\b\d{3}\.\d{3}\.\d{3}-\d{2}\b")
 _SPACED_CPF_RE = re.compile(r"(?<!\d)\d{3}\s\d{3}\s\d{3}\s\d{2}(?!\d)")
-_FORMATTED_CNPJ_RE = re.compile(r"\b\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}\b")
+# CNPJ tradicional e alfanumérico (IN RFB nº 2.229/2024: 12 alfanuméricos + 2 DV numéricos)
+_FORMATTED_CNPJ_RE = re.compile(
+    r"\b[0-9A-Za-z]{2}\.[0-9A-Za-z]{3}\.[0-9A-Za-z]{3}/[0-9A-Za-z]{4}-\d{2}\b"
+)
+_LABELED_CNPJ_RE = re.compile(
+    r"\bCNPJ\s*(?:n[°º.]?\s*)?[:#-]?\s*[0-9A-Za-z]{12}\d{2}\b",
+    re.IGNORECASE,
+)
+_ALNUM_CNPJ_COMPACT_RE = re.compile(r"(?<![0-9A-Za-z_-])[0-9A-Za-z]{12}\d{2}(?![0-9A-Za-z_-])")
 _FORMATTED_NIS_RE = re.compile(r"\b\d{3}\.\d{5}\.\d{2}-\d\b")
 _FORMATTED_CCIR_RE = re.compile(r"\b\d{3}\.\d{3}\.\d{3}\.\d{3}-\d\b|(?<!\d)\d{12}-\d(?!\d)")
 _LABELED_CCIR_RE = re.compile(
-    r"\bCCIR\s*(?:n[°º.]?\s*)?[:#-]?\s*(?=[\d.\s/-]*\d)\d[\d.\s/-]{5,18}\b",
+    r"\bCCIR\s*(?P<marker>n[°º.]?\s*|[:#-]\s*)?(?P<token>(?=[\d./-]*\d)\d[\d./-]{3,18})\b",
     re.IGNORECASE,
 )
 _FORMATTED_NIRF_CIB_RE = re.compile(r"\b\d\.\d{3}\.\d{3}-\d\b")
@@ -158,7 +245,7 @@ _LABELED_NIRF_CIB_RE = re.compile(
     re.IGNORECASE,
 )
 _LABELED_CAF_DAP_RE = re.compile(
-    r"\b(?:CAF|DAP|UFPA)\s*(?:n[°º.]?\s*)?[:#/-]?\s*(?=[A-Z0-9./-]*\d)[A-Z0-9][A-Z0-9./-]{4,28}\b",
+    r"\b(?:CAF|DAP|UFPA)\s*(?P<marker>n[°º.]?\s*|[:#/-]\s*)?(?P<token>(?=[A-Z0-9./-]*\d)[A-Z0-9][A-Z0-9./-]{3,28})\b",
     re.IGNORECASE,
 )
 _STANDALONE_DAP_RE = re.compile(
@@ -166,10 +253,11 @@ _STANDALONE_DAP_RE = re.compile(
     re.IGNORECASE,
 )
 _LABELED_MATRICULA_RE = re.compile(
-    r"\bmatr[ií]cula\s*(?:n[°º.]?\s*)?[:#-]?\s*(?:do\s+im[oó]vel\s*)?(?=[\d.-]*\d)\d[\d.-]{1,12}\b",
+    r"\bmatr[ií]cula\s*(?:do\s+im[oó]vel\s*)?(?P<marker>n[°º.]?\s*|[:#-]\s*)?(?P<token>(?=[\d.-]*\d)\d[\d.-]{1,12})\b",
     re.IGNORECASE,
 )
 _NFE_KEY_RE = re.compile(r"(?<!\d)\d{44}(?!\d)")
+_SPACED_NFE_KEY_RE = re.compile(r"(?<!\d)(?:\d{4}[\s.-]){10}\d{4}(?!\d)")
 _FOURTEEN_DIGITS_RE = re.compile(r"(?<!\d)\d{14}(?!\d)")
 _THIRTEEN_DIGITS_RE = re.compile(r"(?<!\d)\d{13}(?!\d)")
 _ELEVEN_DIGITS_RE = re.compile(r"(?<!\d)\d{11}(?!\d)")
@@ -179,9 +267,17 @@ _UUID_PIX_RE = re.compile(
     r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}\b"
 )
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
-_EXACT_COORD_PAIR_RE = re.compile(r"[-+]?\d{1,2}\.\d{4,}\s*[,;/]\s*[-+]?\d{1,3}\.\d{4,}")
+_EXACT_COORD_PAIR_RE = re.compile(
+    r"(?<![\d.,+-])(?P<a>[-+]?\d{1,3}[.,]\d{4,})\s*(?:[,;/]|\s+)\s*"
+    r"(?P<b>[-+]?\d{1,3}[.,]\d{4,})(?![\d.,])"
+)
 _LABELED_EXACT_COORD_RE = re.compile(
-    r"\b(?:lat(?:itude)?|lon(?:gitude)?|lng)\s*[:=]\s*[-+]?\d{1,3}\.\d{4,}",
+    r"\b(?:lat(?:itude)?|lon(?:gitude)?|lng)(?:\s*[:=]\s*|\s+)[-+]?\d{1,3}[.,]\d{4,}\b",
+    re.IGNORECASE,
+)
+_WKT_GEOM_RE = re.compile(
+    r"\b(?:POINT|MULTIPOINT|LINESTRING|MULTILINESTRING|POLYGON|MULTIPOLYGON)\s*"
+    r"(?:Z|M|ZM)?\s*\(\s*\(?\s*[-+]?\d{1,3}\.\d+\s+[-+]?\d{1,3}\.\d+",
     re.IGNORECASE,
 )
 _DMS_COORD_RE = re.compile(
@@ -195,7 +291,57 @@ _UTM_COORD_RE = re.compile(
 
 def _normalize_key(key: object) -> str:
     raw = unicodedata.normalize("NFKD", str(key)).encode("ascii", "ignore").decode("ascii")
-    return raw.strip().lower().replace("-", "_").replace(" ", "_")
+    camel_split = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", raw)
+    return re.sub(r"[^a-zA-Z0-9]+", "_", camel_split).strip("_").lower()
+
+
+def _is_prohibited_key(key: object) -> bool:
+    normalized = _normalize_key(key)
+    if normalized in _ALLOWED_COMPOSITE_KEYS:
+        return False
+    if normalized in PROHIBITED_PII_KEYS:
+        return True
+    tokens = set(normalized.split("_"))
+    return bool(tokens & _PROHIBITED_KEY_TOKENS)
+
+
+def _has_compact_alnum_cnpj(value: str) -> bool:
+    if _LABELED_CNPJ_RE.search(value):
+        return True
+    for match in _ALNUM_CNPJ_COMPACT_RE.finditer(value):
+        token = match.group(0)
+        prefix = token[:12]
+        if prefix.isdigit() or prefix.isalpha():
+            continue
+        if _WORD_PLUS_YEAR_RE.fullmatch(token):
+            continue
+        if any(ch.isdigit() for ch in prefix) and any(ch.isalpha() for ch in prefix):
+            return True
+    return False
+
+
+def _matches_labeled_id(pattern: re.Pattern[str], value: str) -> bool:
+    for match in pattern.finditer(value):
+        marker = (match.group("marker") or "").strip()
+        token = match.group("token").strip().rstrip(".,;")
+        if not marker and _YEAR_OR_SAFRA_RE.fullmatch(token):
+            continue
+        return True
+    return False
+
+
+def _has_exact_coord_pair(value: str) -> bool:
+    for match in _EXACT_COORD_PAIR_RE.finditer(value):
+        try:
+            first = Decimal(match.group("a").replace(",", "."))
+            second = Decimal(match.group("b").replace(",", "."))
+        except InvalidOperation:
+            continue
+        valid_lat_lon = abs(first) <= 90 and abs(second) <= 180
+        valid_lon_lat = abs(second) <= 90 and abs(first) <= 180
+        if (valid_lat_lon or valid_lon_lat) and (first < 0 or second < 0):
+            return True
+    return False
 
 
 def detect_pii_in_string(value: str) -> str | None:
@@ -210,15 +356,15 @@ def detect_pii_in_string(value: str) -> str | None:
         return "Possível CNPJ formatado detectado no texto."
     if _FORMATTED_NIS_RE.search(value):
         return "Possível NIS/PIS/PASEP formatado detectado no texto."
-    if _FORMATTED_CCIR_RE.search(value) or _LABELED_CCIR_RE.search(value):
+    if _FORMATTED_CCIR_RE.search(value) or _matches_labeled_id(_LABELED_CCIR_RE, value):
         return "Possível número de CCIR/INCRA detectado no texto."
     if _FORMATTED_NIRF_CIB_RE.search(value) or _LABELED_NIRF_CIB_RE.search(value):
         return "Possível número de NIRF/CIB detectado no texto."
-    if _STANDALONE_DAP_RE.search(value) or _LABELED_CAF_DAP_RE.search(value):
+    if _STANDALONE_DAP_RE.search(value) or _matches_labeled_id(_LABELED_CAF_DAP_RE, value):
         return "Possível número de CAF/DAP detectado no texto."
-    if _LABELED_MATRICULA_RE.search(value):
+    if _matches_labeled_id(_LABELED_MATRICULA_RE, value):
         return "Possível número de matrícula de imóvel detectado no texto."
-    if _NFE_KEY_RE.search(value):
+    if _NFE_KEY_RE.search(value) or _SPACED_NFE_KEY_RE.search(value):
         return "Sequência de 44 dígitos (possível chave NF-e/NFP-e) detectada no texto."
     if _FORMATTED_CEP_RE.search(value):
         return "Possível CEP formatado detectado no texto."
@@ -226,6 +372,8 @@ def detect_pii_in_string(value: str) -> str | None:
         return "Possível telefone formatado detectado no texto."
     if _FOURTEEN_DIGITS_RE.search(value):
         return "Sequência de 14 dígitos (possível CNPJ/chave) detectada no texto."
+    if _has_compact_alnum_cnpj(value):
+        return "Possível CNPJ alfanumérico detectado no texto."
     if _THIRTEEN_DIGITS_RE.search(value):
         return "Sequência de 13 dígitos (possível CCIR/código INCRA) detectada no texto."
     if _ELEVEN_DIGITS_RE.search(value):
@@ -235,7 +383,8 @@ def detect_pii_in_string(value: str) -> str | None:
     if _EMAIL_RE.search(value):
         return "Possível endereço de e-mail detectado no texto."
     if (
-        _EXACT_COORD_PAIR_RE.search(value)
+        _WKT_GEOM_RE.search(value)
+        or _has_exact_coord_pair(value)
         or _LABELED_EXACT_COORD_RE.search(value)
         or _DMS_COORD_RE.search(value)
         or _UTM_COORD_RE.search(value)
@@ -254,7 +403,7 @@ def _scan_value(value: Any) -> None:
             _scan_value(item)
     elif isinstance(value, Mapping):
         for key, item in value.items():
-            if _normalize_key(key) in PROHIBITED_PII_KEYS:
+            if _is_prohibited_key(key):
                 raise ValueError(
                     f"Campo identificador rejeitado pela política Zero-PII: '{key}'. "
                     "Nunca informe CPF, CNPJ, CAR, CCIR, NIRF/CIB, CAF/DAP, matrícula "
