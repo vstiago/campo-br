@@ -15,7 +15,7 @@
         "data_vigencia_lc239": "2027-03-01",
         "fap_padrao": "1.00",
         "folha_patronal_pct": "20.00",
-        "legal_basis": "Lei nº 8.212/1991 (art. 25 e art. 22); LC nº 224/2025; IN RFB nº 2.321/2026 (base 2026 vigente: acréscimo de 10% sobre Previdência e RAT para PF/PJ; Segurado Especial inalterado)",
+        "legal_basis": "Lei nº 8.212/1991 (arts. 22 e 25); Lei nº 8.870/1994 (art. 25, §§ 1º e 7º); Lei nº 9.528/1997 (art. 6º); Lei nº 10.256/2001; Lei nº 13.606/2018; IN RFB nº 2.110/2022; LC nº 224/2025; IN RFB nº 2.321/2026 (base 2026 vigente: acréscimo de 10% sobre Previdência e RAT para PF/PJ; Segurado Especial inalterado)",
         "pf_jan_fev": {
           "prev": "1.32",
           "provisional": false,
@@ -337,7 +337,7 @@
         "data_vigencia_lc239": "2027-03-01",
         "fap_padrao": "1.00",
         "folha_patronal_pct": "20.00",
-        "legal_basis": "Lei nº 8.212/1991 (arts. 22 e 25); LC nº 224/2025 e IN RFB nº 2.321/2026 (jan–fev/2027: +10% sobre Previdência/RAT); LC nº 239/2026 (mar–dez/2027: +20% sobre Previdência/RAT, provisório até IN RFB)",
+        "legal_basis": "Lei nº 8.212/1991 (arts. 22 e 25); Lei nº 8.870/1994 (art. 25, §§ 1º e 7º); Lei nº 9.528/1997 (art. 6º); Lei nº 10.256/2001; Lei nº 13.606/2018; IN RFB nº 2.110/2022; LC nº 224/2025 e IN RFB nº 2.321/2026 (jan-fev/2027: +10% sobre Previdência/RAT); LC nº 239/2026 (mar-dez/2027: +20% sobre Previdência/RAT, provisório até IN RFB)",
         "pf_jan_fev": {
           "prev": "1.32",
           "provisional": false,

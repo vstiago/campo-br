@@ -28,7 +28,7 @@ fap_padrao = "1.00"
 data_vigencia_lc239 = "2027-03-01"
 prazo_opcao_janeiro_2027 = "2027-02-19"
 provisional = false
-legal_basis = "Lei nº 8.212/1991 (art. 25 e art. 22); LC nº 224/2025; IN RFB nº 2.321/2026 (base 2026 vigente: acréscimo de 10% sobre Previdência e RAT para PF/PJ; Segurado Especial inalterado)"
+legal_basis = "Lei nº 8.212/1991 (arts. 22 e 25); Lei nº 8.870/1994 (art. 25, §§ 1º e 7º); Lei nº 9.528/1997 (art. 6º); Lei nº 10.256/2001; Lei nº 13.606/2018; IN RFB nº 2.110/2022; LC nº 224/2025; IN RFB nº 2.321/2026 (base 2026 vigente: acréscimo de 10% sobre Previdência e RAT para PF/PJ; Segurado Especial inalterado)"
 
 [funrural.pf_jan_fev]
 prev = "1.32"
