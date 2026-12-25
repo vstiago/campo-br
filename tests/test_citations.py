@@ -87,3 +87,22 @@ def test_action_step_validation() -> None:
 
     with pytest.raises(ValidationError):
         step.canal = "Outro"
+
+
+@pytest.mark.parametrize(
+    "bad_url",
+    [
+        "http://www.planalto.gov.br/",
+        "javascript:alert(1)",
+        "data:text/html,<script>alert(1)</script>",
+        "//evil.example/path",
+        "   ",
+        "not-a-url",
+    ],
+)
+def test_url_oficial_rejects_non_https(bad_url: str) -> None:
+    with pytest.raises(ValidationError, match="url_oficial"):
+        LegalCitation(norma="Lei X", dispositivo="art. 1º", url_oficial=bad_url)
+
+    with pytest.raises(ValidationError, match="url_oficial"):
+        ActionStep(ordem=1, canal="EMATER/ATER", acao="Consultar.", url_oficial=bad_url)

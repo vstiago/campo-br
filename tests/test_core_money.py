@@ -40,6 +40,11 @@ def test_constants_and_version() -> None:
         ("1234,56", Decimal("1234.56")),
         ("1.234,56", Decimal("1234.56")),
         ("R$ 1.234,56", Decimal("1234.56")),
+        ("-R$ 1.234,56", Decimal("-1234.56")),
+        ("- R$ 1.234,56", Decimal("-1234.56")),
+        ("R$ -1.234,56", Decimal("-1234.56")),
+        ("-R$\u00a01.234,56", Decimal("-1234.56")),
+        ("+R$ 250,00", Decimal("250.00")),
         ("  r$ 500,00  ", Decimal("500.00")),
         ("1,234.56", Decimal("1234.56")),
         ("-250,40", Decimal("-250.40")),
@@ -61,6 +66,11 @@ def test_parse_decimal_rejects_float_and_bool(bad_value: Any) -> None:
         "",
         "   ",
         "R$ ",
+        "-R$ ",
+        "-R$ -10",
+        "+R$ -10",
+        "--10",
+        "1_000.00",
         "abc",
         "1,2,3",
         "NaN",
@@ -129,6 +139,22 @@ def test_to_cents_exact() -> None:
 )
 def test_format_brl(raw: Decimal, expected: str) -> None:
     assert format_brl(raw) == expected
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        Decimal("0"),
+        Decimal("0.01"),
+        Decimal("1234.56"),
+        Decimal("3600000.00"),
+        Decimal("-0.01"),
+        Decimal("-1234.56"),
+        Decimal("-1234.565"),
+    ],
+)
+def test_format_brl_parse_decimal_round_trip(raw: Decimal) -> None:
+    assert parse_decimal(format_brl(raw)) == quantize_brl(raw)
 
 
 def test_pyproject_runtime_dependencies_exclude_heavy_packages() -> None:
