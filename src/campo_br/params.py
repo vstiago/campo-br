@@ -115,7 +115,7 @@ class ReformaRuralParams(StrictOutputModel):
     ibs_teste_pct: StrictDecimal = Field(ge=0)
     redutor_agro_alimentos_pct: StrictDecimal = Field(ge=0, le=100)
     inicio_cobranca_efetiva: date
-    credito_presumido_c_default_pct: StrictDecimal = Field(ge=0)
+    credito_presumido_c_default_pct: StrictDecimal = Field(ge=0, le=100)
     nota_transicao: str = Field(min_length=1)
     provisional: bool
     legal_basis: str = Field(min_length=1)
@@ -141,6 +141,7 @@ class PlanoSafraParams(StrictOutputModel):
     pronaf_max_modulos_fiscais: StrictDecimal = Field(gt=0)
     pronaf_min_pct_renda_rural: StrictDecimal = Field(ge=0, le=100)
     pronaf_limite_renda_bruta_anual: StrictDecimal = Field(gt=0)
+    pronaf_b_limite_renda_bruta_anual: StrictDecimal = Field(gt=0)
     pronamp_limite_renda_bruta_anual: StrictDecimal = Field(gt=0)
     pronamp_min_pct_renda_rural: StrictDecimal = Field(ge=0, le=100)
     desconto_car_regular_pp: StrictDecimal = Field(ge=0)
@@ -200,6 +201,7 @@ class GarantiaSafraParams(StrictOutputModel):
     area_plantada_max_ha: StrictDecimal = Field(gt=0)
     max_modulos_fiscais: StrictDecimal = Field(gt=0)
     estados_habilitados: list[UfBrasil] = Field(min_length=1)
+    estados_fora_sudene: list[UfBrasil] = Field(default_factory=list)
     culturas_cobertas: list[str] = Field(min_length=1)
     provisional: bool
     legal_basis: str = Field(min_length=1)
