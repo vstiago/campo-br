@@ -297,8 +297,8 @@ _LABELED_EXACT_COORD_RE = re.compile(
     re.IGNORECASE,
 )
 _WKT_GEOM_RE = re.compile(
-    r"\b(?:POINT|MULTIPOINT|LINESTRING|MULTILINESTRING|POLYGON|MULTIPOLYGON)\s*"
-    r"(?:Z|M|ZM)?\s*(?:\(\s*){1,3}[-+]?\d{1,3}(?:\.\d+)?\s+[-+]?\d{1,3}(?:\.\d+)?",
+    r"\b(?:POINT|MULTIPOINT|LINESTRING|MULTILINESTRING|POLYGON|MULTIPOLYGON)"
+    r"(?:\s+(?:ZM|Z|M))?\s*(?:\(\s*){1,3}[-+]?\d{1,3}(?:\.\d+)?\s+[-+]?\d{1,3}(?:\.\d+)?",
     re.IGNORECASE,
 )
 _DMS_COORD_RE = re.compile(

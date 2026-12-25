@@ -6,6 +6,7 @@ import json
 import re
 import shutil
 import subprocess
+import time
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -86,7 +87,15 @@ PII_STRING_VECTORS: list[tuple[str, str]] = [
     ),
     (
         "wkt_multipolygon_zm",
+        "MULTIPOLYGON ZM (((-55.72 -12.54, -55.71 -12.54, -55.71 -12.53, -55.72 -12.54)))",
+    ),
+    (
+        "wkt_multipolygon_z",
         "MULTIPOLYGON Z (((-55.72 -12.54, -55.71 -12.54, -55.71 -12.53, -55.72 -12.54)))",
+    ),
+    (
+        "wkt_point_m",
+        "POINT M (-55.72 -12.54 10)",
     ),
 ]
 
@@ -308,6 +317,49 @@ def test_all_six_input_models_reject_pii_and_extra(
     payload = {**base, field_name: field_val}
     with pytest.raises(ValidationError):
         model_cls.model_validate(payload)
+
+
+@pytest.mark.parametrize(("model_name", "model_cls", "_base"), MODEL_BASE_PAYLOADS)
+def test_all_six_input_models_declare_extra_forbid(
+    model_name: str,
+    model_cls: type[Any],
+    _base: dict[str, Any],
+) -> None:
+    assert model_cls.model_config.get("extra") == "forbid", (
+        f"{model_name} não declara extra='forbid' em model_config."
+    )
+
+
+def test_wkt_geom_regex_is_linear_time_against_redos() -> None:
+    """Garante ausência de backtracking quadrático O(n²) em Python e JS."""
+    adversarial = [
+        "POLYGON" + " " * 10_000 + "(" + " " * 10_000 + "x",
+        "POLYGON" + " " * 10_000 + "x",
+    ]
+    for sample in adversarial:
+        t0 = time.perf_counter()
+        hit = detect_pii_in_string(sample)
+        elapsed_ms = (time.perf_counter() - t0) * 1000
+        assert hit is None
+        assert elapsed_ms < 50.0, f"Python ReDoS detectado: {elapsed_ms:.1f} ms"
+
+    js_script = """
+    import fs from "node:fs";
+    import { performance } from "node:perf_hooks";
+    import { detectRuralPiiInString } from "./web/js/pii.js";
+
+    const samples = JSON.parse(fs.readFileSync(0, "utf8"));
+    const out = samples.map((s) => {
+      const t0 = performance.now();
+      const hit = detectRuralPiiInString(s);
+      return { hit, elapsedMs: performance.now() - t0 };
+    });
+    console.log(JSON.stringify(out));
+    """
+    js_out = _run_node_module(js_script, adversarial)
+    for row in js_out:
+        assert row["hit"] is None
+        assert row["elapsedMs"] < 50.0, f"JS ReDoS detectado: {row['elapsedMs']:.1f} ms"
 
 
 def test_deeplink_builders_and_parsers_reject_pii_and_invalid_values() -> None:
