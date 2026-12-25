@@ -201,6 +201,7 @@ class GarantiaSafraParams(StrictOutputModel):
     area_plantada_max_ha: StrictDecimal = Field(gt=0)
     max_modulos_fiscais: StrictDecimal = Field(gt=0)
     estados_habilitados: list[UfBrasil] = Field(min_length=1)
+    estados_fora_sudene: list[UfBrasil] = Field(default_factory=list)
     culturas_cobertas: list[str] = Field(min_length=1)
     provisional: bool
     legal_basis: str = Field(min_length=1)

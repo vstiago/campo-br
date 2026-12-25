@@ -209,6 +209,7 @@ area_plantada_min_ha = "0.6"
 area_plantada_max_ha = "5.0"
 max_modulos_fiscais = "4.0"
 estados_habilitados = ["AL", "AM", "BA", "CE", "MA", "MG", "PB", "PE", "PI", "RN", "SE"]
+estados_fora_sudene = ["AM"]
 culturas_cobertas = ["feijão", "milho", "arroz", "mandioca", "algodão"]
 provisional = true
 legal_basis = "Lei nº 10.420/2002; Lei nº 15.236/2025 (gatilho de perda 40%); Decreto nº 12.889/2026; Resolução CG/GS nº 2/2026 (limite 1,5 SM provisório até Decreto SM 2027)"

@@ -70,6 +70,9 @@
           "mandioca",
           "algodão"
         ],
+        "estados_fora_sudene": [
+          "AM"
+        ],
         "estados_habilitados": [
           "AL",
           "AM",
@@ -392,6 +395,9 @@
           "arroz",
           "mandioca",
           "algodão"
+        ],
+        "estados_fora_sudene": [
+          "AM"
         ],
         "estados_habilitados": [
           "AL",
