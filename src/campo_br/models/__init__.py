@@ -3,6 +3,13 @@
 from __future__ import annotations
 
 from campo_br.models._base import StrictInputModel, StrictOutputModel, UfBrasil
+from campo_br.models.funrural import (
+    AnoReferenciaFunrural,
+    FunruralInput,
+    FunruralResult,
+    OpcaoFunrural,
+    PerfilFunrural,
+)
 from campo_br.models.municipio import MunicipioAgro
 from campo_br.models.terra_itr import (
     CodeMuniInput,
@@ -14,8 +21,13 @@ from campo_br.models.terra_itr import (
 )
 
 __all__ = [
+    "AnoReferenciaFunrural",
     "CodeMuniInput",
+    "FunruralInput",
+    "FunruralResult",
     "MunicipioAgro",
+    "OpcaoFunrural",
+    "PerfilFunrural",
     "PorteFundiario",
     "RegiaoPequenaGleba",
     "StrictDecimalInput",
