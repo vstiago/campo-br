@@ -158,7 +158,7 @@ _LABELED_NIRF_CIB_RE = re.compile(
     re.IGNORECASE,
 )
 _LABELED_CAF_DAP_RE = re.compile(
-    r"\b(?:CAF|DAP|UFPA)\s*(?:n[°º.]?\s*)?[:#-]?\s*(?=[A-Z0-9./-]*\d)[A-Z0-9][A-Z0-9./-]{4,28}\b",
+    r"\b(?:CAF|DAP|UFPA)\s*(?:n[°º.]?\s*)?[:#/-]?\s*(?=[A-Z0-9./-]*\d)[A-Z0-9][A-Z0-9./-]{4,28}\b",
     re.IGNORECASE,
 )
 _STANDALONE_DAP_RE = re.compile(
@@ -248,9 +248,7 @@ def _scan_value(value: Any) -> None:
     if isinstance(value, str):
         reason = detect_pii_in_string(value)
         if reason is not None:
-            raise ValueError(
-                f"Dado pessoal/fundiário rejeitado pela política Zero-PII: {reason}"
-            )
+            raise ValueError(f"Dado pessoal/fundiário rejeitado pela política Zero-PII: {reason}")
     elif isinstance(value, list | tuple | set | frozenset):
         for item in value:
             _scan_value(item)
