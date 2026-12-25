@@ -3,11 +3,12 @@
 Regras implementadas com aritmética exata (``Decimal`` / ``ROUND_HALF_UP``) e
 parâmetros normativos carregados exclusivamente dos arquivos TOML via ``load_params``:
 
-- Módulo fiscal e porte fundiário: Lei nº 8.629/1993, art. 4º.
+- Módulo fiscal e porte fundiário: Lei nº 4.504/1964 (Estatuto da Terra), art. 4º, IV;
+  Lei nº 8.629/1993, art. 4º.
 - Pequena gleba rural e imunidade do ITR: CF/1988, art. 153, § 4º, II;
   Lei nº 9.393/1996, art. 2º.
 - Área tributável, área aproveitável, VTNt, GU, matriz 6x5 e imposto mínimo:
-  Lei nº 9.393/1996, arts. 7º, 10, 11 e Anexo.
+  Lei nº 9.393/1996, arts. 2º, 10, 11 e Anexo.
 - Reserva Legal e consolidação (marco de 22/07/2008): Lei nº 12.651/2012,
   arts. 12 e 67.
 """
@@ -46,6 +47,7 @@ _GU_COL_30 = Decimal("30")
 
 _URL_CF88 = "https://www.planalto.gov.br/ccivil_03/constituicao/constituicao.htm"
 _URL_LEI_9393 = "https://www.planalto.gov.br/ccivil_03/leis/l9393.htm"
+_URL_LEI_4504 = "https://www.planalto.gov.br/ccivil_03/leis/l4504.htm"
 _URL_LEI_8629 = "https://www.planalto.gov.br/ccivil_03/leis/l8629.htm"
 _URL_LEI_12651 = "https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12651.htm"
 
@@ -287,21 +289,29 @@ def calcular_terra_itr(
         ),
         LegalCitation(
             norma="Lei nº 9.393/1996",
-            dispositivo="Arts. 2º, 7º, 10, 11 e Anexo",
+            dispositivo="Arts. 2º, 10, 11 e Anexo",
             url_oficial=_URL_LEI_9393,
             resumo=(
-                "Limites de pequena gleba rural (100/50/30 ha), imposto mínimo, áreas tributável "
-                "e aproveitável, VTNt, Grau de Utilização e tabela progressiva de alíquotas do ITR."
+                "Limites de pequena gleba rural (100/50/30 ha), áreas tributável e aproveitável, "
+                "VTNt, Grau de Utilização, tabela progressiva de alíquotas, regra para ausência "
+                "de área aproveitável (art. 11, § 1º) e imposto mínimo de R$ 10,00 (art. 11, § 2º)."
             ),
             provisional=itr_params.provisional,
+        ),
+        LegalCitation(
+            norma="Lei nº 4.504/1964 (Estatuto da Terra)",
+            dispositivo="Art. 4º, IV",
+            url_oficial=_URL_LEI_4504,
+            resumo="Conceito legal de minifúndio (imóvel rural inferior a 1 módulo fiscal).",
         ),
         LegalCitation(
             norma="Lei nº 8.629/1993",
             dispositivo="Art. 4º",
             url_oficial=_URL_LEI_8629,
             resumo=(
-                "Classificação fundiária em módulos fiscais: minifúndio (<1 MF), "
-                "pequena (1 a 4 MF), média (>4 a 15 MF) e grande propriedade (>15 MF)."
+                "Classificação fundiária em módulos fiscais: pequena (1 a 4 MF), "
+                "média (>4 a 15 MF) e grande propriedade (>15 MF), complementando "
+                "o conceito de minifúndio (<1 MF)."
             ),
         ),
         LegalCitation(
@@ -350,7 +360,7 @@ def calcular_terra_itr(
         if diff_rl > ZERO:
             rl_deficit_ha = quantize_pct(diff_rl, places=2)
             rl_excedente_ha = ZERO
-            if rl_art67_elegivel:
+            if rl_deficit_ha > ZERO and rl_art67_elegivel:
                 marco_str = cf_params.marco_temporal_consolidacao.strftime("%d/%m/%Y")
                 alertas.append(
                     f"Déficit nominal de Reserva Legal de {rl_deficit_ha} ha em relação à regra "
@@ -404,16 +414,18 @@ def calcular_terra_itr(
         if area_tributavel_ha == ZERO:
             alertas.append(
                 "100% da área total do imóvel está em APP/RL ou área ambiental protegida "
-                "(área tributável e aproveitável iguais a 0 ha). Por convenção sem divisão "
-                "por zero, GU adotado como 100,00% e VTNt/ITR resultam em R$ 0,00 "
-                "(sujeito à declaração e comprovação ambiental/ADA)."
+                "(área tributável e aproveitável iguais a 0 ha). Conforme art. 11, § 1º, da "
+                "Lei nº 9.393/1996, na ausência de área aproveitável aplica-se a alíquota da "
+                "faixa de GU > 80% (GU adotado como 100,00% sem divisão por zero); VTNt/ITR "
+                "resultam em R$ 0,00 (sujeito à declaração e comprovação ambiental/ADA)."
             )
         else:
             alertas.append(
                 "Área aproveitável igual a 0 ha (área remanescente integralmente alocada "
-                "em benfeitorias/outras áreas não aproveitáveis). Por convenção sem divisão "
-                "por zero, GU adotado como 100,00%; confirme o enquadramento com contador rural "
-                "na DITR."
+                "em benfeitorias/outras áreas não aproveitáveis). Conforme art. 11, § 1º, da "
+                "Lei nº 9.393/1996, aplica-se a alíquota da faixa de GU > 80% (GU adotado "
+                "como 100,00% sem divisão por zero); confirme o enquadramento com contador "
+                "rural na DITR."
             )
     else:
         gu_exact = (payload.area_utilizada_ha * CEM) / area_aproveitavel_ha
@@ -441,7 +453,7 @@ def calcular_terra_itr(
             itr_devido_brl = imposto_minimo
             itr_minimo_aplicado = True
             alertas.append(
-                f"Aplicado o imposto mínimo legal de {format_brl(imposto_minimo)} (art. 7º, § 1º, "
+                f"Aplicado o imposto mínimo legal de {format_brl(imposto_minimo)} (art. 11, § 2º, "
                 f"Lei nº 9.393/1996), pois o ITR bruto apurado ({format_brl(itr_bruto_brl)}) é "
                 "superior a R$ 0,00 e inferior ao piso normativo."
             )
