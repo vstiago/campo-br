@@ -165,7 +165,15 @@ class ReformaRuralResult(StrictOutputModel):
     saldo_ibs_cbs_regular_brl: Decimal
     imposto_liquido_a_recolher_regular_brl: Decimal = Field(ge=0)
     credito_acumulado_regular_brl: Decimal = Field(ge=0)
-    impacto_liquido_opcao_brl: Decimal
+    impacto_liquido_opcao_brl: Decimal = Field(
+        description=(
+            "Variação líquida estimada de competitividade/cunha tributária na cadeia "
+            "(regime regular vs. não contribuinte). Assume repasse integral por fora do "
+            "IBS/CBS ao comprador B2B (que aproveita crédito cheio) e "
+            "receita_bruta_anual_brl líquida de IBS/CBS; com preço bruto travado em "
+            "contrato, o fluxo de caixa direto do produtor pode ser negativo."
+        ),
+    )
     recomendacao_regime: RecomendacaoRegime
     nota_transicao: str = Field(min_length=1)
     prazos: list[StatutoryDeadline]
