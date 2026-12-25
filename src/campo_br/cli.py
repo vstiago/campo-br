@@ -30,7 +30,9 @@ from campo_br.models.funrural import FunruralInput, FunruralResult
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput, IrpfLcdprResult
 from campo_br.models.raio_x import RaioXProdutorInput, RaioXResult
 from campo_br.models.reforma_rural import ReformaRuralInput, ReformaRuralResult
+from campo_br.models.segurado_especial import SeguradoEspecialInput, SeguradoEspecialResult
 from campo_br.models.terra_itr import TerraItrInput, TerraItrResult
+from campo_br.models.trabalho_rural import TrabalhoRuralInput, TrabalhoRuralResult
 from campo_br.models.zarc import ZarcInput, ZarcResult
 from campo_br.params import load_all_parameter_versions
 from campo_br.rules.calendario_campo import gerar_calendario_campo
@@ -39,7 +41,9 @@ from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
 from campo_br.rules.raio_x import calcular_raio_x
 from campo_br.rules.reforma_rural import calcular_reforma_rural
+from campo_br.rules.segurado_especial import avaliar_segurado_especial
 from campo_br.rules.terra_itr import calcular_terra_itr
+from campo_br.rules.trabalho_rural import calcular_trabalho_rural
 from campo_br.rules.zarc import consultar_zarc
 
 _ABS_PATH_RE = re.compile(
@@ -304,6 +308,95 @@ def _render_irpf_lcdpr(res: IrpfLcdprResult) -> None:
         f"LCDPR (> {format_brl(res.limite_lcdpr_anual_brl)}): "
         f"{'OBRIGATORIO' if res.lcdpr_obrigatorio else 'dispensado pelo limite'}"
     )
+    for alerta in res.alertas:
+        click.echo(f"  ! {alerta}")
+    click.echo(f"\nAviso: {res.aviso_legal}")
+
+
+def _fmt_br(value: object) -> str:
+    return f"{value}".replace(".", ",")
+
+
+def _render_segurado_especial(res: SeguradoEspecialResult) -> None:
+    click.echo(
+        f"Segurado Especial (Lei nº 8.213/1991) - {res.municipio_nome}/{res.uf} "
+        f"(IBGE {res.codigo_ibge})"
+    )
+    click.echo(
+        f"Parâmetros: {res.versao_parametros}{_format_provisional_tag(res.provisional)} | "
+        f"Status: {res.status_enquadramento.upper()}"
+    )
+    click.echo(
+        f"Módulo Fiscal: {_fmt_br(res.modulo_fiscal_ha)} ha | "
+        f"Limite 4 MF exato: {_fmt_br(res.limite_4_mf_ha)} ha | "
+        f"Área em MF (exibição): {_fmt_br(res.modulos_fiscais_exibicao)} | "
+        f"Dentro de 4 MF: {'sim' if res.dentro_limite_4_mf else 'não'}"
+    )
+    click.echo(
+        f"Aposentadoria por idade rural: "
+        f"{'ELEGÍVEL (sujeito a comprovação no INSS)' if res.elegivel_aposentadoria_rural else 'ainda não elegível'} "
+        f"(mín.: {res.idade_minima_aposentadoria} anos / {res.meses_carencia_exigidos} meses; "
+        f"faltam {res.anos_faltantes_idade} ano(s) idade e {res.anos_faltantes_tempo} ano(s) tempo)"
+    )
+    if res.riscos_descaracterizacao:
+        click.echo("Riscos / fatores de descaracterização:")
+        for risco in res.riscos_descaracterizacao:
+            click.echo(f"  - {risco}")
+    click.echo("Compatibilidade com políticas públicas:")
+    for item in res.compatibilidade_politicas:
+        click.echo(f"  * {item}")
+    click.echo(f"Simulação geral INSS: {res.cross_link_direitos_br}")
+    for alerta in res.alertas:
+        click.echo(f"  ! {alerta}")
+    click.echo(f"\nAviso: {res.aviso_legal}")
+
+
+def _render_trabalho_rural(res: TrabalhoRuralResult) -> None:
+    click.echo(
+        f"Trabalho Rural (Lei nº 5.889/1973) - Atividade: {res.tipo_atividade} | "
+        f"Parâmetros: {res.versao_parametros}{_format_provisional_tag(res.provisional)}"
+    )
+    click.echo(
+        f"Janela noturna: {res.janela_noturna_label} | "
+        f"Hora cheia: {res.hora_noturna_minutos} min | "
+        f"Adicional: {_fmt_br(res.adicional_noturno_pct)}%"
+    )
+    click.echo(
+        f"Hora normal: {format_brl(res.valor_hora_normal)} | "
+        f"Adicional/h: {format_brl(res.valor_adicional_por_hora)} | "
+        f"Hora noturna total: {format_brl(res.valor_hora_noturna_total)}"
+    )
+    click.echo(
+        f"Adicional noturno mensal ({_fmt_br(res.horas_noturnas_mes)} h): "
+        f"{format_brl(res.total_adicional_noturno_mes)} | "
+        f"Remuneração estimada: {format_brl(res.remuneracao_mensal_estimada)}"
+    )
+    click.echo(
+        f"Desconto moradia ({_fmt_br(res.desconto_moradia_pct)}% do SM "
+        f"{format_brl(res.salario_minimo_referencia_brl)}): "
+        f"{format_brl(res.desconto_moradia_valor)} "
+        f"(teto {_fmt_br(res.desconto_moradia_limite_pct)}% = "
+        f"{format_brl(res.teto_moradia_valor)})"
+        f"{' [EXCEDE]' if res.desconto_moradia_excede_limite else ''}"
+    )
+    click.echo(
+        f"Desconto alimentação ({_fmt_br(res.desconto_alimentacao_pct)}% do SM "
+        f"{format_brl(res.salario_minimo_referencia_brl)}): "
+        f"{format_brl(res.desconto_alimentacao_valor)} "
+        f"(teto {_fmt_br(res.desconto_alimentacao_limite_pct)}% = "
+        f"{format_brl(res.teto_alimentacao_valor)})"
+        f"{' [EXCEDE]' if res.desconto_alimentacao_excede_limite else ''}"
+    )
+    if res.estimativa_safra is not None:
+        s = res.estimativa_safra
+        click.echo(
+            f"Contrato de safra ({s.meses_safra} mês/es): "
+            f"FGTS {_fmt_br(s.fgts_pct)}% mensal {format_brl(s.fgts_mensal_brl)} / "
+            f"total {format_brl(s.fgts_total_safra_brl)} | "
+            f"13º prop. {format_brl(s.decimo_terceiro_prop_brl)} | "
+            f"Férias + 1/3 prop. {format_brl(s.ferias_mais_terco_prop_brl)}"
+        )
+    click.echo(f"Comparativo urbano: {res.comparativo_urbano_nota}")
     for alerta in res.alertas:
         click.echo(f"  ! {alerta}")
     click.echo(f"\nAviso: {res.aviso_legal}")
@@ -1050,6 +1143,180 @@ def cmd_calendario_campo(
             _emit_json(res)
         else:
             _render_calendario_campo(res, ics_out=ics_out)
+
+    _run_safe(_exec)
+
+
+@main.command(
+    "segurado-especial",
+    help="Enquadramento como Segurado Especial e aposentadoria rural (Lei nº 8.213/1991).",
+)
+@click.option("--codigo-ibge", required=True, type=str, help="Código IBGE municipal (7 dígitos).")
+@click.option("--area-ha", required=True, type=str, help="Área total explorada em hectares.")
+@click.option(
+    "--pessoas-dia-eventual",
+    default=0,
+    type=int,
+    show_default=True,
+    help="Total anual de pessoas-dia de auxílio eventual.",
+)
+@click.option("--empregado-permanente", is_flag=True, help="Possui empregado permanente.")
+@click.option(
+    "--dias-urbanos",
+    default=0,
+    type=int,
+    show_default=True,
+    help="Dias de atividade remunerada urbana no ano.",
+)
+@click.option(
+    "--possui-cnpj",
+    is_flag=True,
+    help="Flag booleana de registro empresarial (nunca informe o número).",
+)
+@click.option(
+    "--outra-renda-descaracterizante",
+    is_flag=True,
+    help="Possui outra fonte de renda descaracterizante.",
+)
+@click.option(
+    "--sexo",
+    required=True,
+    type=click.Choice(["M", "F"]),
+    help="Sexo para regra etária de aposentadoria rural (M=60, F=55).",
+)
+@click.option("--idade", required=True, type=int, help="Idade atual em anos completos.")
+@click.option(
+    "--anos-rural",
+    required=True,
+    type=int,
+    help="Anos estimados de efetivo exercício em atividade rural.",
+)
+@click.option(
+    "--caf-ativa",
+    is_flag=True,
+    help="Flag booleana de CAF ativa (nunca informe o número).",
+)
+@click.option(
+    "--versao-normativa",
+    default="2027-01",
+    type=click.Choice(["2026-12", "2027-01"]),
+    show_default=True,
+)
+@click.option("--json", "as_json", is_flag=True, help="Emite saída JSON exata.")
+def cmd_segurado_especial(
+    codigo_ibge: str,
+    area_ha: str,
+    pessoas_dia_eventual: int,
+    empregado_permanente: bool,
+    dias_urbanos: int,
+    possui_cnpj: bool,
+    outra_renda_descaracterizante: bool,
+    sexo: str,
+    idade: int,
+    anos_rural: int,
+    caf_ativa: bool,
+    versao_normativa: str,
+    as_json: bool,
+) -> None:
+    def _exec() -> None:
+        payload = SeguradoEspecialInput.model_validate(
+            {
+                "codigo_ibge": codigo_ibge,
+                "area_total_ha": area_ha,
+                "pessoas_dia_eventual_ano": pessoas_dia_eventual,
+                "possui_empregado_permanente": empregado_permanente,
+                "dias_atividade_urbana_ano": dias_urbanos,
+                "possui_cnpj_ou_empresa": possui_cnpj,
+                "outra_fonte_renda_descaracterizante": outra_renda_descaracterizante,
+                "sexo": sexo,
+                "idade_anos": idade,
+                "anos_atividade_rural": anos_rural,
+                "possui_caf_ativa": caf_ativa,
+                "versao_normativa": versao_normativa,
+            }
+        )
+        res = avaliar_segurado_especial(payload)
+        if as_json:
+            _emit_json(res)
+        else:
+            _render_segurado_especial(res)
+
+    _run_safe(_exec)
+
+
+@main.command(
+    "trabalho-rural",
+    help="Adicional noturno rural, descontos sobre SM e safra (Lei nº 5.889/1973).",
+)
+@click.option(
+    "--atividade",
+    required=True,
+    type=click.Choice(["lavoura", "pecuaria"]),
+    help="Ramo rural para janela noturna (lavoura 21h–05h / pecuaria 20h–04h).",
+)
+@click.option("--salario-base", required=True, type=str, help="Salário-base mensal em R$.")
+@click.option(
+    "--horas-noturnas",
+    default="0",
+    type=str,
+    show_default=True,
+    help="Horas cheias (60 min) noturnas trabalhadas no mês.",
+)
+@click.option("--divisor", default=220, type=int, show_default=True, help="Divisor mensal.")
+@click.option("--contrato-safra", is_flag=True, help="Estima verbas de contrato de safra.")
+@click.option("--meses-safra", default=0, type=int, show_default=True, help="Meses da safra.")
+@click.option(
+    "--desconto-moradia-pct",
+    default="0.00",
+    type=str,
+    show_default=True,
+    help="Percentual de moradia sobre o salário mínimo.",
+)
+@click.option(
+    "--desconto-alimentacao-pct",
+    default="0.00",
+    type=str,
+    show_default=True,
+    help="Percentual de alimentação sobre o salário mínimo.",
+)
+@click.option(
+    "--versao-normativa",
+    default="2027-01",
+    type=click.Choice(["2026-12", "2027-01"]),
+    show_default=True,
+)
+@click.option("--json", "as_json", is_flag=True, help="Emite saída JSON exata.")
+def cmd_trabalho_rural(
+    atividade: str,
+    salario_base: str,
+    horas_noturnas: str,
+    divisor: int,
+    contrato_safra: bool,
+    meses_safra: int,
+    desconto_moradia_pct: str,
+    desconto_alimentacao_pct: str,
+    versao_normativa: str,
+    as_json: bool,
+) -> None:
+    def _exec() -> None:
+        payload = TrabalhoRuralInput.model_validate(
+            {
+                "tipo_atividade": atividade,
+                "salario_base_mensal": salario_base,
+                "horas_noturnas_mes": horas_noturnas,
+                "divisor_horas_mes": divisor,
+                "contrato_safra": contrato_safra,
+                "meses_safra": meses_safra,
+                "desconto_moradia_pct": desconto_moradia_pct,
+                "desconto_alimentacao_pct": desconto_alimentacao_pct,
+                "versao_normativa": versao_normativa,
+            }
+        )
+        res = calcular_trabalho_rural(payload)
+        if as_json:
+            _emit_json(res)
+        else:
+            _render_trabalho_rural(res)
 
     _run_safe(_exec)
 

@@ -30,7 +30,9 @@ from campo_br.models.funrural import FunruralInput
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput
 from campo_br.models.raio_x import RaioXProdutorInput
 from campo_br.models.reforma_rural import ReformaRuralInput
+from campo_br.models.segurado_especial import SeguradoEspecialInput
 from campo_br.models.terra_itr import CodeMuniInput, TerraItrInput
+from campo_br.models.trabalho_rural import TrabalhoRuralInput
 from campo_br.models.zarc import ZarcInput
 from campo_br.params import load_all_parameter_versions, load_params
 from campo_br.rules.calendario_campo import gerar_calendario_campo as _gerar_calendario_campo
@@ -39,7 +41,13 @@ from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
 from campo_br.rules.raio_x import calcular_raio_x
 from campo_br.rules.reforma_rural import calcular_reforma_rural
+from campo_br.rules.segurado_especial import (
+    avaliar_segurado_especial as _avaliar_segurado_especial,
+)
 from campo_br.rules.terra_itr import calcular_terra_itr as _calcular_terra_itr
+from campo_br.rules.trabalho_rural import (
+    calcular_trabalho_rural as _calcular_trabalho_rural,
+)
 from campo_br.rules.zarc import (
     consultar_zarc as _consultar_zarc,
 )
@@ -66,6 +74,8 @@ MCP_TOOL_NAMES: tuple[str, ...] = (
     "calcular_terra_itr",
     "simular_irpf_lcdpr",
     "gerar_calendario_campo",
+    "avaliar_segurado_especial",
+    "calcular_trabalho_rural",
     "consultar_municipio_agro",
     "listar_culturas_zarc_municipio",
     "status_dados_campo",
@@ -90,7 +100,7 @@ _INSTRUCTIONS = (
     "monetários em string decimal exata, categorias e flags booleanas). NUNCA envie CPF, CNPJ, "
     "código CAR, CCIR, NIRF/CIB, número de CAF/DAP, matrícula, chave NF-e/NFP-e, dados bancários, "
     "nome ou coordenadas exatas de propriedade privada - entradas com PII são rejeitadas sem ecoar "
-    "o dado. Todas as 11 tools operam estritamente offline (`openWorldHint=false`) com saídas "
+    "o dado. Todas as 13 tools operam estritamente offline (`openWorldHint=false`) com saídas "
     "decimais exatas em string e citações legais. Resultados são informativos/educacionais e não "
     "substituem agrônomo, contador rural, EMATER/ATER ou instituição financeira."
 )
@@ -450,7 +460,7 @@ def create_mcp_server(
     zarc_cache_dir: Path | None = None,
     zarc_local_dir: Path | None = None,
 ) -> MCPServer:
-    """Constrói e registra 11 tools read-only, 4 prompts e 3 resources no ``MCPServer`` v2."""
+    """Constrói e registra 13 tools read-only, 4 prompts e 3 resources no ``MCPServer`` v2."""
     server = _StrictMCPServer(
         name="campo-br",
         title="campo-br (Ferramentas Rurais BR - Zero-PII)",
@@ -650,6 +660,49 @@ def create_mcp_server(
         try:
             version_or_date = _validate_version_or_date(data_referencia)
             return _gerar_calendario_campo(entrada, version_or_date=version_or_date).model_dump(
+                mode="json"
+            )
+        except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
+            raise _safe_tool_error(exc) from exc
+
+    @server.tool(
+        name="avaliar_segurado_especial",
+        title="Avaliar Segurado Especial e Aposentadoria Rural (Lei nº 8.213/1991)",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def avaliar_segurado_especial(
+        entrada: SeguradoEspecialInput,
+        data_referencia: str | None = None,
+    ) -> dict[str, Any]:
+        """Verifica enquadramento como Segurado Especial (comparação exata de até 4 MF,
+        120 pessoas-dia eventuais, 120 dias urbanos, empregado permanente e CNPJ), requisitos
+        de aposentadoria por idade rural (60H/55M e 15 anos) e checklist educativo de provas.
+        """
+        try:
+            version_or_date = _validate_version_or_date(data_referencia)
+            return _avaliar_segurado_especial(entrada, version_or_date=version_or_date).model_dump(
+                mode="json"
+            )
+        except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
+            raise _safe_tool_error(exc) from exc
+
+    @server.tool(
+        name="calcular_trabalho_rural",
+        title="Calcular Trabalho Rural (Lei nº 5.889/1973 e Safra)",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def calcular_trabalho_rural(
+        entrada: TrabalhoRuralInput,
+        data_referencia: str | None = None,
+    ) -> dict[str, Any]:
+        """Calcula adicional noturno rural de 25% com hora cheia de 60 minutos (lavoura
+        21h00-05h00 / pecuária 20h00-04h00), descontos in natura sobre o salário mínimo
+        (tetos 20% moradia / 25% alimentação) e estimativa exata de contrato de safra (FGTS 8%,
+        13º e férias + 1/3 proporcionais).
+        """
+        try:
+            version_or_date = _validate_version_or_date(data_referencia)
+            return _calcular_trabalho_rural(entrada, version_or_date=version_or_date).model_dump(
                 mode="json"
             )
         except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:

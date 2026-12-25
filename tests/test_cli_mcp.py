@@ -126,6 +126,8 @@ def test_cli_help_and_version() -> None:
         "terra-itr",
         "irpf-lcdpr",
         "calendario-campo",
+        "segurado-especial",
+        "trabalho-rural",
         "dados",
         "serve",
     ):
@@ -504,7 +506,7 @@ def test_cli_zero_pii_and_error_hygiene() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Servidor MCP v2 (11 tools, 4 prompts, 3 resources)
+# Servidor MCP v2 (13 tools, 4 prompts, 3 resources)
 # ---------------------------------------------------------------------------
 
 
@@ -512,7 +514,7 @@ def test_mcp_annotations_prompts_and_resources_catalog() -> None:
     async def _run() -> None:
         server = create_mcp_server()
         tools = await server.list_tools()
-        assert len(tools) == 11
+        assert len(tools) == 13
         assert tuple(t.name for t in tools) == MCP_TOOL_NAMES
         for tool in tools:
             assert tool.annotations is not None
@@ -986,6 +988,24 @@ def test_mcp_top_level_extra_forbid_all_tools(tmp_path: Path) -> None:
                     "perfil_produtor": "pf_contribuinte",
                 }
             },
+            "avaliar_segurado_especial": {
+                "entrada": {
+                    "codigo_ibge": IBGE_QUIXADA_CE,
+                    "area_total_ha": "50.00",
+                    "pessoas_dia_eventual_ano": 60,
+                    "dias_atividade_urbana_ano": 30,
+                    "sexo": "F",
+                    "idade_anos": 55,
+                    "anos_atividade_rural": 15,
+                }
+            },
+            "calcular_trabalho_rural": {
+                "entrada": {
+                    "tipo_atividade": "lavoura",
+                    "salario_base_mensal": "2200.00",
+                    "horas_noturnas_mes": "20",
+                }
+            },
             "consultar_municipio_agro": {"entrada": {"code_muni": IBGE_SORRISO_MT}},
             "listar_culturas_zarc_municipio": {"entrada": {"code_muni": IBGE_SORRISO_MT}},
             "status_dados_campo": {},
@@ -1263,5 +1283,145 @@ def test_mcp_irpf_lcdpr_and_calendario_campo() -> None:
         )
         assert res_cal["ics_content"].startswith("BEGIN:VCALENDAR\r\n")
         assert res_cal["total_eventos"] == len(res_cal["eventos"])
+
+    asyncio.run(_run())
+
+
+def test_cli_segurado_especial_and_trabalho_rural() -> None:
+    runner = CliRunner()
+    res_se = runner.invoke(
+        cli_main,
+        [
+            "segurado-especial",
+            "--codigo-ibge",
+            IBGE_QUIXADA_CE,
+            "--area-ha",
+            "100.00",
+            "--pessoas-dia-eventual",
+            "120",
+            "--dias-urbanos",
+            "120",
+            "--sexo",
+            "F",
+            "--idade",
+            "55",
+            "--anos-rural",
+            "15",
+            "--caf-ativa",
+            "--json",
+        ],
+    )
+    assert res_se.exit_code == 0, res_se.output
+    data_se = json.loads(res_se.output)
+    assert data_se["enquadrado"] is True
+    assert data_se["elegivel_aposentadoria_rural"] is True
+
+    res_se_txt = runner.invoke(
+        cli_main,
+        [
+            "segurado-especial",
+            "--codigo-ibge",
+            IBGE_QUIXADA_CE,
+            "--area-ha",
+            "100.00",
+            "--sexo",
+            "F",
+            "--idade",
+            "55",
+            "--anos-rural",
+            "15",
+        ],
+    )
+    assert res_se_txt.exit_code == 0, res_se_txt.output
+    assert "1,50%" in res_se_txt.output
+
+    res_tr = runner.invoke(
+        cli_main,
+        [
+            "trabalho-rural",
+            "--atividade",
+            "pecuaria",
+            "--salario-base",
+            "2200.00",
+            "--horas-noturnas",
+            "40",
+            "--contrato-safra",
+            "--meses-safra",
+            "5",
+            "--desconto-moradia-pct",
+            "20.00",
+            "--desconto-alimentacao-pct",
+            "25.00",
+            "--versao-normativa",
+            "2026-12",
+            "--json",
+        ],
+    )
+    assert res_tr.exit_code == 0, res_tr.output
+    data_tr = json.loads(res_tr.output)
+    assert data_tr["janela_noturna_label"] == "20h00 às 04h00"
+    assert data_tr["total_adicional_noturno_mes"] == "100.00"
+    assert data_tr["estimativa_safra"]["fgts_total_safra_brl"] == "920.00"
+
+    res_tr_txt = runner.invoke(
+        cli_main,
+        [
+            "trabalho-rural",
+            "--atividade",
+            "lavoura",
+            "--salario-base",
+            "2200.00",
+            "--horas-noturnas",
+            "10",
+            "--desconto-moradia-pct",
+            "20.00",
+            "--versao-normativa",
+            "2026-12",
+        ],
+    )
+    assert res_tr_txt.exit_code == 0, res_tr_txt.output
+    assert "25,00%" in res_tr_txt.output
+    assert "20,00%" in res_tr_txt.output
+
+
+def test_mcp_segurado_especial_and_trabalho_rural() -> None:
+    async def _run() -> None:
+        server = create_mcp_server()
+        res_se = _parse_mcp_tool_json(
+            await server.call_tool(
+                "avaliar_segurado_especial",
+                {
+                    "entrada": {
+                        "codigo_ibge": IBGE_QUIXADA_CE,
+                        "area_total_ha": "240.0001",
+                        "pessoas_dia_eventual_ano": 0,
+                        "dias_atividade_urbana_ano": 0,
+                        "sexo": "M",
+                        "idade_anos": 60,
+                        "anos_atividade_rural": 15,
+                    }
+                },
+            )
+        )
+        assert res_se["dentro_limite_4_mf"] is False
+        assert res_se["enquadrado"] is False
+
+        res_tr = _parse_mcp_tool_json(
+            await server.call_tool(
+                "calcular_trabalho_rural",
+                {
+                    "entrada": {
+                        "tipo_atividade": "lavoura",
+                        "salario_base_mensal": "1000.00",
+                        "horas_noturnas_mes": "10",
+                        "contrato_safra": True,
+                        "meses_safra": 3,
+                        "versao_normativa": "2026-12",
+                    }
+                },
+            )
+        )
+        assert res_tr["total_adicional_noturno_mes"] == "11.36"
+        assert res_tr["estimativa_safra"]["meses_safra"] == 3
 
     asyncio.run(_run())
