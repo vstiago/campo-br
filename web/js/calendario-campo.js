@@ -139,6 +139,16 @@ export function buildIcsContent(perfilLabel, ano, eventos, diasAntecedencia, inc
   return lines.join("\r\n");
 }
 
+const VALID_PERFIS = new Set(["segurado_especial", "pf_contribuinte", "pj_rural"]);
+const VALID_UFS = new Set([
+  "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT",
+  "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO",
+]);
+
+function formatBrUtc(dt) {
+  return `${pad2(dt.getUTCDate())}/${pad2(dt.getUTCMonth() + 1)}/${dt.getUTCFullYear()}`;
+}
+
 /**
  * Gera calendario rural deterministico e arquivo .ics RFC 5545 offline.
  */
@@ -156,11 +166,25 @@ export function gerarCalendarioCampo(input, paramsPayload, versionOrDate = null)
     throw new Error("ano_calendario deve ser 2026 ou 2027.");
   }
   const perfil = input.perfil_produtor || "pf_contribuinte";
+  if (!VALID_PERFIS.has(perfil)) {
+    throw new Error(`perfil_produtor inválido: ${perfil}.`);
+  }
   const receita = rat(input.receita_bruta_anual ?? "0");
+  if (rCmp(receita, rat("0")) < 0) {
+    throw new Error("receita_bruta_anual deve ser não negativa.");
+  }
   const possuiEmpregados = Boolean(input.possui_empregados);
   const participaGs = Boolean(input.participa_garantia_safra);
   const uf = String(input.uf || "MG").trim().toUpperCase();
-  const diasAntecedencia = Math.trunc(Number(input.dias_antecedencia ?? 7));
+  if (!VALID_UFS.has(uf)) {
+    throw new Error(`UF inválida: ${uf}.`);
+  }
+  const rawDias = input.dias_antecedencia ?? 7;
+  const diasNum = Number(rawDias);
+  if (!Number.isFinite(diasNum) || !Number.isInteger(diasNum) || diasNum < 0 || diasNum > 60) {
+    throw new Error("dias_antecedencia deve ser um inteiro entre 0 e 60.");
+  }
+  const diasAntecedencia = diasNum;
   const incluirVespera = input.incluir_vespera !== undefined ? Boolean(input.incluir_vespera) : true;
 
   const eventos = [];
@@ -193,25 +217,27 @@ export function gerarCalendarioCampo(input, paramsPayload, versionOrDate = null)
   if (
     ano === 2027 &&
     perfil !== "segurado_especial" &&
-    rCmp(receita, rat(refP.limite_nao_contribuinte_anual)) > 0
+    rCmp(receita, rat(refP.limite_nao_contribuinte_anual)) >= 0
   ) {
     const cbsProvisoria = Boolean(cal.provisional || refP.provisional);
     const cbsDate = parseIsoUtc(cal.inicio_cbs_cnpj_tecnico);
+    const cbsComp = `${cbsDate.getUTCFullYear()}-${pad2(cbsDate.getUTCMonth() + 1)}`;
+    const cbsDataBr = formatBrUtc(cbsDate);
     eventos.push({
       codigo: "reforma-cbs-cnpj-tecnico-2027",
       data_limite: cal.inicio_cbs_cnpj_tecnico,
-      competencia: cbsDate.getUTCMonth() + 1 === 3 ? "2027-03" : "2027-01",
+      competencia: cbsComp,
       titulo: `CBS / CNPJ Tecnico Rural (LC 214/2025)${cbsProvisoria ? " [PROVISORIO]" : ""}`,
       categoria: "reforma_tributaria",
       criticidade: "critica",
-      descricao: `Receita acima de ${rFormatBrl(rat(refP.limite_nao_contribuinte_anual))}: verificar enquadramento obrigatorio em IBS/CBS e CNPJ tecnico conforme regulamentacao federal.`,
+      descricao: `Receita igual ou superior a ${rFormatBrl(rat(refP.limite_nao_contribuinte_anual))}: verificar enquadramento obrigatorio em IBS/CBS e CNPJ tecnico conforme regulamentacao federal.`,
       base_legal: "LC no 214/2025 (arts. 164-168); acordo STF 21/12/2026 (provisorio)",
       url_oficial: URL_RECEITA,
       provisional: cbsProvisoria,
     });
     if (cbsProvisoria) {
       alertas.push(
-        "A data de inicio da CBS e CNPJ tecnico (01/03/2027) reflete o acordo STF de 21/12/2026 e permanece PROVISORIA ate referendo e ato regulamentar.",
+        `A data de inicio da CBS e CNPJ tecnico (${cbsDataBr}) reflete o acordo STF de 21/12/2026 e permanece PROVISORIA ate referendo e ato regulamentar.`,
       );
     }
   }
@@ -337,10 +363,10 @@ export function gerarCalendarioCampo(input, paramsPayload, versionOrDate = null)
     }
   }
 
-  // 8. Folha / eSocial rural
+  // 8. Folha / eSocial rural (dia 20 antecipado para dia util anterior se fds)
   if (possuiEmpregados) {
     for (let m = 1; m <= 12; m += 1) {
-      const dueDt = nextBusinessDayWeekendOnly(makeUtcDate(ano, m, 20));
+      const dueDt = prevBusinessDayWeekendOnly(makeUtcDate(ano, m, 20));
       const compM = m === 1 ? 12 : m - 1;
       const compY = m === 1 ? ano - 1 : ano;
       const compStr = `${compY}-${pad2(compM)}`;
@@ -352,8 +378,8 @@ export function gerarCalendarioCampo(input, paramsPayload, versionOrDate = null)
         categoria: "folha_esocial",
         criticidade: "alta",
         descricao:
-          "Transmitir eventos de folha rural no eSocial e quitar contribuicoes previdenciarias via DCTFWeb (dia 20 ajustado para proximo dia util).",
-        base_legal: "Lei no 8.212/1991, art. 30; Manual eSocial",
+          "Transmitir eventos de folha rural no eSocial e quitar contribuicoes previdenciarias via DCTFWeb (recolhimento dia 20 antecipado para o dia util anterior quando nao ha expediente bancario).",
+        base_legal: 'Lei no 8.212/1991, art. 30, I, "b"; Manual eSocial',
         url_oficial: URL_ESOCIAL,
         provisional: false,
       });

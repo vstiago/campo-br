@@ -1,7 +1,8 @@
 """Suíte de paridade matemática exata Python (`Decimal`) ↔ Node/JS (`BigInt`).
 
-Cobre os 6 motores determinísticos (`terra-itr`, `funrural`, `reforma-rural`,
-`credito-safra`, `zarc`, `raio-x`), deep-links `#s=` e geração offline de QR SVG.
+Cobre todos os motores determinísticos (`terra-itr`, `funrural`, `reforma-rural`,
+`credito-safra`, `zarc`, `raio-x`, `irpf-lcdpr`, `calendario-campo`), deep-links
+`#s=` e geração offline de QR SVG.
 """
 
 from __future__ import annotations
@@ -921,6 +922,14 @@ def test_parity_raio_x_archetypes_and_offline_qr() -> None:
 def test_parity_irpf_lcdpr() -> None:
     cases: list[tuple[str, dict[str, Any]]] = [
         (
+            "zerado",
+            {
+                "receita_bruta_anual": "0.00",
+                "despesas_custeio_investimento": "0.00",
+                "versao_normativa": "2027-01",
+            },
+        ),
+        (
             "real_menor_arbitrado",
             {
                 "receita_bruta_anual": "500000.00",
@@ -1117,6 +1126,20 @@ def test_parity_calendario_campo() -> None:
                 "dias_antecedencia": 3,
                 "incluir_vespera": False,
                 "versao_normativa": "2026-12",
+            },
+        ),
+        (
+            "pf_2027_fronteira_cbs_3600000",
+            {
+                "ano_calendario": 2027,
+                "perfil_produtor": "pf_contribuinte",
+                "receita_bruta_anual": "3600000.00",
+                "possui_empregados": True,
+                "participa_garantia_safra": False,
+                "uf": "MG",
+                "dias_antecedencia": 7,
+                "incluir_vespera": True,
+                "versao_normativa": "2027-01",
             },
         ),
         (

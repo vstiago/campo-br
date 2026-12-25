@@ -10,7 +10,7 @@ from functools import lru_cache
 from importlib.resources import files
 from typing import Annotated, Literal
 
-from pydantic import BeforeValidator, Field, model_validator
+from pydantic import BeforeValidator, Field, StrictInt, model_validator
 
 from campo_br.models._base import StrictOutputModel, UfBrasil
 
@@ -335,11 +335,11 @@ class CalendarioRuralParams(StrictOutputModel):
 
     prazo_opcao_funrural: date
     inicio_cbs_cnpj_tecnico: date
-    inicio_plano_safra_mes: int = Field(ge=1, le=12)
-    inicio_plano_safra_dia: int = Field(ge=1, le=31)
-    ditr_inicio_mes: int = Field(ge=1, le=12)
-    ditr_fim_mes: int = Field(ge=1, le=12)
-    irpf_lcdpr_mes: int = Field(ge=1, le=12)
+    inicio_plano_safra_mes: StrictInt = Field(ge=1, le=12)
+    inicio_plano_safra_dia: StrictInt = Field(ge=1, le=31)
+    ditr_inicio_mes: StrictInt = Field(ge=1, le=12)
+    ditr_fim_mes: StrictInt = Field(ge=1, le=12)
+    irpf_lcdpr_mes: StrictInt = Field(ge=1, le=12)
     provisional: bool
     legal_basis: str = Field(min_length=1)
 
@@ -347,6 +347,12 @@ class CalendarioRuralParams(StrictOutputModel):
     def _validate_calendar(self) -> CalendarioRuralParams:
         if self.ditr_inicio_mes > self.ditr_fim_mes:
             raise ValueError("ditr_inicio_mes não pode ser posterior a ditr_fim_mes.")
+        try:
+            date(2027, self.inicio_plano_safra_mes, self.inicio_plano_safra_dia)
+        except ValueError as exc:
+            raise ValueError(
+                "Combinacao invalida de inicio_plano_safra_mes/inicio_plano_safra_dia."
+            ) from exc
         return self
 
 

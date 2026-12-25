@@ -194,14 +194,17 @@ def gerar_calendario_campo(
     if (
         ano == 2027
         and payload.perfil_produtor != "segurado_especial"
-        and payload.receita_bruta_anual > ref_p.limite_nao_contribuinte_anual
+        and payload.receita_bruta_anual >= ref_p.limite_nao_contribuinte_anual
     ):
         cbs_provisoria = cal.provisional or ref_p.provisional
+        cbs_dt = cal.inicio_cbs_cnpj_tecnico
+        cbs_comp = f"{cbs_dt.year:04d}-{cbs_dt.month:02d}"
+        cbs_data_br = cbs_dt.strftime("%d/%m/%Y")
         eventos.append(
             EventoCalendarioRural(
                 codigo="reforma-cbs-cnpj-tecnico-2027",
-                data_limite=cal.inicio_cbs_cnpj_tecnico,
-                competencia="2027-03" if cal.inicio_cbs_cnpj_tecnico.month == 3 else "2027-01",
+                data_limite=cbs_dt,
+                competencia=cbs_comp,
                 titulo=(
                     "CBS / CNPJ Tecnico Rural (LC 214/2025)"
                     + (" [PROVISORIO]" if cbs_provisoria else "")
@@ -209,8 +212,9 @@ def gerar_calendario_campo(
                 categoria="reforma_tributaria",
                 criticidade="critica",
                 descricao=(
-                    f"Receita acima de {format_brl(ref_p.limite_nao_contribuinte_anual)}: "
-                    "verificar enquadramento obrigatorio em IBS/CBS e CNPJ tecnico conforme "
+                    f"Receita igual ou superior a "
+                    f"{format_brl(ref_p.limite_nao_contribuinte_anual)}: verificar "
+                    "enquadramento obrigatorio em IBS/CBS e CNPJ tecnico conforme "
                     "regulamentacao federal."
                 ),
                 base_legal="LC no 214/2025 (arts. 164-168); acordo STF 21/12/2026 (provisorio)",
@@ -220,7 +224,7 @@ def gerar_calendario_campo(
         )
         if cbs_provisoria:
             alertas.append(
-                "A data de inicio da CBS e CNPJ tecnico (01/03/2027) reflete o acordo STF "
+                f"A data de inicio da CBS e CNPJ tecnico ({cbs_data_br}) reflete o acordo STF "
                 "de 21/12/2026 e permanece PROVISORIA ate referendo e ato regulamentar."
             )
 
@@ -382,10 +386,10 @@ def gerar_calendario_campo(
                 "estados habilitados nos parametros vigentes."
             )
 
-    # 8. Folha / eSocial rural (12 vencimentos mensais no dia 20 util)
+    # 8. Folha / eSocial rural (12 vencimentos mensais no dia 20, antecipado se fds)
     if payload.possui_empregados:
         for m in range(1, 13):
-            due_dt = _next_business_day_weekend_only(date(ano, m, 20))
+            due_dt = _prev_business_day_weekend_only(date(ano, m, 20))
             comp_m = 12 if m == 1 else m - 1
             comp_y = ano - 1 if m == 1 else ano
             comp_str = f"{comp_y}-{comp_m:02d}"
@@ -399,9 +403,10 @@ def gerar_calendario_campo(
                     criticidade="alta",
                     descricao=(
                         "Transmitir eventos de folha rural no eSocial e quitar contribuicoes "
-                        "previdenciarias via DCTFWeb (dia 20 ajustado para proximo dia util)."
+                        "previdenciarias via DCTFWeb (recolhimento dia 20 antecipado para o "
+                        "dia util anterior quando nao ha expediente bancario)."
                     ),
-                    base_legal="Lei no 8.212/1991, art. 30; Manual eSocial",
+                    base_legal='Lei no 8.212/1991, art. 30, I, "b"; Manual eSocial',
                     url_oficial=URL_ESOCIAL,
                     provisional=False,
                 )

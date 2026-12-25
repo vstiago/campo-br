@@ -533,7 +533,7 @@ def test_mcp_annotations_prompts_and_resources_catalog() -> None:
     asyncio.run(_run())
 
 
-def test_mcp_invoke_all_9_tools_end_to_end(tmp_path: Path) -> None:
+def test_mcp_invoke_all_tools_end_to_end(tmp_path: Path) -> None:
     zarc_dir = WEB_ZARC_DIR if WEB_ZARC_DIR.is_dir() else tmp_path
 
     async def _run() -> None:
@@ -943,7 +943,7 @@ def test_click_pii_error_redaction_and_non_regex_scrubbing() -> None:
         assert "Traceback" not in res.output
 
 
-def test_mcp_top_level_extra_forbid_all_9_tools(tmp_path: Path) -> None:
+def test_mcp_top_level_extra_forbid_all_tools(tmp_path: Path) -> None:
     async def _run() -> None:
         server = create_mcp_server(zarc_local_dir=tmp_path)
         valid_entries: dict[str, dict[str, Any]] = {

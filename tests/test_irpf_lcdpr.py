@@ -180,6 +180,26 @@ def test_outras_rendas_combinado_vs_isolado() -> None:
     assert res.irpf_real.imposto_devido_brl > Decimal("0.00")
 
 
+def test_irpf_lcdpr_zeroed_inputs() -> None:
+    res = calcular_irpf_lcdpr(
+        IrpfLcdprInput(
+            receita_bruta_anual=Decimal("0.00"),
+            despesas_custeio_investimento=Decimal("0.00"),
+        )
+    )
+    assert res.receita_produtor_brl == Decimal("0.00")
+    assert res.despesas_produtor_brl == Decimal("0.00")
+    assert res.resultado_bruto_real_brl == Decimal("0.00")
+    assert res.base_tributavel_real_brl == Decimal("0.00")
+    assert res.base_tributavel_arbitrada_brl == Decimal("0.00")
+    assert res.irpf_real.imposto_devido_brl == Decimal("0.00")
+    assert res.irpf_arbitrado.imposto_devido_brl == Decimal("0.00")
+    assert res.opcao_mais_vantajosa == "empate"
+    assert res.economia_estimada_irpf_brl == Decimal("0.00")
+    assert res.lcdpr_obrigatorio is False
+    assert res.acima_referencia_daa_rural is False
+
+
 def test_zero_pii_and_strict_types() -> None:
     with pytest.raises(ValidationError):
         IrpfLcdprInput.model_validate(

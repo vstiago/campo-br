@@ -147,6 +147,60 @@ def test_garantia_safra_uf_nao_habilitada() -> None:
     assert any("RS" in a and "habilitados" in a for a in res.alertas)
 
 
+def test_cbs_fronteira_exata_3600000() -> None:
+    res_exato = gerar_calendario_campo(
+        CalendarioCampoInput(
+            ano_calendario=2027,
+            perfil_produtor="pf_contribuinte",
+            receita_bruta_anual=Decimal("3600000.00"),
+            versao_normativa="2027-01",
+        )
+    )
+    assert any(e.codigo == "reforma-cbs-cnpj-tecnico-2027" for e in res_exato.eventos)
+    ev_cbs = next(e for e in res_exato.eventos if e.codigo == "reforma-cbs-cnpj-tecnico-2027")
+    assert "igual ou superior" in ev_cbs.descricao
+
+    res_abaixo = gerar_calendario_campo(
+        CalendarioCampoInput(
+            ano_calendario=2027,
+            perfil_produtor="pf_contribuinte",
+            receita_bruta_anual=Decimal("3599999.99"),
+            versao_normativa="2027-01",
+        )
+    )
+    assert not any(e.codigo == "reforma-cbs-cnpj-tecnico-2027" for e in res_abaixo.eventos)
+
+
+def test_esocial_dia_20_antecipa_dia_util_anterior() -> None:
+    # Lei 8.212/1991, art. 30, I, "b": antecipa para o dia util anterior se fds
+    res_2026 = gerar_calendario_campo(
+        CalendarioCampoInput(
+            ano_calendario=2026,
+            perfil_produtor="pf_contribuinte",
+            possui_empregados=True,
+            versao_normativa="2026-12",
+        )
+    )
+    by_code_2026 = {e.codigo: e.data_limite for e in res_2026.eventos}
+    assert by_code_2026["esocial-folha-rural-2026-06"] == date(2026, 6, 19)  # 20/06/2026 = sabado
+    assert by_code_2026["esocial-folha-rural-2026-09"] == date(2026, 9, 18)  # 20/09/2026 = domingo
+    assert by_code_2026["esocial-folha-rural-2026-12"] == date(2026, 12, 18)  # 20/12/2026 = domingo
+
+    res_2027 = gerar_calendario_campo(
+        CalendarioCampoInput(
+            ano_calendario=2027,
+            perfil_produtor="pf_contribuinte",
+            possui_empregados=True,
+            versao_normativa="2027-01",
+        )
+    )
+    by_code_2027 = {e.codigo: e.data_limite for e in res_2027.eventos}
+    assert by_code_2027["esocial-folha-rural-2027-02"] == date(2027, 2, 19)  # 20/02/2027 = sabado
+    assert by_code_2027["esocial-folha-rural-2027-03"] == date(2027, 3, 19)  # 20/03/2027 = sabado
+    assert by_code_2027["esocial-folha-rural-2027-06"] == date(2027, 6, 18)  # 20/06/2027 = domingo
+    assert by_code_2027["esocial-folha-rural-2027-11"] == date(2027, 11, 19)  # 20/11/2027 = sabado
+
+
 def test_ics_escape_e_bloqueio_crlf_injection() -> None:
     ev = EventoCalendarioRural(
         codigo="teste-escape\r\nFAKE:1",

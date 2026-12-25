@@ -237,8 +237,8 @@ def calcular_irpf_lcdpr(
         fator = ONE
         if payload.percentual_participacao_pct != Decimal("100"):
             alertas.append(
-                "Como exploracao_em_parceria_ou_condominio=False, foi considerado 100% da "
-                "receita e despesas informadas. Ative a opção de parceria/condomínio para "
+                "Como a opção de parceria ou condomínio está desmarcada, foi considerado 100% "
+                "da receita e despesas informadas. Ative a opção de parceria/condomínio para "
                 "ratear automaticamente pelo percentual de participação."
             )
 
@@ -358,6 +358,11 @@ def calcular_irpf_lcdpr(
     alertas.append(
         "No regime de caixa rural, despesas pagas com financiamento rural observam a "
         "data de pagamento ou regra específica da operação (IN SRF nº 83/2001)."
+    )
+    alertas.append(
+        "Premissa conservadora: o teto estatutário de redução da Lei nº 15.270/2025 "
+        f"({format_brl(ip.reducao_anual_valor_isencao_max)}) não aplica automaticamente o "
+        "desconto simplificado anual (20%, até R$ 17.640,00) nesta simulação."
     )
 
     return IrpfLcdprResult(

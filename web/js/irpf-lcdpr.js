@@ -223,7 +223,7 @@ export function calcularIrpfLcdpr(input, paramsPayload, versionOrDate = null) {
     fator = R_ONE;
     if (rCmp(pctInformado, R_CEM) !== 0) {
       alertas.push(
-        "Como exploracao_em_parceria_ou_condominio=false, foi considerado 100% da receita e despesas informadas. Ative a opção de parceria/condomínio para ratear automaticamente pelo percentual de participação.",
+        "Como a opção de parceria ou condomínio está desmarcada, foi considerado 100% da receita e despesas informadas. Ative a opção de parceria/condomínio para ratear automaticamente pelo percentual de participação.",
       );
     }
   }
@@ -339,6 +339,9 @@ export function calcularIrpfLcdpr(input, paramsPayload, versionOrDate = null) {
 
   alertas.push(
     "No regime de caixa rural, despesas pagas com financiamento rural observam a data de pagamento ou regra específica da operação (IN SRF nº 83/2001).",
+  );
+  alertas.push(
+    `Premissa conservadora: o teto estatutário de redução da Lei nº 15.270/2025 (${rFormatBrl(rat(ip.reducao_anual_valor_isencao_max))}) não aplica automaticamente o desconto simplificado anual (20%, até R$ 17.640,00) nesta simulação.`,
   );
 
   return {

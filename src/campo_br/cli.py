@@ -277,8 +277,8 @@ def _render_irpf_lcdpr(res: IrpfLcdprResult) -> None:
         f"Parametros: {res.versao_parametros}{_format_provisional_tag(res.provisional)}"
     )
     if res.exploracao_em_parceria_ou_condominio:
-        pct = res.percentual_participacao_aplicado_pct
-        click.echo(f"Parceria/condominio: participacao aplicada de {pct}%")
+        pct_br = f"{res.percentual_participacao_aplicado_pct}".replace(".", ",")
+        click.echo(f"Parceria/condominio: participacao aplicada de {pct_br}%")
     click.echo(
         f"Receita produtor: {format_brl(res.receita_produtor_brl)} | "
         f"Despesas: {format_brl(res.despesas_produtor_brl)}"
@@ -289,8 +289,9 @@ def _render_irpf_lcdpr(res: IrpfLcdprResult) -> None:
         f"base {format_brl(res.base_tributavel_real_brl)} | "
         f"IRPF est. {format_brl(res.irpf_real.imposto_devido_brl)}"
     )
+    arb_br = f"{res.percentual_arbitramento_pct}".replace(".", ",")
     click.echo(
-        f"Arbitramento {res.percentual_arbitramento_pct}% (Lei 9.250/1995): "
+        f"Arbitramento {arb_br}% (Lei 9.250/1995): "
         f"base {format_brl(res.base_tributavel_arbitrada_brl)} | "
         f"IRPF est. {format_brl(res.irpf_arbitrado.imposto_devido_brl)}"
     )

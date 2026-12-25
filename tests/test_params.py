@@ -406,6 +406,17 @@ def test_strict_decimal_and_immutability() -> None:
     with pytest.raises(ValidationError, match="ditr_inicio_mes"):
         CalendarioRuralParams.model_validate(bad_cal)
 
+    bad_cal_bool = params.calendario_rural.model_dump()
+    bad_cal_bool["ditr_inicio_mes"] = True
+    with pytest.raises(ValidationError):
+        CalendarioRuralParams.model_validate(bad_cal_bool)
+
+    bad_cal_date = params.calendario_rural.model_dump()
+    bad_cal_date["inicio_plano_safra_mes"] = 2
+    bad_cal_date["inicio_plano_safra_dia"] = 30
+    with pytest.raises(ValidationError, match="Combinacao invalida"):
+        CalendarioRuralParams.model_validate(bad_cal_date)
+
 
 def _assert_no_floats(node: object) -> None:
     assert not isinstance(node, float), f"JSON não deve conter float: {node!r}"

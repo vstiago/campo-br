@@ -1065,23 +1065,23 @@ function buildPanelIrpfLcdpr() {
     el("div", { className: "form-grid" }, [
       el("div", { className: "field" }, [
         el("label", { for: "irpf-receita", text: "Receita bruta anual (R$)" }),
-        el("input", { id: "irpf-receita", name: "receita_bruta_anual", type: "text", value: "500000.00" }),
+        el("input", { id: "irpf-receita", name: "receita_bruta_anual", type: "text", value: "500000" }),
       ]),
       el("div", { className: "field" }, [
         el("label", { for: "irpf-despesas", text: "Despesas custeio/investimento (R$)" }),
-        el("input", { id: "irpf-despesas", name: "despesas_custeio_investimento", type: "text", value: "450000.00" }),
+        el("input", { id: "irpf-despesas", name: "despesas_custeio_investimento", type: "text", value: "450000" }),
       ]),
       el("div", { className: "field" }, [
         el("label", { for: "irpf-prejuizo", text: "Prejuízo acumulado anterior (R$)" }),
-        el("input", { id: "irpf-prejuizo", name: "prejuizo_acumulado_anterior", type: "text", value: "0.00" }),
+        el("input", { id: "irpf-prejuizo", name: "prejuizo_acumulado_anterior", type: "text", value: "0" }),
       ]),
       el("div", { className: "field" }, [
         el("label", { for: "irpf-outras", text: "Outras rendas tributáveis anuais (R$)" }),
-        el("input", { id: "irpf-outras", name: "outras_rendas_tributaveis_anuais", type: "text", value: "0.00" }),
+        el("input", { id: "irpf-outras", name: "outras_rendas_tributaveis_anuais", type: "text", value: "0" }),
       ]),
       el("div", { className: "field" }, [
         el("label", { for: "irpf-pct", text: "Participação (%) em parceria/condomínio" }),
-        el("input", { id: "irpf-pct", name: "percentual_participacao_pct", type: "text", value: "100.00" }),
+        el("input", { id: "irpf-pct", name: "percentual_participacao_pct", type: "text", value: "100" }),
       ]),
       el("label", { className: "checkbox-row" }, [
         el("input", { type: "checkbox", name: "exploracao_em_parceria_ou_condominio" }),
@@ -1223,7 +1223,7 @@ function buildPanelCalendarioCampo() {
       ]),
       el("div", { className: "field" }, [
         el("label", { for: "cal-receita", text: "Receita bruta anual (R$)" }),
-        el("input", { id: "cal-receita", name: "receita_bruta_anual", type: "text", value: "0.00" }),
+        el("input", { id: "cal-receita", name: "receita_bruta_anual", type: "text", value: "0" }),
       ]),
       el("div", { className: "field" }, [
         el("label", { for: "cal-dias", text: "Dias de antecedência (alarme)" }),

@@ -218,7 +218,7 @@ export async function registerCampoWebMcpTools(paramsPayload, muniCatalog) {
           possui_empregados: { type: "boolean" },
           participa_garantia_safra: { type: "boolean" },
           uf: { type: "string" },
-          dias_antecedencia: { type: "integer" },
+          dias_antecedencia: { type: "integer", minimum: 0, maximum: 60 },
           incluir_vespera: { type: "boolean" },
           versao_normativa: { type: "string", enum: ["2026-12", "2027-01"] },
         },
