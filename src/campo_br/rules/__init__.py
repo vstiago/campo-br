@@ -6,10 +6,24 @@ from campo_br.rules.credito_safra import calcular_credito_safra
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.reforma_rural import calcular_reforma_rural
 from campo_br.rules.terra_itr import calcular_terra_itr
+from campo_br.rules.zarc import (
+    consultar_zarc,
+    descrever_decendio,
+    gerar_deeplink_atlas_risco,
+    listar_culturas_municipio,
+    obter_guia_solos_ad,
+    resumo_manifesto_zarc,
+)
 
 __all__ = [
     "calcular_credito_safra",
     "calcular_funrural",
     "calcular_reforma_rural",
     "calcular_terra_itr",
+    "consultar_zarc",
+    "descrever_decendio",
+    "gerar_deeplink_atlas_risco",
+    "listar_culturas_municipio",
+    "obter_guia_solos_ad",
+    "resumo_manifesto_zarc",
 ]
