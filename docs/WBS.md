@@ -172,8 +172,8 @@ campo-br
   - `[x]` **5.1 QA E2E, Paridade Py↔JS, Zero-PII/Zero-CDN, Pages, PyPI & Release `v0.1.0`** *(Issue `#13` / PR `#32`)*
     - `[x]` `5.1.1` Testes de paridade Python (`Decimal`) ↔ JS (`BigInt`) nos 6 módulos (via Node v22).
     - `[x]` `5.1.2` Suite negativa Zero-PII cruzada (CPF, CNPJ, CAR, CCIR, NIRF, CAF, matrícula, WKT/coordenadas, `#s=`, URLs e manifestos).
-    - `[x]` `5.1.3` `ecobr-kit audit --web-dir web --cache-prefix campo-br- --allow-host api.open-meteo.com --require-all-js-precached`, `check-versions` e QA offline QR SVG.
-    - `[x]` `5.1.4` Workflows `.github/workflows/{ci,pages,release}.yml` (publicação efetiva no GitHub Pages, tag `v0.1.0`, PyPI OIDC e MCP Registry após merge).
+    - `[x]` `5.1.3` `ecobr-kit audit --web-dir web --cache-prefix campo-br- --allow-host api.open-meteo.com --require-all-js-precached`, `check-versions` (incluindo `--sw-js web/sw.js --sw-cache-prefix campo-br-`) e smoke test DOM/QR SVG via Node v22 (Playwright E2E completo opcional pós-M1).
+    - `[x]` `5.1.4` Workflows `.github/workflows/{ci,pages,release}.yml` (`pages.yml` com deploy `./web`, `release.yml` com PyPI OIDC e job `publish-mcp` para o Official MCP Registry; publicação efetiva via tag `v0.1.0` após merge/revisão; Issue `#14` permanece adiada).
   - `[ ]` **5.2 Integração Pós-Publicação no Ecossistema Aberto BR** *(Issue `#14`, adiada pós-publicação — bloqueada até publicação efetiva de `#13`)*
     - `[ ]` `5.2.1` Registrar `campo-br` no `ecosystem.json` e `tokens.css` do `ecobr-kit` (nova tag SemVer).
     - `[ ]` `5.2.2` Atualizar hub central `vstiago.github.io` (`index.html`, `hub.js`, `llms.txt`, `sitemap.xml`) e `vstiago/README.md`.
