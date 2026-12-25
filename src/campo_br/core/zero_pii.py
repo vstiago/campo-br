@@ -241,7 +241,8 @@ _LABELED_CCIR_RE = re.compile(
 )
 _FORMATTED_NIRF_CIB_RE = re.compile(r"\b\d\.\d{3}\.\d{3}-\d\b")
 _LABELED_NIRF_CIB_RE = re.compile(
-    r"\b(?:NIRF|CIB)\s*(?:n[°º.]?\s*)?[:#-]?\s*(?=[0-9A-Za-z.\s/-]*\d)[0-9A-Za-z][0-9A-Za-z.\s/-]{5,14}\b",
+    r"\b(?:NIRF|CIB)\s*(?P<marker>n[°º.]?\s*|[:#-]\s*)?"
+    r"(?P<token>(?=[0-9A-Za-z./-]*\d)[0-9A-Za-z][0-9A-Za-z./-]{3,14})\b",
     re.IGNORECASE,
 )
 _LABELED_CAF_DAP_RE = re.compile(
@@ -358,7 +359,7 @@ def detect_pii_in_string(value: str) -> str | None:
         return "Possível NIS/PIS/PASEP formatado detectado no texto."
     if _FORMATTED_CCIR_RE.search(value) or _matches_labeled_id(_LABELED_CCIR_RE, value):
         return "Possível número de CCIR/INCRA detectado no texto."
-    if _FORMATTED_NIRF_CIB_RE.search(value) or _LABELED_NIRF_CIB_RE.search(value):
+    if _FORMATTED_NIRF_CIB_RE.search(value) or _matches_labeled_id(_LABELED_NIRF_CIB_RE, value):
         return "Possível número de NIRF/CIB detectado no texto."
     if _STANDALONE_DAP_RE.search(value) or _matches_labeled_id(_LABELED_CAF_DAP_RE, value):
         return "Possível número de CAF/DAP detectado no texto."
