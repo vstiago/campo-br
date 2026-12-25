@@ -1,0 +1,207 @@
+"""Testes rigorosos da política Zero-PII rural e modelos Pydantic v2 estritos."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from pydantic import ValidationError
+
+from campo_br.core.zero_pii import (
+    PROHIBITED_PII_KEYS,
+    assert_no_pii_in_mapping,
+    detect_pii_in_string,
+)
+from campo_br.models import StrictInputModel, StrictOutputModel, UfBrasil
+
+
+class _SampleInput(StrictInputModel):
+    codigo_ibge: str
+    uf: UfBrasil
+    area_ha: Decimal
+    observacao: str | None = None
+    centroid_lat: str | None = None
+    centroid_lon: str | None = None
+
+
+class _SampleOutput(StrictOutputModel):
+    resumo: str
+    valor: Decimal
+
+
+@pytest.mark.parametrize(
+    ("sample", "expected_fragment"),
+    [
+        ("123.456.789-01", "CPF"),
+        ("123 456 789 01", "CPF"),
+        ("12345678901", "11 dígitos"),
+        ("12.345.678/0001-95", "CNPJ"),
+        ("12345678000195", "14 dígitos"),
+        ("123.45678.90-1", "NIS"),
+        ("MT-5107909-1A2B3C4D5E6F78901234567890ABCDEF", "CAR"),
+        ("SP-3550308-1A2B.3C4D.5E6F.7890.1234.5678.90AB.CDEF", "CAR"),
+        ("PR-4106902-1a2b 3c4d 5e6f 7890 1234 5678 90ab cdef", "CAR"),
+        ("123.456.789.012-3", "CCIR"),
+        ("123456789012-3", "CCIR"),
+        ("1234567890123", "13 dígitos"),
+        ("CCIR: 9876543210123", "CCIR"),
+        ("1.234.567-8", "NIRF/CIB"),
+        ("NIRF: 1.234.567-8", "NIRF/CIB"),
+        ("CIB 1234567-8", "NIRF/CIB"),
+        ("CAF/MG/2024/0001234", "CAF/DAP"),
+        ("DAP nº 202400123456", "CAF/DAP"),
+        ("SDW123456789012", "CAF/DAP"),
+        ("Matrícula nº 45.678", "matrícula"),
+        ("matricula: 12345", "matrícula"),
+        ("35260112345678000195550010000001231000001234", "44 dígitos"),
+        ("01310-100", "CEP"),
+        ("+55 (65) 99999-1234", "telefone"),
+        ("(11) 3456-7890", "telefone"),
+        ("550e8400-e29b-41d4-a716-446655440000", "Pix"),
+        ("produtor@exemplo.rural.br", "e-mail"),
+        ("-12.3456, -55.7890", "coordenadas exatas"),
+        ("-12.345678 / -55.789012", "coordenadas exatas"),
+        ("latitude: -12.34567", "coordenadas exatas"),
+        ("lon=-55.78901", "coordenadas exatas"),
+        ("12°34'56\"S", "coordenadas exatas"),
+        ("12°34\u203256.2\u2033S", "coordenadas exatas"),
+        ("21L 623456 8654321", "coordenadas exatas"),
+    ],
+)
+def test_detect_pii_in_string_blocks_rural_and_personal_patterns(
+    sample: str, expected_fragment: str
+) -> None:
+    reason = detect_pii_in_string(sample)
+    assert reason is not None
+    assert expected_fragment.lower() in reason.lower()
+    assert sample not in reason
+
+
+@pytest.mark.parametrize(
+    "safe_text",
+    [
+        "Município de Sorriso (MT) - código IBGE 5107925",
+        "Área estimada: 12.3456 ha em bioma Cerrado",
+        "Enquadramento PRONAF até 4 módulos fiscais",
+        "CAF ativo exigido para enquadramento na agricultura familiar",
+        "CIB obrigatório conforme atualização cadastral federal",
+        "A matrícula atualizada no cartório é conferida pelo banco",
+        "Alíquota provisória de 1,76% a partir de março de 2027",
+        "ZARC solo AD3 ciclo médio decêndio 28",
+    ],
+)
+def test_detect_pii_in_string_allows_anonymous_domain_text(safe_text: str) -> None:
+    assert detect_pii_in_string(safe_text) is None
+
+
+@pytest.mark.parametrize(
+    "forbidden_key",
+    [
+        "cpf",
+        "CPF",
+        "cnpj",
+        "car",
+        "codigo_car",
+        "Código-CAR",
+        "ccir",
+        "nirf",
+        "cib",
+        "caf",
+        "dap",
+        "matricula",
+        "Matrícula",
+        "chave_pix",
+        "email",
+        "telefone",
+        "endereco",
+        "Endereço",
+        "latitude",
+        "longitude",
+        "lat",
+        "lon",
+        "coordenadas_propriedade",
+        "poligono",
+        "geojson",
+        "utm",
+    ],
+)
+def test_assert_no_pii_in_mapping_blocks_prohibited_keys(forbidden_key: str) -> None:
+    with pytest.raises(ValueError, match="Zero-PII"):
+        assert_no_pii_in_mapping({forbidden_key: "valor-qualquer"})
+
+
+def test_assert_no_pii_in_mapping_scans_nested_structures() -> None:
+    nested: dict[str, Any] = {
+        "perfil": {
+            "detalhes": [
+                {"car_code": "MT-5107909-1A2B3C4D5E6F78901234567890ABCDEF"},
+            ]
+        }
+    }
+    with pytest.raises(ValueError, match="car_code"):
+        assert_no_pii_in_mapping(nested)
+
+    nested_value: dict[str, Any] = {"notas": ("ok", {"texto": "contato produtor@fazenda.com.br"})}
+    with pytest.raises(ValueError, match="e-mail") as exc_info:
+        assert_no_pii_in_mapping(nested_value)
+    assert "produtor@fazenda.com.br" not in str(exc_info.value)
+
+
+def test_prohibited_pii_keys_contains_core_rural_identifiers() -> None:
+    required = {"cpf", "cnpj", "codigo_car", "ccir", "nirf", "cib", "caf", "dap", "matricula"}
+    assert required.issubset(PROHIBITED_PII_KEYS)
+
+
+def test_strict_input_model_accepts_anonymous_rural_payload() -> None:
+    payload = _SampleInput(
+        codigo_ibge="5107925",
+        uf="MT",
+        area_ha=Decimal("120.5"),
+        observacao="  Simulação anônima de soja  ",
+        centroid_lat="-12.54",
+        centroid_lon="-55.72",
+    )
+    assert payload.codigo_ibge == "5107925"
+    assert payload.observacao == "Simulação anônima de soja"
+
+
+def test_strict_input_model_forbids_extra_fields_and_pii() -> None:
+    with pytest.raises(ValidationError):
+        _SampleInput.model_validate(
+            {
+                "codigo_ibge": "5107925",
+                "uf": "MT",
+                "area_ha": "120.5",
+                "campo_desconhecido": "x",
+            }
+        )
+
+    with pytest.raises(ValidationError, match="Zero-PII"):
+        _SampleInput.model_validate(
+            {
+                "codigo_ibge": "5107925",
+                "uf": "MT",
+                "area_ha": "120.5",
+                "observacao": "Recibo MT-5107909-1A2B3C4D5E6F78901234567890ABCDEF",
+            }
+        )
+
+    with pytest.raises(ValidationError, match="Zero-PII"):
+        _SampleInput.model_validate(
+            {
+                "codigo_ibge": "5107925",
+                "uf": "MT",
+                "area_ha": "120.5",
+                "ccir": "1234567890123",
+            }
+        )
+
+
+def test_strict_output_model_is_frozen_and_forbids_extra() -> None:
+    out = _SampleOutput(resumo="ok", valor=Decimal("10.00"))
+    with pytest.raises(ValidationError):
+        out.resumo = "mutado"
+
+    with pytest.raises(ValidationError):
+        _SampleOutput.model_validate({"resumo": "ok", "valor": "10.00", "extra": 1})
