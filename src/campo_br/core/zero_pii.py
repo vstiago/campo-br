@@ -214,6 +214,9 @@ _ALLOWED_COMPOSITE_KEYS: frozenset[str] = frozenset(
         # Flag booleana de requisito legal da imunidade do ITR (CF art. 153, § 4º, II),
         # não contém nome nem identificador pessoal do proprietário.
         "exploracao_proprietario_ou_familia",
+        # Flags booleanas do Plano Safra (WBS 3.4); nunca contêm número de CAF/DAP nem código CAR.
+        "possui_caf_ativo",
+        "possui_car_validado",
     }
 )
 
