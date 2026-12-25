@@ -1,0 +1,650 @@
+{
+  "generated_from": "src/campo_br/data/*.toml",
+  "versions": [
+    {
+      "codigo_florestal": {
+        "art67_max_modulos_fiscais": "4.0",
+        "legal_basis": "Lei nº 12.651/2012 (Código Florestal — arts. 12 e 67)",
+        "marco_temporal_consolidacao": "2008-07-22",
+        "provisional": false,
+        "rl_amazonia_cerrado_pct": "35.00",
+        "rl_amazonia_floresta_pct": "80.00",
+        "rl_demais_regioes_pct": "20.00"
+      },
+      "funrural": {
+        "data_vigencia_lc239": "2027-03-01",
+        "fap_padrao": "1.00",
+        "folha_patronal_pct": "20.00",
+        "legal_basis": "Lei nº 8.212/1991 (art. 25 e art. 22); LC nº 224/2025; IN RFB nº 2.321/2026 (base 2026 vigente: acréscimo de 10% sobre Previdência e RAT para PF/PJ; Segurado Especial inalterado)",
+        "pf_jan_fev": {
+          "prev": "1.32",
+          "provisional": false,
+          "rat": "0.11",
+          "senar": "0.20",
+          "total": "1.63"
+        },
+        "pf_mar_dez": {
+          "prev": "1.32",
+          "provisional": false,
+          "rat": "0.11",
+          "senar": "0.20",
+          "total": "1.63"
+        },
+        "pj_jan_fev": {
+          "prev": "1.87",
+          "provisional": false,
+          "rat": "0.11",
+          "senar": "0.25",
+          "total": "2.23"
+        },
+        "pj_mar_dez": {
+          "prev": "1.87",
+          "provisional": false,
+          "rat": "0.11",
+          "senar": "0.25",
+          "total": "2.23"
+        },
+        "prazo_opcao_janeiro_2027": "2027-02-19",
+        "provisional": false,
+        "rat_padrao_pct": "2.00",
+        "segurado_especial": {
+          "prev": "1.20",
+          "provisional": false,
+          "rat": "0.10",
+          "senar": "0.20",
+          "total": "1.50"
+        }
+      },
+      "garantia_safra": {
+        "area_plantada_max_ha": "5.0",
+        "area_plantada_min_ha": "0.6",
+        "beneficio_valor": "1200.00",
+        "contribuicao_agricultor": "24.00",
+        "contribuicao_estado": "144.00",
+        "contribuicao_municipio": "72.00",
+        "contribuicao_uniao_min": "480.00",
+        "culturas_cobertas": [
+          "feijão",
+          "milho",
+          "arroz",
+          "mandioca",
+          "algodão"
+        ],
+        "estados_habilitados": [
+          "AL",
+          "AM",
+          "BA",
+          "CE",
+          "MA",
+          "MG",
+          "PB",
+          "PE",
+          "PI",
+          "RN",
+          "SE"
+        ],
+        "exclui_aposentadoria_rural": true,
+        "gatilho_perda_pct": "40.00",
+        "legal_basis": "Lei nº 10.420/2002; Lei nº 15.236/2025 (gatilho de perda 40%); Decreto nº 12.889/2026; Resolução CG/GS nº 2/2026",
+        "max_modulos_fiscais": "4.0",
+        "provisional": false,
+        "renda_max_sm": "1.5",
+        "safra": "2026/2027"
+      },
+      "itr": {
+        "faixas_aliquota": [
+          {
+            "area_max_ha": "50.00",
+            "area_min_exclusiva_ha": "0.00",
+            "gu_acima_30_ate_50_pct": "0.70",
+            "gu_acima_50_ate_65_pct": "0.40",
+            "gu_acima_65_ate_80_pct": "0.20",
+            "gu_acima_80_pct": "0.03",
+            "gu_ate_30_pct": "1.00"
+          },
+          {
+            "area_max_ha": "200.00",
+            "area_min_exclusiva_ha": "50.00",
+            "gu_acima_30_ate_50_pct": "1.40",
+            "gu_acima_50_ate_65_pct": "0.80",
+            "gu_acima_65_ate_80_pct": "0.40",
+            "gu_acima_80_pct": "0.07",
+            "gu_ate_30_pct": "2.00"
+          },
+          {
+            "area_max_ha": "500.00",
+            "area_min_exclusiva_ha": "200.00",
+            "gu_acima_30_ate_50_pct": "2.30",
+            "gu_acima_50_ate_65_pct": "1.30",
+            "gu_acima_65_ate_80_pct": "0.60",
+            "gu_acima_80_pct": "0.10",
+            "gu_ate_30_pct": "3.30"
+          },
+          {
+            "area_max_ha": "1000.00",
+            "area_min_exclusiva_ha": "500.00",
+            "gu_acima_30_ate_50_pct": "3.30",
+            "gu_acima_50_ate_65_pct": "1.90",
+            "gu_acima_65_ate_80_pct": "0.85",
+            "gu_acima_80_pct": "0.15",
+            "gu_ate_30_pct": "4.70"
+          },
+          {
+            "area_max_ha": "5000.00",
+            "area_min_exclusiva_ha": "1000.00",
+            "gu_acima_30_ate_50_pct": "6.00",
+            "gu_acima_50_ate_65_pct": "3.40",
+            "gu_acima_65_ate_80_pct": "1.60",
+            "gu_acima_80_pct": "0.30",
+            "gu_ate_30_pct": "8.60"
+          },
+          {
+            "area_max_ha": null,
+            "area_min_exclusiva_ha": "5000.00",
+            "gu_acima_30_ate_50_pct": "12.00",
+            "gu_acima_50_ate_65_pct": "6.40",
+            "gu_acima_65_ate_80_pct": "3.00",
+            "gu_acima_80_pct": "0.45",
+            "gu_ate_30_pct": "20.00"
+          }
+        ],
+        "imposto_minimo": "10.00",
+        "legal_basis": "Lei nº 9.393/1996 (arts. 2º, 7º, 10, 11 e Anexo — tabela progressiva oficial de alíquotas)",
+        "pequena_gleba_amazonia_ocidental_pantanal_ha": "100.00",
+        "pequena_gleba_amazonia_oriental_poligono_secas_ha": "50.00",
+        "pequena_gleba_demais_regioes_ha": "30.00",
+        "provisional": false
+      },
+      "meta": {
+        "description": "Base normativa consolidada de dezembro/2026: Salário Mínimo 2026 (Dec. nº 12.797/2025), FUNRURAL sob LC nº 224/2025, Plano Safra 2026/2027, PROAGRO (Res. CMN nº 5.315/2026), Garantia-Safra 2026/2027 (Lei nº 15.236/2025), ITR (Lei nº 9.393/1996) e Código Florestal (Lei nº 12.651/2012).",
+        "effective_from": "2026-12-01",
+        "legal_sources": [
+          "Decreto nº 12.797/2025 (Salário Mínimo Nacional 2026: R$ 1.621,00)",
+          "Lei nº 8.212/1991 (art. 25), LC nº 224/2025 e IN RFB nº 2.321/2026 (FUNRURAL comercialização +10% sobre parte previdenciária/RAT)",
+          "EC nº 132/2023, LC nº 214/2025 (arts. 164–168), Decreto nº 12.955/2026 e Resolução do Senado Federal nº 61/2026",
+          "Lei nº 11.326/2006, MCR Cap. 10 e Resoluções CMN nº 5.314/2026, nº 5.315/2026 e nº 5.324/2026 (Plano Safra 2026/2027 e PROAGRO)",
+          "Lei nº 10.420/2002, Lei nº 15.236/2025, Decreto nº 12.889/2026 e Resolução CG/GS nº 2/2026 (Garantia-Safra 2026/2027)",
+          "Lei nº 9.393/1996 (ITR — pequena gleba e tabela progressiva de alíquotas)",
+          "Lei nº 12.651/2012 (Código Florestal — Reserva Legal e art. 67)"
+        ],
+        "provisional": false,
+        "version": "2026-12"
+      },
+      "plano_safra": {
+        "desconto_car_regular_pp": "0.50",
+        "desconto_praticas_sustentaveis_pp": "0.50",
+        "legal_basis": "Lei nº 11.326/2006; MCR Cap. 10; Resoluções CMN nº 5.314/2026, nº 5.315/2026 e nº 5.324/2026 (Plano Safra 2026/2027)",
+        "linhas": [
+          {
+            "codigo": "pronaf_grupo_b",
+            "enquadramento": "pronaf",
+            "juros_anual_pct": "0.50",
+            "nome": "PRONAF Grupo B (Microcrédito Produtivo Rural)",
+            "observacao": "Renda bruta anual familiar até R$ 60.000,00.",
+            "teto_operacao": "74000.00"
+          },
+          {
+            "codigo": "pronaf_agroecologia",
+            "enquadramento": "pronaf",
+            "juros_anual_pct": "1.00",
+            "nome": "PRONAF Agroecologia / Orgânicos",
+            "observacao": null,
+            "teto_operacao": null
+          },
+          {
+            "codigo": "pronaf_alimentos_basicos",
+            "enquadramento": "pronaf",
+            "juros_anual_pct": "2.00",
+            "nome": "PRONAF Custeio de Alimentos Básicos",
+            "observacao": null,
+            "teto_operacao": "250000.00"
+          },
+          {
+            "codigo": "pronaf_jovem",
+            "enquadramento": "pronaf",
+            "juros_anual_pct": "2.00",
+            "nome": "PRONAF Jovem",
+            "observacao": null,
+            "teto_operacao": "50000.00"
+          },
+          {
+            "codigo": "pronaf_maquinas_pequenas",
+            "enquadramento": "pronaf",
+            "juros_anual_pct": "1.50",
+            "nome": "PRONAF Mais Alimentos (Máquinas Pequenas)",
+            "observacao": null,
+            "teto_operacao": null
+          },
+          {
+            "codigo": "pronaf_milho_cafe_frutas_leite",
+            "enquadramento": "pronaf",
+            "juros_anual_pct": "5.50",
+            "nome": "PRONAF Custeio/Investimento (Milho, Café, Frutas, Leite)",
+            "observacao": null,
+            "teto_operacao": null
+          },
+          {
+            "codigo": "pronaf_soja_corte_geral",
+            "enquadramento": "pronaf",
+            "juros_anual_pct": "7.50",
+            "nome": "PRONAF Soja / Pecuária de Corte / Mais Alimentos Geral",
+            "observacao": null,
+            "teto_operacao": null
+          },
+          {
+            "codigo": "pronamp_geral",
+            "enquadramento": "pronamp",
+            "juros_anual_pct": "9.00",
+            "nome": "PRONAMP (Custeio e Investimento)",
+            "observacao": null,
+            "teto_operacao": null
+          },
+          {
+            "codigo": "emp_pca_12k",
+            "enquadramento": "empresarial",
+            "juros_anual_pct": "8.00",
+            "nome": "PCA Armazenagem (até 12 mil t)",
+            "observacao": null,
+            "teto_operacao": null
+          },
+          {
+            "codigo": "emp_renovagro_ambiental",
+            "enquadramento": "empresarial",
+            "juros_anual_pct": "8.50",
+            "nome": "RenovAgro Ambiental",
+            "observacao": null,
+            "teto_operacao": null
+          },
+          {
+            "codigo": "emp_renovagro_pca",
+            "enquadramento": "empresarial",
+            "juros_anual_pct": "9.50",
+            "nome": "RenovAgro / PCA Geral",
+            "observacao": null,
+            "teto_operacao": null
+          },
+          {
+            "codigo": "emp_inovagro_proirriga_moderfrota_pronamp",
+            "enquadramento": "empresarial",
+            "juros_anual_pct": "11.50",
+            "nome": "Inovagro / Proirriga / Moderfrota PRONAMP",
+            "observacao": null,
+            "teto_operacao": null
+          },
+          {
+            "codigo": "emp_custeio_moderfrota",
+            "enquadramento": "empresarial",
+            "juros_anual_pct": "12.50",
+            "nome": "Custeio Empresarial / Moderfrota",
+            "observacao": null,
+            "teto_operacao": null
+          }
+        ],
+        "pronaf_limite_renda_bruta_anual": "500000.00",
+        "pronaf_max_modulos_fiscais": "4.0",
+        "pronaf_min_pct_renda_rural": "50.0",
+        "pronamp_limite_renda_bruta_anual": "3500000.00",
+        "pronamp_min_pct_renda_rural": "80.0",
+        "provisional": false,
+        "safra": "2026/2027",
+        "vigencia_fim": "2027-06-30",
+        "vigencia_inicio": "2026-07-01"
+      },
+      "proagro": {
+        "aliquota_ref_irrigado_max_pct": "4.50",
+        "aliquota_ref_irrigado_min_pct": "1.50",
+        "aliquota_ref_nota": "Faixas referenciais simplificadas conforme MCR 12-10; a alíquota efetiva depende da cultura, zoneamento, cobertura e histórico de acionamentos.",
+        "aliquota_ref_sequeiro_max_pct": "7.50",
+        "aliquota_ref_sequeiro_min_pct": "2.50",
+        "exige_foto_geoespacial": true,
+        "exige_zarc": true,
+        "legal_basis": "Lei nº 8.171/1991; MCR Capítulo 12 (seção 12-10); Resolução CMN nº 5.315/2026",
+        "permite_vistoria_unica": true,
+        "provisional": false,
+        "resolucao": "Resolução CMN nº 5.315/2026",
+        "vincula_prorrogacao_custeio": true
+      },
+      "reforma_rural": {
+        "cbs_efetiva_pct": "10.40",
+        "cbs_referencia_pct": "10.50",
+        "credito_presumido_c_default_pct": "0.00",
+        "dispensa_cnpj_ate": "2028-12-31",
+        "ibs_teste_pct": "0.10",
+        "inicio_cobranca_efetiva": "2027-01-01",
+        "legal_basis": "EC nº 132/2023; LC nº 214/2025 (arts. 164–168); Decreto nº 12.955/2026; Resolução do Senado Federal nº 61/2026 (DOU 11/12/2026)",
+        "limite_nao_contribuinte_anual": "3600000.00",
+        "nota_transicao": "Base legal pré-acordo STF de 21/12/2026: início previsto em 01/01/2027 (CBS 10,40% + IBS 0,10%). Percentual C de crédito presumido (art. 168) mantido em 0,00% até ato conjunto MF/CGIBS.",
+        "provisional": false,
+        "redutor_agro_alimentos_pct": "60.00"
+      },
+      "salario_minimo": {
+        "legal_basis": "Decreto nº 12.797/2025 (Salário Mínimo Nacional vigente em 2026)",
+        "provisional": false,
+        "valor": "1621.00"
+      }
+    },
+    {
+      "codigo_florestal": {
+        "art67_max_modulos_fiscais": "4.0",
+        "legal_basis": "Lei nº 12.651/2012 (Código Florestal — arts. 12 e 67)",
+        "marco_temporal_consolidacao": "2008-07-22",
+        "provisional": false,
+        "rl_amazonia_cerrado_pct": "35.00",
+        "rl_amazonia_floresta_pct": "80.00",
+        "rl_demais_regioes_pct": "20.00"
+      },
+      "funrural": {
+        "data_vigencia_lc239": "2027-03-01",
+        "fap_padrao": "1.00",
+        "folha_patronal_pct": "20.00",
+        "legal_basis": "Lei nº 8.212/1991 (arts. 22 e 25); LC nº 224/2025 e IN RFB nº 2.321/2026 (jan–fev/2027: +10% sobre Previdência/RAT); LC nº 239/2026 (mar–dez/2027: +20% sobre Previdência/RAT, provisório até IN RFB)",
+        "pf_jan_fev": {
+          "prev": "1.32",
+          "provisional": false,
+          "rat": "0.11",
+          "senar": "0.20",
+          "total": "1.63"
+        },
+        "pf_mar_dez": {
+          "prev": "1.44",
+          "provisional": true,
+          "rat": "0.12",
+          "senar": "0.20",
+          "total": "1.76"
+        },
+        "pj_jan_fev": {
+          "prev": "1.87",
+          "provisional": false,
+          "rat": "0.11",
+          "senar": "0.25",
+          "total": "2.23"
+        },
+        "pj_mar_dez": {
+          "prev": "2.04",
+          "provisional": true,
+          "rat": "0.12",
+          "senar": "0.25",
+          "total": "2.41"
+        },
+        "prazo_opcao_janeiro_2027": "2027-02-19",
+        "provisional": true,
+        "rat_padrao_pct": "2.00",
+        "segurado_especial": {
+          "prev": "1.20",
+          "provisional": false,
+          "rat": "0.10",
+          "senar": "0.20",
+          "total": "1.50"
+        }
+      },
+      "garantia_safra": {
+        "area_plantada_max_ha": "5.0",
+        "area_plantada_min_ha": "0.6",
+        "beneficio_valor": "1200.00",
+        "contribuicao_agricultor": "24.00",
+        "contribuicao_estado": "144.00",
+        "contribuicao_municipio": "72.00",
+        "contribuicao_uniao_min": "480.00",
+        "culturas_cobertas": [
+          "feijão",
+          "milho",
+          "arroz",
+          "mandioca",
+          "algodão"
+        ],
+        "estados_habilitados": [
+          "AL",
+          "AM",
+          "BA",
+          "CE",
+          "MA",
+          "MG",
+          "PB",
+          "PE",
+          "PI",
+          "RN",
+          "SE"
+        ],
+        "exclui_aposentadoria_rural": true,
+        "gatilho_perda_pct": "40.00",
+        "legal_basis": "Lei nº 10.420/2002; Lei nº 15.236/2025 (gatilho de perda 40%); Decreto nº 12.889/2026; Resolução CG/GS nº 2/2026 (limite 1,5 SM provisório até Decreto SM 2027)",
+        "max_modulos_fiscais": "4.0",
+        "provisional": true,
+        "renda_max_sm": "1.5",
+        "safra": "2026/2027"
+      },
+      "itr": {
+        "faixas_aliquota": [
+          {
+            "area_max_ha": "50.00",
+            "area_min_exclusiva_ha": "0.00",
+            "gu_acima_30_ate_50_pct": "0.70",
+            "gu_acima_50_ate_65_pct": "0.40",
+            "gu_acima_65_ate_80_pct": "0.20",
+            "gu_acima_80_pct": "0.03",
+            "gu_ate_30_pct": "1.00"
+          },
+          {
+            "area_max_ha": "200.00",
+            "area_min_exclusiva_ha": "50.00",
+            "gu_acima_30_ate_50_pct": "1.40",
+            "gu_acima_50_ate_65_pct": "0.80",
+            "gu_acima_65_ate_80_pct": "0.40",
+            "gu_acima_80_pct": "0.07",
+            "gu_ate_30_pct": "2.00"
+          },
+          {
+            "area_max_ha": "500.00",
+            "area_min_exclusiva_ha": "200.00",
+            "gu_acima_30_ate_50_pct": "2.30",
+            "gu_acima_50_ate_65_pct": "1.30",
+            "gu_acima_65_ate_80_pct": "0.60",
+            "gu_acima_80_pct": "0.10",
+            "gu_ate_30_pct": "3.30"
+          },
+          {
+            "area_max_ha": "1000.00",
+            "area_min_exclusiva_ha": "500.00",
+            "gu_acima_30_ate_50_pct": "3.30",
+            "gu_acima_50_ate_65_pct": "1.90",
+            "gu_acima_65_ate_80_pct": "0.85",
+            "gu_acima_80_pct": "0.15",
+            "gu_ate_30_pct": "4.70"
+          },
+          {
+            "area_max_ha": "5000.00",
+            "area_min_exclusiva_ha": "1000.00",
+            "gu_acima_30_ate_50_pct": "6.00",
+            "gu_acima_50_ate_65_pct": "3.40",
+            "gu_acima_65_ate_80_pct": "1.60",
+            "gu_acima_80_pct": "0.30",
+            "gu_ate_30_pct": "8.60"
+          },
+          {
+            "area_max_ha": null,
+            "area_min_exclusiva_ha": "5000.00",
+            "gu_acima_30_ate_50_pct": "12.00",
+            "gu_acima_50_ate_65_pct": "6.40",
+            "gu_acima_65_ate_80_pct": "3.00",
+            "gu_acima_80_pct": "0.45",
+            "gu_ate_30_pct": "20.00"
+          }
+        ],
+        "imposto_minimo": "10.00",
+        "legal_basis": "Lei nº 9.393/1996 (arts. 2º, 7º, 10, 11 e Anexo — tabela progressiva oficial de alíquotas)",
+        "pequena_gleba_amazonia_ocidental_pantanal_ha": "100.00",
+        "pequena_gleba_amazonia_oriental_poligono_secas_ha": "50.00",
+        "pequena_gleba_demais_regioes_ha": "30.00",
+        "provisional": false
+      },
+      "meta": {
+        "description": "Scaffold normativo de 2027 (provisório): SM estimado R$ 1.743,00 (MPO 18/12/2026), FUNRURAL ano híbrido (jan–fev LC nº 224/2025 e mar–dez LC nº 239/2026 provisório), Reforma Tributária com início proposto em 01/03/2027 (acordo STF 21/12/2026 pendente de referendo), Plano Safra 2026/2027, PROAGRO (Res. CMN nº 5.315/2026), Garantia-Safra 2026/2027 (teto 1,5 SM provisório), ITR e Código Florestal.",
+        "effective_from": "2027-01-01",
+        "legal_sources": [
+          "TODO(2027-decreto-sm): Decreto presidencial do Salário Mínimo 2027 (MPO/Agência Brasil 18/12/2026: R$ 1.743,00 — aguarda publicação no DOU)",
+          "TODO(2027-in-rfb-funrural): Lei nº 8.212/1991 (art. 25), LC nº 224/2025, IN RFB nº 2.321/2026 e LC nº 239/2026 (mar–dez/2027 +20% sobre Previdência/RAT aguardando IN RFB)",
+          "TODO(2027-stf-reforma): EC nº 132/2023, LC nº 214/2025 (arts. 164–168), Decreto nº 12.955/2026, Res. Senado nº 61/2026 e acordo STF 21/12/2026 (01/03/2027 pendente de referendo)",
+          "TODO(2027-credito-presumido): Ato conjunto MF/CGIBS definindo o percentual C de crédito presumido (art. 168 LC nº 214/2025)",
+          "Lei nº 11.326/2006, MCR Cap. 10 e Resoluções CMN nº 5.314/2026, nº 5.315/2026 e nº 5.324/2026 (Plano Safra 2026/2027 vigente até 30/06/2027)",
+          "Lei nº 10.420/2002, Lei nº 15.236/2025, Decreto nº 12.889/2026 e Resolução CG/GS nº 2/2026 (Garantia-Safra 2026/2027; teto 1,5 SM provisório)",
+          "Lei nº 9.393/1996 (ITR — pequena gleba e tabela progressiva de alíquotas)",
+          "Lei nº 12.651/2012 (Código Florestal — Reserva Legal e art. 67)"
+        ],
+        "provisional": true,
+        "version": "2027-01"
+      },
+      "plano_safra": {
+        "desconto_car_regular_pp": "0.50",
+        "desconto_praticas_sustentaveis_pp": "0.50",
+        "legal_basis": "Lei nº 11.326/2006; MCR Cap. 10; Resoluções CMN nº 5.314/2026, nº 5.315/2026 e nº 5.324/2026 (Plano Safra 2026/2027)",
+        "linhas": [
+          {
+            "codigo": "pronaf_grupo_b",
+            "enquadramento": "pronaf",
+            "juros_anual_pct": "0.50",
+            "nome": "PRONAF Grupo B (Microcrédito Produtivo Rural)",
+            "observacao": "Renda bruta anual familiar até R$ 60.000,00.",
+            "teto_operacao": "74000.00"
+          },
+          {
+            "codigo": "pronaf_agroecologia",
+            "enquadramento": "pronaf",
+            "juros_anual_pct": "1.00",
+            "nome": "PRONAF Agroecologia / Orgânicos",
+            "observacao": null,
+            "teto_operacao": null
+          },
+          {
+            "codigo": "pronaf_alimentos_basicos",
+            "enquadramento": "pronaf",
+            "juros_anual_pct": "2.00",
+            "nome": "PRONAF Custeio de Alimentos Básicos",
+            "observacao": null,
+            "teto_operacao": "250000.00"
+          },
+          {
+            "codigo": "pronaf_jovem",
+            "enquadramento": "pronaf",
+            "juros_anual_pct": "2.00",
+            "nome": "PRONAF Jovem",
+            "observacao": null,
+            "teto_operacao": "50000.00"
+          },
+          {
+            "codigo": "pronaf_maquinas_pequenas",
+            "enquadramento": "pronaf",
+            "juros_anual_pct": "1.50",
+            "nome": "PRONAF Mais Alimentos (Máquinas Pequenas)",
+            "observacao": null,
+            "teto_operacao": null
+          },
+          {
+            "codigo": "pronaf_milho_cafe_frutas_leite",
+            "enquadramento": "pronaf",
+            "juros_anual_pct": "5.50",
+            "nome": "PRONAF Custeio/Investimento (Milho, Café, Frutas, Leite)",
+            "observacao": null,
+            "teto_operacao": null
+          },
+          {
+            "codigo": "pronaf_soja_corte_geral",
+            "enquadramento": "pronaf",
+            "juros_anual_pct": "7.50",
+            "nome": "PRONAF Soja / Pecuária de Corte / Mais Alimentos Geral",
+            "observacao": null,
+            "teto_operacao": null
+          },
+          {
+            "codigo": "pronamp_geral",
+            "enquadramento": "pronamp",
+            "juros_anual_pct": "9.00",
+            "nome": "PRONAMP (Custeio e Investimento)",
+            "observacao": null,
+            "teto_operacao": null
+          },
+          {
+            "codigo": "emp_pca_12k",
+            "enquadramento": "empresarial",
+            "juros_anual_pct": "8.00",
+            "nome": "PCA Armazenagem (até 12 mil t)",
+            "observacao": null,
+            "teto_operacao": null
+          },
+          {
+            "codigo": "emp_renovagro_ambiental",
+            "enquadramento": "empresarial",
+            "juros_anual_pct": "8.50",
+            "nome": "RenovAgro Ambiental",
+            "observacao": null,
+            "teto_operacao": null
+          },
+          {
+            "codigo": "emp_renovagro_pca",
+            "enquadramento": "empresarial",
+            "juros_anual_pct": "9.50",
+            "nome": "RenovAgro / PCA Geral",
+            "observacao": null,
+            "teto_operacao": null
+          },
+          {
+            "codigo": "emp_inovagro_proirriga_moderfrota_pronamp",
+            "enquadramento": "empresarial",
+            "juros_anual_pct": "11.50",
+            "nome": "Inovagro / Proirriga / Moderfrota PRONAMP",
+            "observacao": null,
+            "teto_operacao": null
+          },
+          {
+            "codigo": "emp_custeio_moderfrota",
+            "enquadramento": "empresarial",
+            "juros_anual_pct": "12.50",
+            "nome": "Custeio Empresarial / Moderfrota",
+            "observacao": null,
+            "teto_operacao": null
+          }
+        ],
+        "pronaf_limite_renda_bruta_anual": "500000.00",
+        "pronaf_max_modulos_fiscais": "4.0",
+        "pronaf_min_pct_renda_rural": "50.0",
+        "pronamp_limite_renda_bruta_anual": "3500000.00",
+        "pronamp_min_pct_renda_rural": "80.0",
+        "provisional": false,
+        "safra": "2026/2027",
+        "vigencia_fim": "2027-06-30",
+        "vigencia_inicio": "2026-07-01"
+      },
+      "proagro": {
+        "aliquota_ref_irrigado_max_pct": "4.50",
+        "aliquota_ref_irrigado_min_pct": "1.50",
+        "aliquota_ref_nota": "Faixas referenciais simplificadas conforme MCR 12-10; a alíquota efetiva depende da cultura, zoneamento, cobertura e histórico de acionamentos.",
+        "aliquota_ref_sequeiro_max_pct": "7.50",
+        "aliquota_ref_sequeiro_min_pct": "2.50",
+        "exige_foto_geoespacial": true,
+        "exige_zarc": true,
+        "legal_basis": "Lei nº 8.171/1991; MCR Capítulo 12 (seção 12-10); Resolução CMN nº 5.315/2026",
+        "permite_vistoria_unica": true,
+        "provisional": false,
+        "resolucao": "Resolução CMN nº 5.315/2026",
+        "vincula_prorrogacao_custeio": true
+      },
+      "reforma_rural": {
+        "cbs_efetiva_pct": "10.40",
+        "cbs_referencia_pct": "10.50",
+        "credito_presumido_c_default_pct": "0.00",
+        "dispensa_cnpj_ate": "2028-12-31",
+        "ibs_teste_pct": "0.10",
+        "inicio_cobranca_efetiva": "2027-03-01",
+        "legal_basis": "EC nº 132/2023; LC nº 214/2025 (arts. 164–168); Decreto nº 12.955/2026; Res. Senado nº 61/2026; acordo STF 21/12/2026 (pendente de referendo)",
+        "limite_nao_contribuinte_anual": "3600000.00",
+        "nota_transicao": "Acordo STF de 21/12/2026 (pendente de referendo) propõe adiar cobrança efetiva (CBS 10,40% + IBS 0,10%) e CNPJ técnico para 01/03/2027. Percentual C de crédito presumido (art. 168) parametrizável em 0,00% até ato conjunto MF/CGIBS.",
+        "provisional": true,
+        "redutor_agro_alimentos_pct": "60.00"
+      },
+      "salario_minimo": {
+        "legal_basis": "Provisório (MPO/Agência Brasil 18/12/2026: R$ 1.743,00 — aguarda Decreto Presidencial no DOU)",
+        "provisional": true,
+        "valor": "1743.00"
+      }
+    }
+  ]
+}
