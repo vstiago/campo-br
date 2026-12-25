@@ -387,6 +387,11 @@ function avaliarGarantiaSafra(input, muni, gs, sm, alertas) {
     if (gs.exclui_aposentadoria_rural) {
       aposExcluida = rat(rFixed(rat(input.aposentadoria_rural_mensal_brl ?? "0"), 2));
     }
+    if (rCmp(aposExcluida, rb) > 0) {
+      throw new Error(
+        "A aposentadoria rural mensal não pode exceder a renda familiar mensal informada.",
+      );
+    }
     rendaConsiderada = rMax(R_ZERO, rSub(rb, aposExcluida));
     rendaElegivel = rCmp(rendaConsiderada, rendaMaxMensal) <= 0;
     if (!rendaElegivel) {

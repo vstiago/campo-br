@@ -316,7 +316,7 @@ export function taxaAnualParaMensalEfetivaScaled(taxaAnualPct) {
   // Verifica se root + 1 fica mais próximo (arredondamento ROUND_HALF_UP do último bit)
   const r0Diff = target - root ** 12n;
   const r1Diff = (root + 1n) ** 12n - target;
-  const best = r1Diff < r0Diff ? root + 1n : root;
+  const best = r1Diff <= r0Diff ? root + 1n : root;
   return best - CALC_BASE;
 }
 

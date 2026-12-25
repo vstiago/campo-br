@@ -57,24 +57,97 @@ export const SAFE_DEEPLINK_KEYS = new Set([
   "t",
 ]);
 
-const NUMERIC_DEEPLINK_KEYS = new Set(["m", "a", "r", "pr", "f", "yr"]);
+const VALID_PF_VALUES = new Set(["pf_contribuinte_individual", "pj_rural", "segurado_especial"]);
+const VALID_TP_VALUES = new Set(["pf", "pj"]);
+const VALID_BOOL_DIGITS = new Set(["0", "1"]);
+const VALID_YR_VALUES = new Set(["2026", "2027"]);
+const VALID_TRACK_VALUES = new Set(["auto", "familiar", "medio_empresarial", "tecnico"]);
+const VALID_VERSION_RE = /^\d{4}-\d{2}$/;
+const IBGE_CODE_RE = /^\d{7}$/;
+const DECIMAL_ASCII_RE = /^\d+(?:\.\d+)?$/;
+const HASH_S_RE = /(?:^|[#&])s=([^#]*)/;
+
+const NUMERIC_MAX = {
+  a: rat("100000000"),
+  r: rat("1000000000000"),
+  pr: rat("100"),
+  f: rat("1000000000000"),
+};
+
+function validateDeeplinkEntry(key, rawValue) {
+  const strVal = String(rawValue);
+  if (key === "m") {
+    if (!IBGE_CODE_RE.test(strVal)) {
+      throw new Error(`Parâmetro 'm' inválido no deep-link #s=: esperado código IBGE de 7 dígitos.`);
+    }
+    return strVal;
+  }
+  if (key === "yr") {
+    if (!VALID_YR_VALUES.has(strVal)) {
+      throw new Error(`Parâmetro 'yr' inválido no deep-link #s=: '${strVal}'.`);
+    }
+    return strVal;
+  }
+  if (Object.hasOwn(NUMERIC_MAX, key)) {
+    if (!DECIMAL_ASCII_RE.test(strVal)) {
+      throw new Error(`Parâmetro numérico '${key}' inválido no deep-link #s=.`);
+    }
+    const val = rat(strVal);
+    if (key === "a" && rCmp(val, R_ZERO) <= 0) {
+      throw new Error("Parâmetro 'a' (área) deve ser maior que zero no deep-link #s=.");
+    }
+    if (rCmp(val, NUMERIC_MAX[key]) > 0) {
+      throw new Error(`Parâmetro '${key}' fora da faixa permitida no deep-link #s=.`);
+    }
+    return strVal;
+  }
+  if (key === "pf") {
+    if (!VALID_PF_VALUES.has(strVal)) {
+      throw new Error(`Parâmetro 'pf' inválido no deep-link #s=: '${strVal}'.`);
+    }
+    return strVal;
+  }
+  if (key === "tp") {
+    if (!VALID_TP_VALUES.has(strVal)) {
+      throw new Error(`Parâmetro 'tp' inválido no deep-link #s=: '${strVal}'.`);
+    }
+    return strVal;
+  }
+  if (key === "cfv" || key === "crv") {
+    if (!VALID_BOOL_DIGITS.has(strVal)) {
+      throw new Error(`Parâmetro '${key}' inválido no deep-link #s=: esperado '0' ou '1'.`);
+    }
+    return strVal;
+  }
+  if (key === "t") {
+    if (!VALID_TRACK_VALUES.has(strVal)) {
+      throw new Error(`Parâmetro 't' inválido no deep-link #s=: '${strVal}'.`);
+    }
+    return strVal;
+  }
+  if (key === "v") {
+    if (!VALID_VERSION_RE.test(strVal)) {
+      throw new Error(`Parâmetro 'v' inválido no deep-link #s=: '${strVal}'.`);
+    }
+    return strVal;
+  }
+  // Campos textuais livres permitidos (c, s): passam estritamente pela guarda PII rural.
+  assertNoRuralPii({ [key]: strVal }, "Parâmetro de deep-link #s= bloqueado");
+  return strVal;
+}
 
 /**
  * Codifica um objeto de estado estrito (Zero-PII) no formato `#s=...`.
  */
 export function buildSafeDeeplink(basePrefix, modulo, state) {
   const clean = {};
-  const checkObj = {};
   for (const [k, v] of Object.entries(state || {})) {
     if (v === undefined || v === null || v === "") continue;
     if (!SAFE_DEEPLINK_KEYS.has(k)) {
       throw new Error(`Chave não permitida no deep-link #s=: '${k}'.`);
     }
-    const strVal = String(v);
-    clean[k] = strVal;
-    checkObj[k] = NUMERIC_DEEPLINK_KEYS.has(k) ? "" : strVal;
+    clean[k] = validateDeeplinkEntry(k, v);
   }
-  assertNoRuralPii(checkObj, "Deep-link #s= bloqueado");
   const qs = new URLSearchParams(clean).toString();
   const prefix = String(basePrefix || "").replace(/\/+$/, "");
   return modulo ? `${prefix}/${modulo}/#s=${qs}` : `#s=${qs}`;
@@ -85,18 +158,14 @@ export function buildSafeDeeplink(basePrefix, modulo, state) {
  */
 export function parseSafeDeeplinkHash(hashStr) {
   const raw = String(hashStr ?? "");
-  const idx = raw.indexOf("s=");
-  if (idx === -1) return null;
-  const encoded = raw.slice(idx + 2);
-  const params = new URLSearchParams(encoded);
+  const match = HASH_S_RE.exec(raw);
+  if (!match) return null;
+  const params = new URLSearchParams(match[1]);
   const parsed = {};
-  const checkObj = {};
   for (const [k, v] of params.entries()) {
     if (!SAFE_DEEPLINK_KEYS.has(k)) continue;
-    parsed[k] = v;
-    checkObj[k] = NUMERIC_DEEPLINK_KEYS.has(k) ? "" : v;
+    parsed[k] = validateDeeplinkEntry(k, v);
   }
-  assertNoRuralPii(checkObj, "Parâmetro de link bloqueado");
   return parsed;
 }
 
@@ -276,12 +345,115 @@ export function calcularRaioX(input, muni, paramsPayload, zarcShard = null, opti
       deeplink: deeplinks.funrural,
     });
   }
+  if (perfilProdutor === "pf_familiar_caf") {
+    const maxMf = rat(params.plano_safra.pronaf_max_modulos_fiscais);
+    const limiteAreaMf = rMul(maxMf, rat(muni.mf_ha));
+    const prazoJan = formatDateBr(params.funrural.prazo_opcao_janeiro_2027);
+    if (rCmp(rat(input.area_total_ha), limiteAreaMf) > 0) {
+      alertas.push({
+        severidade: "alto",
+        modulo: "funrural",
+        titulo: "Revisar enquadramento de Segurado Especial (> limite MF)",
+        detalhe: `A área informada (${fmtPctBr(aStr)} ha) excede o limite exato de ${fmtPctBr(rToPlainString(maxMf))} módulos fiscais (${fmtPctBr(rToPlainString(limiteAreaMf))} ha em ${muni.name}/${muni.uf}, Lei nº 11.326/2006 e Lei nº 8.212/1991, art. 12, VII). Confirme eventual migração para 'pf_produtor' (prazo FUNRURAL 2027: ${prazoJan}).`,
+        data_limite: null,
+        provisional: false,
+        deeplink: deeplinks.funrural,
+      });
+    }
+    const rbaVal = rat(input.receita_bruta_anual_brl || "0");
+    const limitePronaf = rat(params.plano_safra.pronaf_limite_renda_bruta_anual);
+    const limiteReforma = rat(params.reforma_rural.limite_nao_contribuinte_anual);
+    if (rCmp(rbaVal, limitePronaf) > 0 || rCmp(rbaVal, limiteReforma) >= 0) {
+      const reformaExtra =
+        rCmp(rbaVal, limiteReforma) >= 0
+          ? ` e atinge/excede o corte da Reforma (${rFormatBrl(limiteReforma)})`
+          : "";
+      alertas.push({
+        severidade: "alto",
+        modulo: "funrural",
+        titulo: "Revisar perfil pf_familiar_caf / CAF (RBA acima do limite PRONAF)",
+        detalhe: `A RBA informada (${rFormatBrl(rbaVal)}) ultrapassa o teto do PRONAF (${rFormatBrl(limitePronaf)}, Lei nº 11.326/2006 / MCR)${reformaExtra}. Esses tetos regem CAF/PRONAF e IBS/CBS; a Lei nº 8.212/1991, art. 12, VII, não fixa teto monetário idêntico para Segurado Especial.`,
+        data_limite: null,
+        provisional: false,
+        deeplink: deeplinks.funrural,
+      });
+    }
+    const minPctRural = rat(params.plano_safra.pronaf_min_pct_renda_rural);
+    const pctRuralVal = rat(input.percentual_renda_agropecuaria_pct ?? "100");
+    if (rCmp(pctRuralVal, minPctRural) < 0) {
+      alertas.push({
+        severidade: "alto",
+        modulo: "funrural",
+        titulo: "Revisar perfil pf_familiar_caf / CAF (renda rural < mínimo PRONAF)",
+        detalhe: `O percentual de renda agropecuária (${fmtPctBr(prStr)}%) está abaixo do mínimo de ${fmtPctBr(rToPlainString(minPctRural))}% do PRONAF/CAF (Lei nº 11.326/2006 / MCR). A Lei nº 8.212/1991, art. 12, VII, não impõe percentual idêntico para Segurado Especial.`,
+        data_limite: null,
+        provisional: false,
+        deeplink: deeplinks.funrural,
+      });
+    }
+    const folhaVal = rat(input.folha_salarial_anual_brl || "0");
+    if (rCmp(folhaVal, R_ZERO) > 0) {
+      alertas.push({
+        severidade: "alto",
+        modulo: "funrural",
+        titulo: "Folha salarial informada para perfil Segurado Especial",
+        detalhe:
+          "Empregados permanentes descaracterizam o Segurado Especial (Lei nº 8.212/1991, art. 12, § 8º, III; tolerada apenas mão de obra eventual até 120 pessoas-dia/ano).",
+        data_limite: null,
+        provisional: false,
+        deeplink: deeplinks.funrural,
+      });
+    }
+  }
+
+  for (const prazo of reforma.prazos || []) {
+    if (prazo.data_limite === reforma.inicio_cobranca_efetiva) {
+      let sevRef;
+      let tituloRef;
+      if (reforma.exige_cnpj_tecnico || reforma.enquadramento === "contribuinte_obrigatorio") {
+        sevRef = "critico";
+        tituloRef = prazo.provisional
+          ? "Início provisório CBS/IBS e CNPJ técnico (Reforma 2027)"
+          : "Início efetivo CBS/IBS e CNPJ técnico (LC nº 214/2025)";
+      } else if (!reforma.exige_cnpj_tecnico && reforma.enquadramento === "nao_contribuinte") {
+        sevRef = "info";
+        tituloRef = prazo.provisional
+          ? "Cronograma provisório CBS/IBS (Reforma 2027)"
+          : "Início efetivo CBS/IBS (LC nº 214/2025)";
+      } else {
+        sevRef = prazo.provisional ? "alto" : "medio";
+        tituloRef = prazo.provisional
+          ? "Início provisório CBS/IBS (Reforma 2027)"
+          : "Início efetivo CBS/IBS (LC nº 214/2025)";
+      }
+      alertas.push({
+        severidade: sevRef,
+        modulo: "reforma-rural",
+        titulo: tituloRef,
+        detalhe: prazo.descricao,
+        data_limite: prazo.data_limite,
+        provisional: Boolean(prazo.provisional),
+        deeplink: deeplinks["reforma-rural"],
+      });
+    } else if (reforma.dispensa_cnpj_aplicavel && prazo.data_limite === reforma.dispensa_cnpj_ate) {
+      alertas.push({
+        severidade: "info",
+        modulo: "reforma-rural",
+        titulo: "Dispensa de CNPJ técnico para PF não contribuinte",
+        detalhe: prazo.descricao,
+        data_limite: prazo.data_limite,
+        provisional: Boolean(prazo.provisional),
+        deeplink: deeplinks["reforma-rural"],
+      });
+    }
+  }
+
   if (reforma.enquadramento === "contribuinte_obrigatorio") {
     alertas.push({
-      severidade: "critico",
+      severidade: "alto",
       modulo: "reforma-rural",
-      titulo: "Contribuinte obrigatório do IBS/CBS (LC nº 214/2025)",
-      detalhe: `Receita anual (${rFormatBrl(reforma.receita_bruta_anual_brl)}) atingiu ou superou ${rFormatBrl(reforma.limite_nao_contribuinte_brl)}. Início previsto: ${formatDateBr(reforma.inicio_cobranca_efetiva)}.`,
+      titulo: "Contribuinte obrigatório do IBS/CBS",
+      detalhe: `Receita anual (${rFormatBrl(reforma.receita_bruta_anual_brl)}) atingiu ou superou ${rFormatBrl(reforma.limite_nao_contribuinte_brl)} (LC nº 214/2025, art. 164).`,
       data_limite: reforma.inicio_cobranca_efetiva,
       provisional: reforma.provisional,
       deeplink: deeplinks["reforma-rural"],
@@ -299,17 +471,6 @@ export function calcularRaioX(input, muni, paramsPayload, zarcShard = null, opti
       detalhe: `Utilizou ${fmtPctBr(reforma.percentual_limite_utilizado_pct)}% do limite de não contribuinte.`,
       data_limite: null,
       provisional: reforma.provisional,
-      deeplink: deeplinks["reforma-rural"],
-    });
-  }
-  if (reforma.dispensa_cnpj_aplicavel) {
-    alertas.push({
-      severidade: "info",
-      modulo: "reforma-rural",
-      titulo: `Dispensa de CNPJ técnico até ${formatDateBr(reforma.dispensa_cnpj_ate)}`,
-      detalhe: "PF não contribuinte fora do regime regular mantém dispensa legal de CNPJ técnico.",
-      data_limite: reforma.dispensa_cnpj_ate,
-      provisional: false,
       deeplink: deeplinks["reforma-rural"],
     });
   }
@@ -351,6 +512,17 @@ export function calcularRaioX(input, muni, paramsPayload, zarcShard = null, opti
       modulo: "zarc",
       titulo: `${historico.s2id_seca_count} decreto(s) históricos de estiagem/seca`,
       detalhe: `Município ${muni.name}/${muni.uf} possui histórico S2iD/DOU de seca. Priorize janelas de risco 20%.`,
+      data_limite: null,
+      provisional: false,
+      deeplink: deeplinks.zarc,
+    });
+  }
+  if (historico.alerta_historico_excesso_hidrico) {
+    alertas.push({
+      severidade: "medio",
+      modulo: "zarc",
+      titulo: `${historico.s2id_excesso_hidrico_count} decreto(s) históricos de excesso hídrico`,
+      detalhe: `Município ${muni.name}/${muni.uf} possui histórico S2iD/DOU de excesso hídrico/inundação.`,
       data_limite: null,
       provisional: false,
       deeplink: deeplinks.zarc,
