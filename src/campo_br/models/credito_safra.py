@@ -40,8 +40,7 @@ class CreditoSafraInput(StrictInputModel):
         ge=0,
         le=100,
         description=(
-            "Percentual da renda bruta anual originado da atividade agropecuária "
-            "(0 a 100%)."
+            "Percentual da renda bruta anual originado da atividade agropecuária (0 a 100%)."
         ),
     )
     possui_caf_ativo: bool = Field(
@@ -228,10 +227,7 @@ class CreditoSafraInput(StrictInputModel):
                 f"aposentadoria_rural_mensal_brl ({self.aposentadoria_rural_mensal_brl}) "
                 f"não pode exceder renda_familiar_mensal_brl ({self.renda_familiar_mensal_brl})."
             )
-        if (
-            self.renda_familiar_mensal_brl is None
-            and self.aposentadoria_rural_mensal_brl > ZERO
-        ):
+        if self.renda_familiar_mensal_brl is None and self.aposentadoria_rural_mensal_brl > ZERO:
             raise ValueError(
                 "Informe renda_familiar_mensal_brl ao preencher aposentadoria_rural_mensal_brl."
             )
