@@ -4,21 +4,25 @@ from __future__ import annotations
 
 import json
 import logging
+import re
+from collections.abc import Mapping
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.context import Context
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
-from mcp.types import INVALID_PARAMS, ToolAnnotations
-from pydantic import Field, ValidationError
+from mcp.types import INVALID_PARAMS, CallToolResult, InputRequiredResult, ToolAnnotations
+from pydantic import ConfigDict, Field, ValidationError, create_model
 
 from campo_br import __version__
 from campo_br.catalog.municipios import get_municipio, search_municipios
 from campo_br.catalog.zarc import get_zarc_manifest
 from campo_br.core.citations import AVISO_LEGAL_CAMPO
-from campo_br.core.zero_pii import detect_pii_in_string
+from campo_br.core.zero_pii import assert_no_pii_in_mapping, detect_pii_in_string
+from campo_br.dados_status import collect_dados_status
 from campo_br.models._base import StrictInputModel, UfBrasil
 from campo_br.models.credito_safra import CreditoSafraInput
 from campo_br.models.funrural import FunruralInput
@@ -58,6 +62,7 @@ MCP_TOOL_NAMES: tuple[str, ...] = (
     "calcular_terra_itr",
     "consultar_municipio_agro",
     "listar_culturas_zarc_municipio",
+    "status_dados_campo",
 )
 
 MCP_PROMPT_NAMES: tuple[str, ...] = (
@@ -70,6 +75,7 @@ MCP_PROMPT_NAMES: tuple[str, ...] = (
 MCP_RESOURCE_URIS: tuple[str, ...] = (
     "campo://parametros/vigentes",
     "campo://zarc/manifesto",
+    "campo://glossario",
 )
 
 _INSTRUCTIONS = (
@@ -77,10 +83,174 @@ _INSTRUCTIONS = (
     "Use apenas dados anônimos (código IBGE municipal de 7 dígitos, área em ha, valores "
     "monetários em string decimal exata, categorias e flags booleanas). NUNCA envie CPF, CNPJ, "
     "código CAR, CCIR, NIRF/CIB, número de CAF/DAP, matrícula, chave NF-e/NFP-e, dados bancários, "
-    "nome ou coordenadas exatas de propriedade privada — entradas com PII são rejeitadas sem ecoar "
-    "o dado. Todas as 8 tools operam estritamente offline (`openWorldHint=false`) com saídas "
+    "nome ou coordenadas exatas de propriedade privada - entradas com PII são rejeitadas sem ecoar "
+    "o dado. Todas as 9 tools operam estritamente offline (`openWorldHint=false`) com saídas "
     "decimais exatas em string e citações legais. Resultados são informativos/educacionais e não "
     "substituem agrônomo, contador rural, EMATER/ATER ou instituição financeira."
+)
+
+_GLOSSARIO_RURAL: tuple[dict[str, str], ...] = (
+    {
+        "termo": "Módulo Fiscal (MF)",
+        "definicao": (
+            "Unidade de medida em hectares fixada pelo INCRA para cada município brasileiro "
+            "(Lei nº 6.746/1979 e Anexo IV da IE INCRA nº 5/2022), base para porte fundiário, "
+            "enquadramento PRONAF (<= 4 MF) e art. 67 do Código Florestal."
+        ),
+    },
+    {
+        "termo": "Pequena Gleba Rural",
+        "definicao": (
+            "Imóvel rural com imunidade de ITR (CF art. 153, par. 4º, II; Lei nº 9.393/1996, "
+            "art. 2º) quando explorado só ou pela família sem outro imóvel: até 30 ha (demais "
+            "regiões), 50 ha (Amazônia Oriental/Polígono das Secas) ou 100 ha (Amazônia "
+            "Ocidental/Pantanal)."
+        ),
+    },
+    {
+        "termo": "Reserva Legal (RL)",
+        "definicao": (
+            "Percentual mínimo de vegetação nativa preservada no imóvel (Lei nº 12.651/2012): "
+            "80% (floresta na Amazônia Legal), 35% (cerrado na Amazônia Legal) e 20% (demais "
+            "regiões/biomas), com regra de consolidação do art. 67 para <= 4 MF."
+        ),
+    },
+    {
+        "termo": "VTN / VTNt",
+        "definicao": (
+            "Valor da Terra Nua (VTN) é o valor de mercado da terra sem benfeitorias, culturas "
+            "ou construções. O VTN tributável (VTNt) é proporcional à área tributável "
+            "(excluídas APP, RL e áreas não tributáveis)."
+        ),
+    },
+    {
+        "termo": "Grau de Utilização (GU)",
+        "definicao": (
+            "Relação percentual entre a área efetivamente utilizada e a área aproveitável "
+            "do imóvel rural; determina a faixa progressiva de alíquota do ITR."
+        ),
+    },
+    {
+        "termo": "FUNRURAL",
+        "definicao": (
+            "Contribuição previdenciária rural (comercialização vs. folha patronal) com opção "
+            "anual irretratável na competência janeiro. Em 2027 considera ano híbrido "
+            "(jan-fev vs. mar-dez provisório conforme LC nº 239/2026)."
+        ),
+    },
+    {
+        "termo": "Segurado Especial",
+        "definicao": (
+            "Produtor rural em regime de economia familiar (Lei nº 8.213/1991, art. 11, VII) "
+            "em imóvel <= 4 MF; contribui sobre comercialização (alíquota de referência 1,50%), "
+            "sem opção por folha patronal."
+        ),
+    },
+    {
+        "termo": "SENAR",
+        "definicao": (
+            "Serviço Nacional de Aprendizagem Rural. Alíquota incidente sobre a comercialização "
+            "da produção rural (0,20% para PF; 0,25% para PJ), mantida mesmo na opção por folha."
+        ),
+    },
+    {
+        "termo": "RAT / FAP",
+        "definicao": (
+            "Risco Ambiental do Trabalho (GILRAT) multiplicado pelo Fator Acidentário de "
+            "Prevenção (0,5 a 2,0), somados aos 20% patronais quando o produtor opta pela folha."
+        ),
+    },
+    {
+        "termo": "LC nº 214/2025 (Reforma Tributária Rural)",
+        "definicao": (
+            "Institui IBS e CBS no agro (arts. 164-168): produtor PF com receita anual <= R$ 3,6M "
+            "é não contribuinte por padrão, com opção voluntária pelo regime regular, redutor de "
+            "60% ou alíquota zero da cesta básica."
+        ),
+    },
+    {
+        "termo": "Crédito Presumido (art. 168, LC 214/2025)",
+        "definicao": (
+            "Crédito aproveitado pelo comprador PJ/cooperativa contribuinte ao adquirir de "
+            "produtor não contribuinte: CP = VO x C / (1 + C), sendo C o percentual oficial."
+        ),
+    },
+    {
+        "termo": "CNPJ Técnico",
+        "definicao": (
+            "Inscrição cadastral técnica para produtor rural PF obrigada ou optante pelo regime "
+            "regular de IBS/CBS; produtores PF não contribuintes têm dispensa até 31/12/2028 "
+            "conforme cronograma de transição."
+        ),
+    },
+    {
+        "termo": "PRONAF / CAF",
+        "definicao": (
+            "Programa Nacional de Fortalecimento da Agricultura Familiar (<= 4 MF e critérios "
+            "de renda/origem). A identificação oficial ocorre via Cadastro Nacional da "
+            "Agricultura Familiar (CAF, substituto da DAP) - nunca informe o número em tools."
+        ),
+    },
+    {
+        "termo": "PRONAMP",
+        "definicao": (
+            "Programa Nacional de Apoio ao Médio Produtor Rural no Plano Safra, voltado a "
+            "produtores acima do teto PRONAF e até o limite de RBA vigente com >= 80% de renda "
+            "agropecuária."
+        ),
+    },
+    {
+        "termo": "PROAGRO",
+        "definicao": (
+            "Programa de Garantia da Atividade Agropecuária (MCR 12-10; Res. CMN nº 5.315/2026). "
+            "Exige aderência estrita ao ZARC, foto geoespacial na vistoria única e vinculação "
+            "à prorrogação/renegociação de custeio."
+        ),
+    },
+    {
+        "termo": "Garantia-Safra",
+        "definicao": (
+            "Benefício para agricultores familiares em municípios elegíveis (SUDENE/AM) com "
+            "perda municipal comprovada >= 40% (Lei nº 15.236/2025; Dec. nº 12.889/2026), "
+            "renda <= 1,5 SM (excluída aposentadoria rural) e área plantada de 0,6 a 5 ha."
+        ),
+    },
+    {
+        "termo": "ZARC / Decêndio",
+        "definicao": (
+            "Zoneamento Agrícola de Risco Climático do MAPA. Divide o ano em 36 decêndios "
+            "(blocos de ~10 dias) com risco climático estimado de 20%, 30% ou 40% por município, "
+            "cultura, ciclo, manejo e classe de solo."
+        ),
+    },
+    {
+        "termo": "Solos AD1-AD6",
+        "definicao": (
+            "Classes de Água Disponível (IN SPA/MAPA nº 1/2022) que substituem os solos legado "
+            "Tipo 1/2/3 no ZARC com base em análise física laboratorial do solo (AD1 menor "
+            "retenção até AD6 maior retenção hídrica)."
+        ),
+    },
+    {
+        "termo": "S2iD / AdaptaBrasil",
+        "definicao": (
+            "Histórico municipal oficial de desastres/estiagem/excesso hídrico (S2iD/DOU) e "
+            "projeções climáticas de seca para 2030/2050 (AdaptaBrasil/MCTI), integrados a "
+            "partir dos dados públicos do projeto irmão atlas-risco-br."
+        ),
+    },
+)
+
+_ABS_PATH_RE = re.compile(
+    r"(?:local:|cache:|download:)?(?:/[A-Za-z0-9._-]+){2,}|[A-Za-z]:\\[A-Za-z0-9._\\-]+"
+)
+_ZARC_UF_RE = re.compile(r"\bZARC\s+([A-Z]{2})\b")
+_IBGE_MSG_RE = re.compile(r"Código IBGE inválido", re.IGNORECASE)
+_UF_MSG_RE = re.compile(r"UF inválida", re.IGNORECASE)
+_VERSION_MSG_RE = re.compile(r"Versão ou data normativa inválida", re.IGNORECASE)
+_ZARC_CORRUPT_RE = re.compile(
+    r"(?:Shard ZARC|SHA-256 inválido|Tamanho inválido|local:|cache:)",
+    re.IGNORECASE,
 )
 
 
@@ -123,12 +293,33 @@ class CulturasZarcMunicipioInput(StrictInputModel):
     )
 
 
+def _available_versions_text() -> str:
+    return ", ".join(item.meta.version for item in load_all_parameter_versions())
+
+
+def _scrub_paths(message: str) -> str:
+    """Remove caminhos absolutos do sistema de arquivos de mensagens de erro."""
+    return _ABS_PATH_RE.sub("<caminho-omitido>", message)
+
+
 def _sanitize_text(message: str) -> str:
-    """Impede que mensagens de erro ecoem qualquer padrão detectável de PII."""
+    """Impede eco de PII e vazamento de caminhos do host ou entradas livres inválidas."""
     reason = detect_pii_in_string(message)
     if reason is not None:
         return f"Entrada rejeitada pela política Zero-PII: {reason}"
-    return message
+    if _ZARC_CORRUPT_RE.search(message):
+        uf_match = _ZARC_UF_RE.search(message)
+        uf_label = f" ({uf_match.group(1)})" if uf_match else ""
+        return f"Shard ZARC inválido{uf_label} (tamanho ou SHA-256 divergente)."
+    if _IBGE_MSG_RE.search(message):
+        return "Código IBGE inválido. Informe exatamente 7 dígitos numéricos ASCII."
+    if _UF_MSG_RE.search(message):
+        return "UF inválida. Use sigla de UF brasileira (ex.: MT, PE, RS)."
+    if _VERSION_MSG_RE.search(message):
+        return (
+            f"Versão ou data normativa inválida. Versões disponíveis: {_available_versions_text()}."
+        )
+    return _scrub_paths(message)
 
 
 def _format_validation_error(exc: ValidationError) -> str:
@@ -136,6 +327,10 @@ def _format_validation_error(exc: ValidationError) -> str:
     parts: list[str] = []
     for err in exc.errors(include_input=False, include_url=False):
         loc = ".".join(str(item) for item in err.get("loc", ()))
+        err_type = str(err.get("type", ""))
+        if err_type in {"extra_forbidden"}:
+            parts.append("Campo extra não permitido (política Zero-PII / extra='forbid').")
+            continue
         msg = _sanitize_text(str(err.get("msg", "Valor inválido.")))
         parts.append(f"{loc}: {msg}" if loc else msg)
     if not parts:
@@ -145,12 +340,13 @@ def _format_validation_error(exc: ValidationError) -> str:
 
 def _safe_tool_error(exc: Exception) -> ToolError:
     if isinstance(exc, ToolError):
-        return exc
+        return ToolError(_sanitize_text(str(exc)))
     if isinstance(exc, ValidationError):
         return ToolError(_format_validation_error(exc))
     if isinstance(exc, KeyError):
-        raw = str(exc.args[0]) if exc.args else "Registro não encontrado."
-        return ToolError(_sanitize_text(raw))
+        return ToolError("Município ou registro solicitado não encontrado na base local.")
+    if isinstance(exc, OSError):
+        return ToolError("Falha de leitura local ao acessar dados offline.")
     return ToolError(_sanitize_text(str(exc)))
 
 
@@ -176,8 +372,12 @@ def _validate_version_or_date(data_referencia: str | None) -> str | None:
     if not cleaned:
         return None
     _ensure_zero_pii_arg("data_referencia", cleaned)
-    # Revalida via load_params para falhar cedo e de forma determinística.
-    load_params(cleaned)
+    try:
+        load_params(cleaned)
+    except ValueError as exc:
+        raise ToolError(
+            f"Versão ou data normativa inválida. Versões disponíveis: {_available_versions_text()}."
+        ) from exc
     return cleaned
 
 
@@ -186,15 +386,68 @@ def _reject_control_chars(value: str | None, field_name: str) -> None:
         raise ToolError(f"Caracteres de controle não são permitidos em '{field_name}'.")
 
 
+def _harden_tool_schemas(server: MCPServer) -> None:
+    """Impõe ``extra='forbid'`` e ``additionalProperties: false`` no topo de todas as tools."""
+    tools = server._tool_manager._tools
+    for tool in tools.values():
+        params_schema = dict(tool.parameters)
+        params_schema["additionalProperties"] = False
+        tool.parameters = params_schema
+
+        orig_model = tool.fn_metadata.arg_model
+        strict_model = create_model(
+            orig_model.__name__,
+            __config__=ConfigDict(
+                extra="forbid",
+                arbitrary_types_allowed=True,
+                hide_input_in_errors=True,
+            ),
+            __base__=orig_model,
+        )
+        tool.fn_metadata.arg_model = strict_model
+
+
+class _StrictMCPServer(MCPServer):
+    """Subclasse de ``MCPServer`` com guarda Zero-PII e ``extra='forbid'`` em nível de tool."""
+
+    async def call_tool(
+        self,
+        name: str,
+        arguments: dict[str, Any],
+        context: Context[Any, Any] | None = None,
+    ) -> CallToolResult | InputRequiredResult:
+        if not isinstance(arguments, Mapping):
+            raise ToolError("Argumentos da ferramenta devem ser um objeto JSON.")
+        try:
+            assert_no_pii_in_mapping(arguments)
+        except ValueError as exc:
+            raise ToolError(_sanitize_text(str(exc))) from exc
+
+        tool = self._tool_manager.get_tool(name)
+        if tool is not None:
+            allowed_keys = set(tool.parameters.get("properties", {}).keys())
+            extra_keys = set(arguments.keys()) - allowed_keys
+            if extra_keys:
+                raise ToolError(
+                    "Campos extras não permitidos no topo da chamada (política extra='forbid')."
+                )
+        try:
+            return await super().call_tool(name, arguments, context)
+        except MCPError:
+            raise
+        except ToolError as exc:
+            raise ToolError(_sanitize_text(str(exc))) from exc
+
+
 def create_mcp_server(
     *,
     zarc_cache_dir: Path | None = None,
     zarc_local_dir: Path | None = None,
 ) -> MCPServer:
-    """Constrói e registra 8 tools read-only, 4 prompts e 2 resources no ``MCPServer`` v2."""
-    server = MCPServer(
+    """Constrói e registra 9 tools read-only, 4 prompts e 3 resources no ``MCPServer`` v2."""
+    server = _StrictMCPServer(
         name="campo-br",
-        title="campo-br (Ferramentas Rurais BR — Zero-PII)",
+        title="campo-br (Ferramentas Rurais BR - Zero-PII)",
         description=(
             "Motor determinístico offline e Zero-PII: Raio-X, ZARC, FUNRURAL 2027, "
             "LC 214, Plano Safra, PROAGRO, Garantia-Safra e ITR."
@@ -222,12 +475,13 @@ def create_mcp_server(
                     "Consulta climática online está desabilitada neste servidor MCP offline "
                     "(openWorldHint=false). Reenvie com `incluir_clima_online=false`."
                 )
+            _validate_version_or_date(entrada.params_version)
             return calcular_raio_x(
                 entrada,
                 zarc_cache_dir=zarc_cache_dir,
                 zarc_local_dir=zarc_local_dir,
             ).model_dump(mode="json")
-        except (ToolError, ValidationError, ValueError, KeyError, FileNotFoundError) as exc:
+        except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
             raise _safe_tool_error(exc) from exc
 
     @server.tool(
@@ -244,6 +498,15 @@ def create_mcp_server(
         para rodar ``campo-br dados baixar --uf <UF>``.
         """
         try:
+            for field_name, field_value in (
+                ("cultura", entrada.cultura),
+                ("solo", entrada.solo),
+                ("ciclo", entrada.ciclo),
+                ("manejo", entrada.manejo),
+                ("safra", entrada.safra),
+                ("nivel_manejo", entrada.nivel_manejo),
+            ):
+                _reject_control_chars(field_value, field_name)
             if entrada.incluir_clima_online:
                 raise ToolError(
                     "Consulta climática online está desabilitada neste servidor MCP offline "
@@ -255,7 +518,7 @@ def create_mcp_server(
                 local_dir=zarc_local_dir,
                 offline=True,
             ).model_dump(mode="json")
-        except (ToolError, ValidationError, ValueError, KeyError, FileNotFoundError) as exc:
+        except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
             raise _safe_tool_error(exc) from exc
 
     @server.tool(
@@ -278,7 +541,7 @@ def create_mcp_server(
             return calcular_funrural(entrada, version_or_date=version_or_date).model_dump(
                 mode="json"
             )
-        except (ToolError, ValidationError, ValueError, KeyError) as exc:
+        except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
             raise _safe_tool_error(exc) from exc
 
     @server.tool(
@@ -299,7 +562,7 @@ def create_mcp_server(
             return calcular_reforma_rural(entrada, version_or_date=version_or_date).model_dump(
                 mode="json"
             )
-        except (ToolError, ValidationError, ValueError, KeyError) as exc:
+        except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
             raise _safe_tool_error(exc) from exc
 
     @server.tool(
@@ -320,7 +583,7 @@ def create_mcp_server(
             return calcular_credito_safra(entrada, version_or_date=version_or_date).model_dump(
                 mode="json"
             )
-        except (ToolError, ValidationError, ValueError, KeyError) as exc:
+        except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
             raise _safe_tool_error(exc) from exc
 
     @server.tool(
@@ -341,7 +604,7 @@ def create_mcp_server(
             return _calcular_terra_itr(entrada, version_or_date=version_or_date).model_dump(
                 mode="json"
             )
-        except (ToolError, ValidationError, ValueError, KeyError) as exc:
+        except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
             raise _safe_tool_error(exc) from exc
 
     @server.tool(
@@ -371,7 +634,7 @@ def create_mcp_server(
                 "fonte": "campo_br.data/municipios-agro.json.gz (INCRA, IBGE, atlas-risco-br)",
                 "aviso_legal": AVISO_LEGAL_CAMPO,
             }
-        except (ToolError, ValidationError, ValueError, KeyError) as exc:
+        except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
             raise _safe_tool_error(exc) from exc
 
     @server.tool(
@@ -387,9 +650,11 @@ def create_mcp_server(
         Exige que o shard ``zarc-<UF>.json.gz`` esteja presente localmente/em cache
         (baixe antes com ``campo-br dados baixar --uf <UF>``).
         """
+        muni_uf = "<UF>"
         try:
             _reject_control_chars(entrada.safra, "safra")
             municipio = get_municipio(entrada.code_muni)
+            muni_uf = municipio.uf
             culturas = listar_culturas_municipio(
                 entrada.code_muni,
                 safra=entrada.safra,
@@ -407,16 +672,31 @@ def create_mcp_server(
                 "aviso_legal": AVISO_LEGAL_CAMPO,
             }
         except FileNotFoundError as exc:
-            muni_uf = ""
-            try:
-                muni_uf = get_municipio(entrada.code_muni).uf
-            except (ValueError, KeyError):
-                muni_uf = "<UF>"
             raise ToolError(
                 f"Shard ZARC de {muni_uf} não encontrado localmente. "
                 f"Baixe com: campo-br dados baixar --uf {muni_uf}"
             ) from exc
-        except (ToolError, ValidationError, ValueError, KeyError) as exc:
+        except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
+            raise _safe_tool_error(exc) from exc
+
+    @server.tool(
+        name="status_dados_campo",
+        title="Status e Proveniência dos Dados Offline (campo-br)",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def status_dados_campo() -> dict[str, Any]:
+        """Retorna status offline e verificação SHA-256 da base municipal (5.573 municípios),
+        versões normativas TOML disponíveis e cobertura local dos 27 shards estaduais do ZARC.
+
+        Não expõe caminhos absolutos do sistema de arquivos do servidor.
+        """
+        try:
+            return collect_dados_status(
+                cache_dir=zarc_cache_dir,
+                local_dir=zarc_local_dir,
+                include_paths=False,
+            )
+        except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
             raise _safe_tool_error(exc) from exc
 
     @server.resource(
@@ -464,6 +744,24 @@ def create_mcp_server(
         }
         return json.dumps(payload, ensure_ascii=False, indent=2)
 
+    @server.resource(
+        "campo://glossario",
+        name="glossario_rural_campo_br",
+        title="Glossário Rural Oficial (campo-br)",
+        description=(
+            "Definições objetivas de Módulo Fiscal, Pequena Gleba, Reserva Legal, ITR, "
+            "FUNRURAL, LC 214/2025, Plano Safra, PROAGRO, Garantia-Safra e ZARC/AD1-AD6."
+        ),
+        mime_type="application/json",
+    )
+    def read_glossario() -> str:
+        payload = {
+            "total_termos": len(_GLOSSARIO_RURAL),
+            "termos": list(_GLOSSARIO_RURAL),
+            "aviso_legal": AVISO_LEGAL_CAMPO,
+        }
+        return json.dumps(payload, ensure_ascii=False, indent=2)
+
     @server.prompt(
         name="planejar_safra_familiar",
         title="Planejar Safra Familiar (PRONAF, Garantia-Safra, ZARC e PROAGRO)",
@@ -497,7 +795,7 @@ def create_mcp_server(
             "2. Execute `raio_x_produtor` (`perfil_produtor='pf_familiar_caf'`, usando strings "
             "decimais exatas) para obter trilha recomendada, alertas e deep-links `#s=`.\n"
             "3. Aprofunde crédito/seguro com `simular_credito_safra` (PRONAF, Garantia-Safra "
-            "2026/27 — gatilho 40% e teto 1,5 SM sem aposentadoria rural — e checklist PROAGRO).\n"
+            "2026/27 - gatilho 40% e teto 1,5 SM sem aposentadoria rural - e checklist PROAGRO).\n"
             "4. Consulte `consultar_zarc` para conferir decêndios 20%/30%/40% e solos AD1-AD6.\n"
             f"\nAviso obrigatório: {AVISO_LEGAL_CAMPO}"
         )
@@ -610,6 +908,7 @@ def create_mcp_server(
             f"\nAviso obrigatório: {AVISO_LEGAL_CAMPO}"
         )
 
+    _harden_tool_schemas(server)
     return server
 
 
