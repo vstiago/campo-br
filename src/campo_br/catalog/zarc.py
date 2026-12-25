@@ -33,14 +33,15 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any, cast
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from campo_br.models._base import StrictOutputModel, UfBrasil
 
 DEFAULT_GITHUB_REPO = "vstiago/campo-br"
 ZARC_MANIFEST_FILENAME = "zarc-manifest.json"
-_SHARD_FILENAME_RE = re.compile(r"^zarc-[A-Z]{2}\.json\.gz$")
-_RELEASE_TAG_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_SHARD_FILENAME_RE = re.compile(r"zarc-[A-Z]{2}\.json\.gz")
+_RELEASE_TAG_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+_SHA256_HEX_RE = re.compile(r"[0-9a-fA-F]{64}")
 _DEC_DIGIT_MAP: dict[str, int] = {"0": 0, "2": 20, "3": 30, "4": 40}
 
 _VALID_UFS: frozenset[str] = frozenset(
@@ -104,7 +105,15 @@ class ZarcSourceInfo(StrictOutputModel):
     ingested_rows: int = Field(ge=0)
     skipped_all_zero_rows: int = Field(ge=0)
     skipped_shadowed_rows: int = Field(ge=0)
+    skipped_uf_mismatch_rows: int = Field(default=0, ge=0)
     empty_dec_cells: int = Field(ge=0)
+
+    @field_validator("sha256")
+    @classmethod
+    def _check_sha256(cls, value: str) -> str:
+        if _SHA256_HEX_RE.fullmatch(value) is None:
+            raise ValueError(f"SHA-256 hexadecimal inválido em ZarcSourceInfo: {value!r}.")
+        return value.lower()
 
 
 class ZarcUfEntry(StrictOutputModel):
@@ -124,9 +133,16 @@ class ZarcUfEntry(StrictOutputModel):
     @field_validator("filename")
     @classmethod
     def _check_filename(cls, value: str) -> str:
-        if Path(value).name != value or not _SHARD_FILENAME_RE.match(value):
+        if Path(value).name != value or _SHARD_FILENAME_RE.fullmatch(value) is None:
             raise ValueError(f"Nome de shard ZARC inválido: {value!r}.")
         return value
+
+    @field_validator("sha256")
+    @classmethod
+    def _check_sha256(cls, value: str) -> str:
+        if _SHA256_HEX_RE.fullmatch(value) is None:
+            raise ValueError(f"SHA-256 hexadecimal inválido em ZarcUfEntry: {value!r}.")
+        return value.lower()
 
 
 class ZarcManifest(StrictOutputModel):
@@ -151,9 +167,19 @@ class ZarcManifest(StrictOutputModel):
     @field_validator("release_tag")
     @classmethod
     def _check_release_tag(cls, value: str) -> str:
-        if not _RELEASE_TAG_RE.match(value):
+        if ".." in value or _RELEASE_TAG_RE.fullmatch(value) is None:
             raise ValueError(f"release_tag ZARC inválida: {value!r}.")
         return value
+
+    @model_validator(mode="after")
+    def _check_ufs_keys_match_entries(self) -> ZarcManifest:
+        for key, entry in self.ufs.items():
+            if key != entry.uf:
+                raise ValueError(
+                    "Chave UF inconsistente no manifesto ZARC: "
+                    f"chave={key!r}, entry.uf={entry.uf!r}."
+                )
+        return self
 
 
 class ZarcRow(StrictOutputModel):
@@ -230,10 +256,16 @@ def _resolve_local_dir(local_dir: Path | None) -> Path | None:
 
 def _atomic_write_bytes(target: Path, payload: bytes) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as tmp_fh:
-        tmp_fh.write(payload)
-        tmp_path = Path(tmp_fh.name)
-    tmp_path.replace(target)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as tmp_fh:
+            tmp_path = Path(tmp_fh.name)
+            tmp_fh.write(payload)
+        tmp_path.replace(target)
+        tmp_path = None
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
 
 
 def _verify_shard_bytes(gz_bytes: bytes, entry: ZarcUfEntry, origin: str) -> None:
