@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+import campo_br.rules.zarc as zarc_rules
 from campo_br.catalog.municipios import get_municipio
 from campo_br.core.citations import AVISO_LEGAL_CAMPO
 from campo_br.models import ZarcInput, ZarcResult
@@ -36,6 +37,7 @@ from campo_br.rules.zarc import (
     OPEN_METEO_HOST,
     OPEN_METEO_PATH,
     OPEN_METEO_TIMEOUT_SECONDS,
+    _NoRedirectHandler,
 )
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
@@ -70,8 +72,8 @@ class _FakeResponse:
     def __init__(self, body: bytes) -> None:
         self._body = body
 
-    def read(self) -> bytes:
-        return self._body
+    def read(self, size: int = -1) -> bytes:
+        return self._body if size < 0 else self._body[:size]
 
 
 def test_zarc_modules_have_no_heavy_runtime_imports() -> None:
@@ -99,16 +101,21 @@ def test_guia_solos_ad1_to_ad6_and_calendario_decendios() -> None:
     assert guia[-1].ad_max_mm_cm == Decimal("2.00")
     for prev, curr in pairwise(guia):
         assert prev.ad_max_mm_cm == curr.ad_min_mm_cm
+    assert guia[0].faixa_ad_descricao == "0,34 a < 0,46 mm/cm"
+    assert guia[-1].faixa_ad_descricao == ">= 1,40 mm/cm (referência até 2,00 mm/cm)"
     assert "não substitui análise granulométrica laboratorial" in AVISO_ANALISE_SOLO.lower()
     assert "engenheiro agrônomo" in AVISO_ANALISE_SOLO.lower()
 
     assert len(CALENDARIO_DECENDIOS) == 36
     assert descrever_decendio(1) == "Jan/1º (1-10 jan)"
+    assert descrever_decendio(6) == "Fev/3º (21-28/29 fev)"
     assert descrever_decendio(27) == "Set/3º (21-30 set)"
     assert descrever_decendio(36) == "Dez/3º (21-31 dez)"
     for bad in (0, 37, -1, True):
         with pytest.raises(ValueError, match="Decêndio inválido"):
             descrever_decendio(bad)
+    with pytest.raises(ValueError, match="Decêndio inválido"):
+        descrever_decendio(3.5)  # type: ignore[arg-type]
 
 
 def test_discovery_helpers_manifest_and_culturas() -> None:
@@ -143,6 +150,8 @@ def test_real_offline_zarc_queries_and_zero_floats() -> None:
     assert res_mt.aviso_legal == AVISO_LEGAL_CAMPO
     assert res_mt.aviso_analise_solo == AVISO_ANALISE_SOLO
     assert res_mt.portarias_encontradas
+    assert len(res_mt.culturas_disponiveis_municipio) > 1
+    assert "Soja" in res_mt.culturas_disponiveis_municipio
     assert res_mt.clima_online.status == "desabilitado"
     assert res_mt.atlas_live.status == "desabilitado"
     assert res_mt.historico_climatico.atlas_risco_url == (
@@ -247,7 +256,10 @@ def test_fallback_safra_2025_2026_and_no_records_and_missing_shard(
     assert res_empty.total_janelas == 0
     assert res_empty.janelas == ()
     assert "Soja" in res_empty.culturas_disponiveis_municipio
-    assert any("PROAGRO/PSR" in a for a in res_empty.alertas)
+    assert any(
+        "PROAGRO/PSR" in a and "quando exigida pelas normas aplicáveis" in a
+        for a in res_empty.alertas
+    )
 
     # Shard ausente em modo offline -> degradação graciosa preservando S2iD/AdaptaBrasil.
     monkeypatch.delenv("CAMPO_BR_ZARC_DIR", raising=False)
@@ -529,11 +541,257 @@ def test_atlas_live_national_reader_present_absent_malformed_and_sanitized(
     assert ids == {"CEMADEN_101", "INMET_55"}
     _assert_no_floats(res_ok.atlas_live.model_dump())
 
-    # Deep-link contém estritamente o código IBGE.
+    # Deep-link contém estritamente o código IBGE e rejeita bool/float.
     link = gerar_deeplink_atlas_risco(2611101)
     assert link == "https://vstiago.github.io/atlas-risco-br/#muni=2611101"
     with pytest.raises(ValueError, match="inválido"):
         gerar_deeplink_atlas_risco(True)
+    with pytest.raises(ValueError, match="inválido"):
+        gerar_deeplink_atlas_risco(2611101.5)  # type: ignore[arg-type]
+
+
+def test_open_meteo_blocks_redirects_and_hardens_payload(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("CAMPO_BR_OFFLINE", raising=False)
+
+    # _NoRedirectHandler deve bloquear qualquer 3xx diretamente.
+    handler = _NoRedirectHandler()
+    req = urllib.request.Request("https://api.open-meteo.com/v1/forecast")
+    for redirect_code in (301, 302, 303, 307, 308):
+        with pytest.raises(urllib.error.HTTPError) as exc_info:
+            handler.redirect_request(
+                req,
+                io.BytesIO(b""),
+                redirect_code,
+                "Redirect",
+                {},
+                "http://169.254.169.254/latest/meta-data/",
+            )
+        assert exc_info.value.code == redirect_code
+        assert "bloqueado" in exc_info.value.reason.lower()
+
+    # _default_http_opener constrói opener com _NoRedirectHandler e bloqueia 302.
+    class _Fake302Opener:
+        def open(self, req_obj: urllib.request.Request, timeout: float) -> _FakeResponse:
+            handler.redirect_request(
+                req_obj,
+                io.BytesIO(b""),
+                302,
+                "Found",
+                {},
+                "http://evil.example/",
+            )
+            raise AssertionError("redirect_request deveria ter levantado HTTPError")
+
+    seen_handlers: list[object] = []
+
+    def fake_build_opener(*handlers: object) -> _Fake302Opener:
+        seen_handlers.extend(handlers)
+        return _Fake302Opener()
+
+    monkeypatch.setattr(urllib.request, "build_opener", fake_build_opener)
+    res_redirect = consultar_zarc(
+        ZarcInput(code_muni=2611101, cultura="Manga", incluir_clima_online=True),
+        local_dir=WEB_ZARC_DIR,
+        offline=True,
+    )
+    assert any(isinstance(h, _NoRedirectHandler) for h in seen_handlers)
+    assert res_redirect.clima_online.status == "erro"
+    assert "redirecionamento" in res_redirect.clima_online.mensagem.lower()
+
+    # Payload excedendo limite de bytes -> status='erro'.
+    monkeypatch.setattr(zarc_rules, "_MAX_OPEN_METEO_BYTES", 16)
+
+    @contextmanager
+    def huge_opener(_req: urllib.request.Request, _timeout: float) -> Iterator[_FakeResponse]:
+        yield _FakeResponse(b"x" * 32)
+
+    res_huge = consultar_zarc(
+        ZarcInput(code_muni=2611101, cultura="Manga", incluir_clima_online=True),
+        local_dir=WEB_ZARC_DIR,
+        offline=True,
+        http_opener=huge_opener,
+    )
+    assert res_huge.clima_online.status == "erro"
+    assert "limite" in res_huge.clima_online.mensagem.lower()
+
+    monkeypatch.setattr(zarc_rules, "_MAX_OPEN_METEO_BYTES", 1024 * 1024)
+
+    # 'hourly' ausente -> status='erro'.
+    @contextmanager
+    def no_hourly_opener(_req: urllib.request.Request, _timeout: float) -> Iterator[_FakeResponse]:
+        yield _FakeResponse(b'{"current": {}}')
+
+    res_no_hourly = consultar_zarc(
+        ZarcInput(code_muni=2611101, cultura="Manga", incluir_clima_online=True),
+        local_dir=WEB_ZARC_DIR,
+        offline=True,
+        http_opener=no_hourly_opener,
+    )
+    assert res_no_hourly.clima_online.status == "erro"
+
+    # NaN em JSON -> rejeitado por parse_constant -> status='erro'.
+    @contextmanager
+    def nan_opener(_req: urllib.request.Request, _timeout: float) -> Iterator[_FakeResponse]:
+        yield _FakeResponse(b'{"hourly": {"precipitation": [1.0, NaN]}}')
+
+    res_nan = consultar_zarc(
+        ZarcInput(code_muni=2611101, cultura="Manga", incluir_clima_online=True),
+        local_dir=WEB_ZARC_DIR,
+        offline=True,
+        http_opener=nan_opener,
+    )
+    assert res_nan.clima_online.status == "erro"
+
+    # Valores negativos e booleanos são ignorados sem contaminar a soma.
+    @contextmanager
+    def mixed_opener(_req: urllib.request.Request, _timeout: float) -> Iterator[_FakeResponse]:
+        yield _FakeResponse(b'{"hourly": {"precipitation": [-5.0, true, false, null, 2.5, 1.25]}}')
+
+    res_mixed = consultar_zarc(
+        ZarcInput(code_muni=2611101, cultura="Manga", incluir_clima_online=True),
+        local_dir=WEB_ZARC_DIR,
+        offline=True,
+        http_opener=mixed_opener,
+    )
+    assert res_mixed.clima_online.status == "ok"
+    assert res_mixed.clima_online.chuva_72h_mm == Decimal("3.75")
+    assert res_mixed.clima_online.horas_analisadas == 2
+
+
+def test_atlas_live_hardening_and_alert_id_preservation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # incluir_atlas_live=False não deve ler mesmo com atlas_live_path informado.
+    valid_file = tmp_path / "live.json"
+    valid_file.write_text("{}", encoding="utf-8")
+    res_disabled = consultar_zarc(
+        ZarcInput(code_muni=2611101, cultura="Manga", incluir_atlas_live=False),
+        local_dir=WEB_ZARC_DIR,
+        offline=True,
+        atlas_live_path=valid_file,
+    )
+    assert res_disabled.atlas_live.status == "desabilitado"
+
+    # Travessia '..' bloqueada.
+    traversal_path = tmp_path / "sub" / ".." / "live.json"
+    res_trav = consultar_zarc(
+        ZarcInput(code_muni=2611101, cultura="Manga", incluir_atlas_live=True),
+        local_dir=WEB_ZARC_DIR,
+        offline=True,
+        atlas_live_path=traversal_path,
+    )
+    assert res_trav.atlas_live.status == "erro"
+    assert "travessia" in res_trav.atlas_live.mensagem.lower()
+
+    # Symlink bloqueado.
+    symlink_path = tmp_path / "link.json"
+    symlink_path.symlink_to(valid_file)
+    res_sym = consultar_zarc(
+        ZarcInput(code_muni=2611101, cultura="Manga", incluir_atlas_live=True),
+        local_dir=WEB_ZARC_DIR,
+        offline=True,
+        atlas_live_path=symlink_path,
+    )
+    assert res_sym.atlas_live.status == "erro"
+    assert "symlink" in res_sym.atlas_live.mensagem.lower()
+
+    # Extensão diferente de .json bloqueada.
+    txt_file = tmp_path / "live.txt"
+    txt_file.write_text("{}", encoding="utf-8")
+    res_ext = consultar_zarc(
+        ZarcInput(code_muni=2611101, cultura="Manga", incluir_atlas_live=True),
+        local_dir=WEB_ZARC_DIR,
+        offline=True,
+        atlas_live_path=txt_file,
+    )
+    assert res_ext.atlas_live.status == "erro"
+    assert ".json" in res_ext.atlas_live.mensagem
+
+    # Raiz JSON '[]' (não objeto) -> status='erro'.
+    arr_file = tmp_path / "array.json"
+    arr_file.write_text("[]", encoding="utf-8")
+    res_arr = consultar_zarc(
+        ZarcInput(code_muni=2611101, cultura="Manga", incluir_atlas_live=True),
+        local_dir=WEB_ZARC_DIR,
+        offline=True,
+        atlas_live_path=arr_file,
+    )
+    assert res_arr.atlas_live.status == "erro"
+
+    # Arquivo acima do limite -> status='erro'.
+    monkeypatch.setattr(zarc_rules, "_MAX_ATLAS_LIVE_BYTES", 32)
+    big_file = tmp_path / "big.json"
+    big_file.write_text('{"padding": "' + "a" * 64 + '"}', encoding="utf-8")
+    res_big = consultar_zarc(
+        ZarcInput(code_muni=2611101, cultura="Manga", incluir_atlas_live=True),
+        local_dir=WEB_ZARC_DIR,
+        offline=True,
+        atlas_live_path=big_file,
+    )
+    assert res_big.atlas_live.status == "erro"
+    assert "limite" in res_big.atlas_live.mensagem.lower()
+    monkeypatch.setattr(zarc_rules, "_MAX_ATLAS_LIVE_BYTES", 10 * 1024 * 1024)
+
+    # INMET_20261225001 preservado e PII em generated_at_utc sanitizado (None).
+    live_ids_file = tmp_path / "ids.json"
+    live_ids_file.write_text(
+        json.dumps(
+            {
+                "generated_at_utc": "2026-12-25 CPF 123.456.789-01",
+                "inmet_alerts_by_id": {
+                    "INMET_20261225001": {
+                        "alert_id": "INMET_20261225001",
+                        "agency": "INMET",
+                        "event_type": "Tempestade",
+                        "severity": "high",
+                        "headline": "Tempestade - Alerta Laranja",
+                    },
+                    "BAD_URL": {
+                        "alert_id": "https://evil.example/id",
+                        "agency": "INMET",
+                        "event_type": "Teste",
+                        "severity": "low",
+                        "headline": "Nao deve passar",
+                    },
+                    "BAD_CPF": {
+                        "alert_id": "123.456.789-01",
+                        "agency": "INMET",
+                        "event_type": "Teste",
+                        "severity": "low",
+                        "headline": "Nao deve passar",
+                    },
+                },
+                "inmet_alert_ids_by_muni": {"2611101": ["INMET_20261225001", "BAD_URL", "BAD_CPF"]},
+            }
+        ),
+        encoding="utf-8",
+    )
+    res_ids = consultar_zarc(
+        ZarcInput(code_muni=2611101, cultura="Manga", incluir_atlas_live=True),
+        local_dir=WEB_ZARC_DIR,
+        offline=True,
+        atlas_live_path=live_ids_file,
+    )
+    assert res_ids.atlas_live.status == "ok"
+    assert res_ids.atlas_live.generated_at_utc is None
+    assert [a.alert_id for a in res_ids.atlas_live.alertas] == ["INMET_20261225001"]
+
+
+def test_legacy_soil_and_empty_cultura_validation() -> None:
+    res_leg = consultar_zarc(
+        ZarcInput(code_muni=5107925, solo="1"),
+        local_dir=WEB_ZARC_DIR,
+        offline=True,
+    )
+    assert res_leg.status in {"ok", "fallback_safra_anterior"}
+    assert res_leg.janelas
+    assert all(j.solo_system == "legado" and j.guia_solo_ad is None for j in res_leg.janelas)
+
+    for empty_cult in ("", "   "):
+        with pytest.raises(ValidationError):
+            ZarcInput(code_muni=5107925, cultura=empty_cult)
 
 
 @pytest.mark.parametrize(
