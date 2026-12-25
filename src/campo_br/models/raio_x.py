@@ -140,10 +140,10 @@ class RaioXProdutorInput(StrictInputModel):
         description="Versão normativa TOML opcional (ex.: '2026-12', '2027-01') ou data ISO.",
     )
 
-    @field_validator("cultura_principal", "solo")
+    @field_validator("cultura_principal", "solo", mode="before")
     @classmethod
-    def _reject_control_chars(cls, value: str | None) -> str | None:
-        if value is not None and any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in value):
+    def _reject_control_chars(cls, value: object) -> object:
+        if isinstance(value, str) and any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in value):
             raise ValueError("Caracteres de controle não são permitidos neste campo.")
         return value
 

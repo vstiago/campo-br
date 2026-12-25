@@ -672,13 +672,14 @@ def _build_alerts(
         sev_gs: SeveridadeAlertaRaioX = (
             "medio" if gs.status_elegibilidade == "pendente_confirmacao" else "info"
         )
-        complemento = ""
+        partes_gs: list[str] = []
+        if gs.motivos_inelegibilidade:
+            mot = "; ".join(item.rstrip(".") for item in gs.motivos_inelegibilidade)
+            partes_gs.append(f"Restrições: {mot}.")
         if gs.criterios_pendentes:
             pend = "; ".join(item.rstrip(".") for item in gs.criterios_pendentes)
-            complemento = f" Pendências: {pend}."
-        elif gs.motivos_inelegibilidade:
-            mot = "; ".join(item.rstrip(".") for item in gs.motivos_inelegibilidade)
-            complemento = f" Restrições: {mot}."
+            partes_gs.append(f"Pendências: {pend}.")
+        complemento = f" {' '.join(partes_gs)}" if partes_gs else ""
         alertas.append(
             AlertaRaioX(
                 severidade=sev_gs,
