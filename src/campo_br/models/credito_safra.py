@@ -6,12 +6,15 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, StrictBool, model_validator
 
 from campo_br.core.citations import ActionStep, LegalCitation
 from campo_br.core.money import ZERO
 from campo_br.models._base import StrictInputModel, StrictOutputModel, UfBrasil
 from campo_br.models.terra_itr import CodeMuniInput, StrictDecimalInput
+
+_MAX_VALOR_BRL = Decimal("1000000000000.00")  # R$ 1 trilhão
+_MAX_AREA_HA = Decimal("100000000.00")  # 100 milhões de hectares
 
 EnquadramentoPlanoSafra = Literal["pronaf", "pronamp", "empresarial"]
 SistemaAmortizacao = Literal["sac", "price"]
@@ -30,10 +33,12 @@ class CreditoSafraInput(StrictInputModel):
     code_muni: CodeMuniInput = Field(description="Código IBGE municipal de 7 dígitos.")
     area_total_ha: StrictDecimalInput = Field(
         gt=0,
+        le=_MAX_AREA_HA,
         description="Área total do imóvel rural em hectares (> 0).",
     )
     renda_bruta_anual_brl: StrictDecimalInput = Field(
         ge=0,
+        le=_MAX_VALOR_BRL,
         description="Renda Bruta Anual (RBA) total estimada ou apurada em R$ (>= 0).",
     )
     pct_renda_agropecuaria: StrictDecimalInput = Field(
@@ -43,18 +48,18 @@ class CreditoSafraInput(StrictInputModel):
             "Percentual da renda bruta anual originado da atividade agropecuária (0 a 100%)."
         ),
     )
-    possui_caf_ativo: bool = Field(
+    possui_caf_ativo: StrictBool = Field(
         default=False,
         description=(
-            "Indica apenas se o produtor possui CAF/DAP ativo (booleano). "
+            "Indica apenas se o produtor possui CAF/DAP ativo (booleano estrito). "
             "Nunca informe o número do documento."
         ),
     )
-    possui_car_validado: bool = Field(
+    possui_car_validado: StrictBool = Field(
         default=False,
         description=(
             "Indica se o imóvel possui CAR regular/analisado e validado para fins "
-            "de desconto sustentável no Plano Safra."
+            "de desconto sustentável no Plano Safra (booleano estrito)."
         ),
     )
     adota_praticas_sustentaveis: bool = Field(
@@ -78,6 +83,7 @@ class CreditoSafraInput(StrictInputModel):
     valor_financiado_brl: StrictDecimalInput = Field(
         default=ZERO,
         ge=0,
+        le=_MAX_VALOR_BRL,
         description="Valor principal financiado em R$ (>= 0).",
     )
     sistema_amortizacao: SistemaAmortizacao = Field(
@@ -125,6 +131,7 @@ class CreditoSafraInput(StrictInputModel):
     proagro_valor_custeio_brl: StrictDecimalInput | None = Field(
         default=None,
         ge=0,
+        le=_MAX_VALOR_BRL,
         description=(
             "Valor de custeio coberto para estimativa do adicional PROAGRO em R$. "
             "Quando None, utiliza valor_financiado_brl."
@@ -165,6 +172,7 @@ class CreditoSafraInput(StrictInputModel):
     area_plantada_garantia_safra_ha: StrictDecimalInput | None = Field(
         default=None,
         gt=0,
+        le=_MAX_AREA_HA,
         description=(
             "Área plantada com culturas cobertas pelo Garantia-Safra em hectares (> 0). "
             "Quando None, a elegibilidade de área plantada fica pendente de confirmação."
@@ -173,6 +181,7 @@ class CreditoSafraInput(StrictInputModel):
     renda_familiar_mensal_brl: StrictDecimalInput | None = Field(
         default=None,
         ge=0,
+        le=_MAX_VALOR_BRL,
         description=(
             "Renda familiar mensal bruta total em R$ (>= 0), incluindo eventual "
             "aposentadoria rural informada em aposentadoria_rural_mensal_brl."
@@ -181,6 +190,7 @@ class CreditoSafraInput(StrictInputModel):
     aposentadoria_rural_mensal_brl: StrictDecimalInput = Field(
         default=ZERO,
         ge=0,
+        le=_MAX_VALOR_BRL,
         description=(
             "Parcela da renda familiar mensal oriunda de aposentadoria ou benefício "
             "previdenciário rural em R$, excluída do teto de 1,5 SM do Garantia-Safra."

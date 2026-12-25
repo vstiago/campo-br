@@ -200,6 +200,24 @@ _PROHIBITED_KEY_TOKENS: frozenset[str] = frozenset(
     }
 )
 
+# Flags booleanas que mencionam termos regulados sem carregar identificadores reais.
+_ALLOWED_BOOLEAN_COMPOSITE_KEYS: frozenset[str] = frozenset(
+    {
+        # Flag booleana de requisito legal da imunidade do ITR (CF art. 153, § 4º, II).
+        "exploracao_proprietario_ou_familia",
+        # Flags booleanas do Plano Safra (WBS 3.4); nunca contêm número de CAF/DAP nem código CAR.
+        "possui_caf_ativo",
+        "possui_car_validado",
+    }
+)
+
+_ALLOWED_OPTIONAL_BOOLEAN_COMPOSITE_KEYS: frozenset[str] = frozenset(
+    {
+        # Flag booleana opcional da macrorregião legal "Polígono das Secas" (Lei nº 9.393/1996).
+        "imovel_em_poligono_secas",
+    }
+)
+
 _ALLOWED_COMPOSITE_KEYS: frozenset[str] = frozenset(
     {
         "centroid_lat",
@@ -208,15 +226,8 @@ _ALLOWED_COMPOSITE_KEYS: frozenset[str] = frozenset(
         "lon_centroide",
         "centroide_lat",
         "centroide_lon",
-        # Flag booleana da macrorregião legal "Polígono das Secas" (Lei nº 9.393/1996, art. 2º),
-        # não representa geometria/polígono de propriedade privada.
-        "imovel_em_poligono_secas",
-        # Flag booleana de requisito legal da imunidade do ITR (CF art. 153, § 4º, II),
-        # não contém nome nem identificador pessoal do proprietário.
-        "exploracao_proprietario_ou_familia",
-        # Flags booleanas do Plano Safra (WBS 3.4); nunca contêm número de CAF/DAP nem código CAR.
-        "possui_caf_ativo",
-        "possui_car_validado",
+        *_ALLOWED_BOOLEAN_COMPOSITE_KEYS,
+        *_ALLOWED_OPTIONAL_BOOLEAN_COMPOSITE_KEYS,
     }
 )
 
@@ -413,6 +424,21 @@ def _scan_value(value: Any) -> None:
             _scan_value(item)
     elif isinstance(value, Mapping):
         for key, item in value.items():
+            normalized_key = _normalize_key(key)
+            if normalized_key in _ALLOWED_BOOLEAN_COMPOSITE_KEYS:
+                if not isinstance(item, bool):
+                    raise ValueError(
+                        f"Campo booleano rejeitado pela política Zero-PII: '{key}' "
+                        "aceita exclusivamente True ou False (nunca número ou código)."
+                    )
+                continue
+            if normalized_key in _ALLOWED_OPTIONAL_BOOLEAN_COMPOSITE_KEYS:
+                if item is not None and not isinstance(item, bool):
+                    raise ValueError(
+                        f"Campo booleano rejeitado pela política Zero-PII: '{key}' "
+                        "aceita exclusivamente True, False ou None."
+                    )
+                continue
             if _is_prohibited_key(key):
                 raise ValueError(
                     f"Campo identificador rejeitado pela política Zero-PII: '{key}'. "

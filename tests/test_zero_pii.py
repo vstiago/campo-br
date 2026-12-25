@@ -201,6 +201,37 @@ def test_assert_no_pii_in_mapping_allows_safe_keys(safe_key: str) -> None:
     assert_no_pii_in_mapping({safe_key: "valor-seguro"})
 
 
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"possui_caf_ativo": "12345"},
+        {"possui_caf_ativo": 1},
+        {"possui_caf_ativo": None},
+        {"possui_car_validado": 987654},
+        {"possui_car_validado": "true"},
+        {"exploracao_proprietario_ou_familia": "sim"},
+        {"exploracao_proprietario_ou_familia": 0},
+        {"imovel_em_poligono_secas": "true"},
+        {"imovel_em_poligono_secas": 1},
+    ],
+)
+def test_allowlisted_boolean_keys_reject_non_bool_values(payload: dict[str, Any]) -> None:
+    with pytest.raises(ValueError, match="Zero-PII"):
+        assert_no_pii_in_mapping(payload)
+
+
+def test_allowlisted_boolean_keys_accept_strict_bools() -> None:
+    assert_no_pii_in_mapping(
+        {
+            "possui_caf_ativo": True,
+            "possui_car_validado": False,
+            "exploracao_proprietario_ou_familia": True,
+            "imovel_em_poligono_secas": None,
+        }
+    )
+    assert_no_pii_in_mapping({"imovel_em_poligono_secas": True})
+
+
 def test_assert_no_pii_in_mapping_scans_nested_structures() -> None:
     nested: dict[str, Any] = {
         "perfil": {
