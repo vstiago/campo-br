@@ -1,0 +1,69 @@
+# campo-br
+
+> Ferramentas determinísticas, 100% offline-first (PWA), sem cadastro e gratuitas para o produtor rural brasileiro.
+
+URL: https://vstiago.github.io/campo-br/
+Repositório: https://github.com/vstiago/campo-br
+Licença: MIT
+
+## Calculadoras
+- [Raio-X do Produtor Rural 60s](https://vstiago.github.io/campo-br/raio-x/): Diagnóstico gratuito, offline e sem cadastro integrando módulos fiscais, FUNRURAL 2027, Reforma Tributária (LC 214), Plano Safra 2026/27 e risco climático.
+- [ZARC 2026/27 & Risco Climático](https://vstiago.github.io/campo-br/zarc/): Consulte offline os 36 decêndios do ZARC 2026/27 por município, cultura e solo (AD1-AD6), histórico S2iD/DOU de estiagem e projeções AdaptaBrasil 2030/2050.
+- [FUNRURAL 2027 (Comercialização x Folha)](https://vstiago.github.io/campo-br/funrural/): Compare comercialização e folha no ano híbrido 2027 (LC 224 jan-fev e LC 239 mar-dez provisório), manutenção do SENAR e prazo irretratável até 19/02/2027.
+- [Reforma Tributária Rural (LC 214/2025)](https://vstiago.github.io/campo-br/reforma-rural/): Simule o corte de R$ 3,6 milhões/ano, dispensa de CNPJ técnico PF até 2028, adiamento STF 2027 e crédito presumido CP = VO x C / (1 + C).
+- [Plano Safra 2026/27, PROAGRO & Garantia-Safra](https://vstiago.github.io/campo-br/credito-safra/): Enquadramento PRONAF/PRONAMP/Empresarial, descontos sustentáveis, simulador SAC e Price com carência, checklist PROAGRO e Garantia-Safra (gatilho 40%).
+- [Terra, ITR, Módulos Fiscais & Reserva Legal](https://vstiago.github.io/campo-br/terra-itr/): Converta hectares em módulos fiscais nos 5.573 municípios IBGE, verifique imunidade de pequena gleba (30/50/100 ha), Reserva Legal e matriz 6x5 do ITR.
+
+## Dados públicos e integridade
+- Base municipal offline com 5.573 municípios IBGE (Módulos Fiscais INCRA, Biomas, Amazônia Legal, SUDENE/Semiárido, S2iD/DOU e AdaptaBrasil).
+- 27 shards estaduais do ZARC 2026/27 (MAPA CC-BY) verificados via SHA-256 antes da descompressão.
+- Versões normativas: 2026-12 e 2027-01 (provisório onde pendente de ato).
+
+## Detalhamento técnico e legal
+
+### Raio-X do Produtor Rural 60s
+Rota: https://vstiago.github.io/campo-br/raio-x/
+Descrição: Diagnóstico gratuito, offline e sem cadastro integrando módulos fiscais, FUNRURAL 2027, Reforma Tributária (LC 214), Plano Safra 2026/27 e risco climático.
+Base normativa: Lei nº 9.393/1996, Lei nº 12.651/2012, LC nº 214/2025, LC nº 224/2025, LC nº 239/2026 e Resoluções CMN nº 5.314/5.315/5.324/2026.
+- **P:** Como funciona a trilha adaptativa no Raio-X? **R:** O motor analisa área em módulos fiscais, receita bruta anual e perfil jurídico para sugerir a trilha Familiar (PRONAF) ou Médio/Empresarial.
+- **P:** O link de compartilhamento #s= expõe meus dados pessoais? **R:** Não. Ele armazena apenas o código IBGE do município e parâmetros numéricos anônimos no fragmento local da URL, nunca enviados ao servidor.
+
+### ZARC 2026/27 & Risco Climático
+Rota: https://vstiago.github.io/campo-br/zarc/
+Descrição: Consulte offline os 36 decêndios do ZARC 2026/27 por município, cultura e solo (AD1-AD6), histórico S2iD/DOU de estiagem e projeções AdaptaBrasil 2030/2050.
+Base normativa: Dados Abertos MAPA (Tábua de Risco ZARC, CC-BY), IN SPA/MAPA nº 1/2022 e histórico S2iD/DOU + AdaptaBrasil (via atlas-risco-br).
+- **P:** O guia de solos AD1-AD6 substitui análise de laboratório? **R:** Não. O enquadramento técnico oficial no ZARC exige análise granulométrica laboratorial e orientação de engenheiro agrônomo.
+- **P:** Por que o shard do meu estado só baixa na primeira consulta? **R:** Para manter o primeiro acesso ultraleve, cada shard estadual (zarc-UF.json.gz) é baixado sob demanda, conferido via SHA-256 e salvo em cache offline.
+
+### FUNRURAL 2027 (Comercialização x Folha)
+Rota: https://vstiago.github.io/campo-br/funrural/
+Descrição: Compare comercialização e folha no ano híbrido 2027 (LC 224 jan-fev e LC 239 mar-dez provisório), manutenção do SENAR e prazo irretratável até 19/02/2027.
+Base normativa: Lei nº 8.212/1991, Lei nº 8.870/1994, Lei nº 9.528/1997, Lei nº 13.606/2018, LC nº 224/2025, IN RFB nº 2.321/2026 e LC nº 239/2026 (provisória).
+- **P:** O Segurado Especial pode optar pela folha de pagamento? **R:** Não. O Segurado Especial recolhe exclusivamente sobre a comercialização (1,50% fixo) e não possui opção pela folha.
+- **P:** Na opção pela folha, deixo de pagar o SENAR? **R:** Não. Tanto na PF quanto na PJ rural, a opção anual irretratável substitui apenas Previdência + RAT; o SENAR permanece sobre a comercialização.
+
+### Reforma Tributária Rural (LC 214/2025)
+Rota: https://vstiago.github.io/campo-br/reforma-rural/
+Descrição: Simule o corte de R$ 3,6 milhões/ano, dispensa de CNPJ técnico PF até 2028, adiamento STF 2027 e crédito presumido CP = VO x C / (1 + C).
+Base normativa: EC nº 132/2023, LC nº 214/2025 (arts. 164-168), Decreto nº 12.955/2026, Res. Senado nº 61/2026 e Acordo STF de 21/12/2026 (provisório).
+- **P:** Qual é a fórmula exata do crédito presumido do comprador PJ? **R:** Pelo art. 168 da LC nº 214/2025, CP = VO x C / (1 + C), calculado sem arredondamento intermediário e arredondado apenas no resultado em reais.
+- **P:** PF abaixo de R$ 3,6 milhões precisa de CNPJ técnico em 2027? **R:** Não, caso permaneça fora do regime regular. A dispensa do CNPJ técnico para PF não contribuinte vai até 31/12/2028.
+
+### Plano Safra 2026/27, PROAGRO & Garantia-Safra
+Rota: https://vstiago.github.io/campo-br/credito-safra/
+Descrição: Enquadramento PRONAF/PRONAMP/Empresarial, descontos sustentáveis, simulador SAC e Price com carência, checklist PROAGRO e Garantia-Safra (gatilho 40%).
+Base normativa: Lei nº 11.326/2006, Res. CMN nº 5.314/5.315/5.324/2026, Lei nº 10.420/2002, Lei nº 15.236/2025 e Decreto nº 12.889/2026.
+- **P:** Qual é o gatilho de perda do Garantia-Safra 2026/27? **R:** A Lei nº 15.236/2025 reduziu o gatilho municipal de perda de 50% para 40%, mantendo área plantada de 0,6 a 5,0 ha e imóvel até 4 módulos fiscais.
+- **P:** A aposentadoria rural entra no limite de renda do Garantia-Safra? **R:** Não. O teto de 1,5 salário mínimo mensal exclui a aposentadoria rural da renda familiar considerada.
+
+### Terra, ITR, Módulos Fiscais & Reserva Legal
+Rota: https://vstiago.github.io/campo-br/terra-itr/
+Descrição: Converta hectares em módulos fiscais nos 5.573 municípios IBGE, verifique imunidade de pequena gleba (30/50/100 ha), Reserva Legal e matriz 6x5 do ITR.
+Base normativa: CF/1988 art. 153 § 4º II, Lei nº 9.393/1996, Lei nº 4.504/1964, Lei nº 8.629/1993 e Lei nº 12.651/2012 (arts. 12 e 67).
+- **P:** Quando a pequena gleba rural é imune ao ITR? **R:** Quando o imóvel respeita o limite regional (30, 50 ou 100 ha), é explorado pelo proprietário ou família e o titular não possui outro imóvel rural.
+- **P:** Como funciona a consolidação do art. 67 do Código Florestal? **R:** Imóveis com até 4 módulos fiscais em 22/07/2008 podem constituir a Reserva Legal com a vegetação nativa existente naquela data.
+
+## Política de privacidade e aritmética exata
+- Nenhum dado pessoal ou fundiário (CPF, CNPJ, CAR, CCIR, NIRF/CIB, CAF/DAP, matrícula ou coordenadas privadas) é aceito ou transmitido.
+- Cálculos executados com Decimal (Python) e BigInt (JavaScript) sem float.
+- Aviso: não substitui engenheiro agrônomo, contador rural, EMATER/ATER ou instituição financeira.

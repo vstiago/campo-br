@@ -1,0 +1,501 @@
+"""Constrói páginas SEO estáticas, cartões OG (1200x630), sitemap, 404, robots e llms.txt."""
+
+from __future__ import annotations
+
+import html as html_lib
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Final
+
+from ecobr_kit.audit import WebAuditConfig, audit_web_dir
+from ecobr_kit.og_cards import OgCardSpec, inspect_png_dimensions, render_og_card_png
+from ecobr_kit.web_builder import (
+    NotFoundLink,
+    NotFoundPageConfig,
+    SitemapEntry,
+    check_balanced_tags,
+    render_404_html,
+    render_sitemap_xml,
+    replace_element_inner_html,
+    rewrite_relative_asset_urls,
+)
+
+ROOT = Path(__file__).resolve().parent.parent
+WEB_DIR = ROOT / "web"
+OG_DIR = WEB_DIR / "og"
+BASE_URL: Final[str] = "https://vstiago.github.io/campo-br"
+SITEMAP_LASTMOD: Final[str] = "2026-12-25"
+CSP_CONTENT: Final[str] = (
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+    "font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com; "
+    "base-uri 'self'; form-action 'self'"
+)
+
+ACCENT_HEX: Final[str] = "#8a5a12"
+ACCENT_SOFT_HEX: Final[str] = "#fbf3e4"
+ACCENT_INK_HEX: Final[str] = "#5c3b09"
+
+
+@dataclass(frozen=True, slots=True)
+class RouteSpec:
+    slug: str
+    short_title: str
+    category: str
+    title: str
+    description: str
+    hero_title: str
+    hero_description: str
+    pills: tuple[str, ...]
+    legal_summary: str
+    faqs: tuple[tuple[str, str], ...]
+
+
+ROUTES: Final[tuple[RouteSpec, ...]] = (
+    RouteSpec(
+        slug="raio-x",
+        short_title="Raio-X do Produtor Rural 60s",
+        category="Diagnóstico Integrado",
+        title="Raio-X do Produtor Rural em 60s — campo-br",
+        description=(
+            "Diagnóstico gratuito, offline e sem cadastro integrando módulos fiscais, "
+            "FUNRURAL 2027, Reforma Tributária (LC 214), Plano Safra 2026/27 e risco climático."
+        ),
+        hero_title="Raio-X completo da propriedade rural em 60 segundos",
+        hero_description=(
+            "Consolida os 5 motores do campo-br com alertas priorizados por prazo e severidade, "
+            "trilha adaptativa (Familiar, Médio/Empresarial ou Técnico) e link seguro #s=."
+        ),
+        pills=("5 Módulos Integrados", "Trilha Adaptativa", "Link Seguro #s="),
+        legal_summary=(
+            "Lei nº 9.393/1996, Lei nº 12.651/2012, LC nº 214/2025, LC nº 224/2025, "
+            "LC nº 239/2026 e Resoluções CMN nº 5.314/5.315/5.324/2026."
+        ),
+        faqs=(
+            (
+                "Como funciona a trilha adaptativa no Raio-X?",
+                "O motor analisa área em módulos fiscais, receita bruta anual e perfil jurídico "
+                "para sugerir a trilha Familiar (PRONAF) ou Médio/Empresarial.",
+            ),
+            (
+                "O link de compartilhamento #s= expõe meus dados pessoais?",
+                "Não. Ele armazena apenas o código IBGE do município e parâmetros numéricos "
+                "anônimos no fragmento local da URL, nunca enviados ao servidor.",
+            ),
+        ),
+    ),
+    RouteSpec(
+        slug="zarc",
+        short_title="ZARC 2026/27 & Risco Climático",
+        category="Agronomia & Clima",
+        title="ZARC 2026/2027, Solos AD1-AD6 e Risco Climático — campo-br",
+        description=(
+            "Consulte offline os 36 decêndios do ZARC 2026/27 por município, cultura e solo "
+            "(AD1-AD6), histórico S2iD/DOU de estiagem e projeções AdaptaBrasil 2030/2050."
+        ),
+        hero_title="ZARC 2026/2027 e histórico climático municipal",
+        hero_description=(
+            "Janelas de plantio de 36 decêndios (riscos 20%, 30% e 40%), guia educativo "
+            "de solos AD1-AD6 e decretos S2iD/DOU de estiagem e excesso hídrico."
+        ),
+        pills=("27 Shards SHA-256", "36 Decêndios", "Solos AD1-AD6"),
+        legal_summary=(
+            "Dados Abertos MAPA (Tábua de Risco ZARC, CC-BY), IN SPA/MAPA nº 1/2022 "
+            "e histórico S2iD/DOU + AdaptaBrasil (via atlas-risco-br)."
+        ),
+        faqs=(
+            (
+                "O guia de solos AD1-AD6 substitui análise de laboratório?",
+                "Não. O enquadramento técnico oficial no ZARC exige análise granulométrica "
+                "laboratorial e orientação de engenheiro agrônomo.",
+            ),
+            (
+                "Por que o shard do meu estado só baixa na primeira consulta?",
+                "Para manter o primeiro acesso ultraleve, cada shard estadual (zarc-UF.json.gz) "
+                "é baixado sob demanda, conferido via SHA-256 e salvo em cache offline.",
+            ),
+        ),
+    ),
+    RouteSpec(
+        slug="funrural",
+        short_title="FUNRURAL 2027 (Comercialização x Folha)",
+        category="Tributação Rural",
+        title="Comparador FUNRURAL 2027: Comercialização vs. Folha — campo-br",
+        description=(
+            "Compare comercialização e folha no ano híbrido 2027 (LC 224 jan-fev e LC 239 "
+            "mar-dez provisório), manutenção do SENAR e prazo irretratável até 19/02/2027."
+        ),
+        hero_title="FUNRURAL 2027 — Comparador anual irretratável",
+        hero_description=(
+            "Avalie PF contribuinte individual, PJ rural e Segurado Especial com ponderação "
+            "sazonal, SENAR mantido sobre a comercialização e ponto de equilíbrio da folha."
+        ),
+        pills=("Ano Híbrido 2027", "Prazo 19/02/2027", "SENAR Mantido"),
+        legal_summary=(
+            "Lei nº 8.212/1991, Lei nº 8.870/1994, Lei nº 9.528/1997, Lei nº 13.606/2018, "
+            "LC nº 224/2025, IN RFB nº 2.321/2026 e LC nº 239/2026 (provisória)."
+        ),
+        faqs=(
+            (
+                "O Segurado Especial pode optar pela folha de pagamento?",
+                "Não. O Segurado Especial recolhe exclusivamente sobre a comercialização "
+                "(1,50% fixo) e não possui opção pela folha.",
+            ),
+            (
+                "Na opção pela folha, deixo de pagar o SENAR?",
+                "Não. Tanto na PF quanto na PJ rural, a opção anual irretratável substitui "
+                "apenas Previdência + RAT; o SENAR permanece sobre a comercialização.",
+            ),
+        ),
+    ),
+    RouteSpec(
+        slug="reforma-rural",
+        short_title="Reforma Tributária Rural (LC 214/2025)",
+        category="Reforma 2027",
+        title="Reforma Tributária no Campo (LC nº 214/2025) — campo-br",
+        description=(
+            "Simule o corte de R$ 3,6 milhões/ano, dispensa de CNPJ técnico PF até 2028, "
+            "adiamento STF 2027 e crédito presumido CP = VO x C / (1 + C)."
+        ),
+        hero_title="Reforma Tributária 2027 no Campo (IBS / CBS)",
+        hero_description=(
+            "Verifique enquadramento no art. 164 da LC nº 214/2025, crédito presumido "
+            "do comprador PJ (art. 168) e simulador de opção voluntária pelo regime regular."
+        ),
+        pills=("Corte R$ 3,6M/ano", "Crédito Presumido", "Acordo STF Prov."),
+        legal_summary=(
+            "EC nº 132/2023, LC nº 214/2025 (arts. 164-168), Decreto nº 12.955/2026, "
+            "Res. Senado nº 61/2026 e Acordo STF de 21/12/2026 (provisório)."
+        ),
+        faqs=(
+            (
+                "Qual é a fórmula exata do crédito presumido do comprador PJ?",
+                "Pelo art. 168 da LC nº 214/2025, CP = VO x C / (1 + C), calculado sem "
+                "arredondamento intermediário e arredondado apenas no resultado em reais.",
+            ),
+            (
+                "PF abaixo de R$ 3,6 milhões precisa de CNPJ técnico em 2027?",
+                "Não, caso permaneça fora do regime regular. A dispensa do CNPJ técnico "
+                "para PF não contribuinte vai até 31/12/2028.",
+            ),
+        ),
+    ),
+    RouteSpec(
+        slug="credito-safra",
+        short_title="Plano Safra 2026/27, PROAGRO & Garantia-Safra",
+        category="Crédito & Seguro",
+        title="Plano Safra 2026/27, SAC/Price, PROAGRO e Garantia-Safra — campo-br",
+        description=(
+            "Enquadramento PRONAF/PRONAMP/Empresarial, descontos sustentáveis, simulador "
+            "SAC e Price com carência, checklist PROAGRO e Garantia-Safra (gatilho 40%)."
+        ),
+        hero_title="Crédito Rural, PROAGRO e Garantia-Safra 2026/2027",
+        hero_description=(
+            "Simulação exata com juros compostos equivalentes em BigInt, carência (pagar ou "
+            "capitalizar), descontos sustentáveis e elegibilidade municipal SUDENE/AM."
+        ),
+        pills=("PRONAF / PRONAMP", "SAC & Price Exato", "Garantia-Safra 40%"),
+        legal_summary=(
+            "Lei nº 11.326/2006, Res. CMN nº 5.314/5.315/5.324/2026, Lei nº 10.420/2002, "
+            "Lei nº 15.236/2025 e Decreto nº 12.889/2026."
+        ),
+        faqs=(
+            (
+                "Qual é o gatilho de perda do Garantia-Safra 2026/27?",
+                "A Lei nº 15.236/2025 reduziu o gatilho municipal de perda de 50% para 40%, "
+                "mantendo área plantada de 0,6 a 5,0 ha e imóvel até 4 módulos fiscais.",
+            ),
+            (
+                "A aposentadoria rural entra no limite de renda do Garantia-Safra?",
+                "Não. O teto de 1,5 salário mínimo mensal exclui a aposentadoria rural "
+                "da renda familiar considerada.",
+            ),
+        ),
+    ),
+    RouteSpec(
+        slug="terra-itr",
+        short_title="Terra, ITR, Módulos Fiscais & Reserva Legal",
+        category="Fundiário & Ambiental",
+        title="Calculadora de ITR, Módulos Fiscais e Reserva Legal — campo-br",
+        description=(
+            "Converta hectares em módulos fiscais nos 5.573 municípios IBGE, verifique "
+            "imunidade de pequena gleba (30/50/100 ha), Reserva Legal e matriz 6x5 do ITR."
+        ),
+        hero_title="Terra, ITR, Módulos Fiscais e Código Florestal",
+        hero_description=(
+            "Cálculo exato de porte fundiário, VTNt, Grau de Utilização, imposto mínimo "
+            "de R$ 10,00 e elegibilidade ao art. 67 do Código Florestal (≤ 4 MF)."
+        ),
+        pills=("5.573 Municípios", "Matriz ITR 6x5", "Art. 67 RL"),
+        legal_summary=(
+            "CF/1988 art. 153 § 4º II, Lei nº 9.393/1996, Lei nº 4.504/1964, "
+            "Lei nº 8.629/1993 e Lei nº 12.651/2012 (arts. 12 e 67)."
+        ),
+        faqs=(
+            (
+                "Quando a pequena gleba rural é imune ao ITR?",
+                "Quando o imóvel respeita o limite regional (30, 50 ou 100 ha), é explorado "
+                "pelo proprietário ou família e o titular não possui outro imóvel rural.",
+            ),
+            (
+                "Como funciona a consolidação do art. 67 do Código Florestal?",
+                "Imóveis com até 4 módulos fiscais em 22/07/2008 podem constituir a Reserva "
+                "Legal com a vegetação nativa existente naquela data.",
+            ),
+        ),
+    ),
+)
+
+
+def _replace_meta_tag(html_text: str, pattern: str, replacement: str) -> str:
+    return re.sub(pattern, replacement, html_text, count=1, flags=re.IGNORECASE)
+
+
+def _render_faq_html(route: RouteSpec) -> str:
+    items = [f"<h2>Perguntas frequentes — {html_lib.escape(route.short_title)}</h2>"]
+    for q, a in route.faqs:
+        items.append(
+            f"<details><summary>{html_lib.escape(q)}</summary><p>{html_lib.escape(a)}</p></details>"
+        )
+    items.append(
+        f'<p class="small-muted mt-md"><strong>Base normativa:</strong> '
+        f"{html_lib.escape(route.legal_summary)}</p>"
+    )
+    return "".join(items)
+
+
+def _build_route_html(base_html: str, route: RouteSpec) -> str:
+    url = f"{BASE_URL}/{route.slug}/"
+    og_url = f"{BASE_URL}/og/{route.slug}.png"
+    out = rewrite_relative_asset_urls(base_html, prefix="../")
+    out = out.replace('data-initial-tab="raio-x"', f'data-initial-tab="{route.slug}"', 1)
+    out = _replace_meta_tag(
+        out, r"<title>.*?</title>", f"<title>{html_lib.escape(route.title)}</title>"
+    )
+    out = _replace_meta_tag(
+        out,
+        r'<meta\s+name="description"\s+content="[^"]*"\s*/>',
+        f'<meta name="description" content="{html_lib.escape(route.description, quote=True)}" />',
+    )
+    out = _replace_meta_tag(
+        out,
+        r'<link\s+rel="canonical"\s+href="[^"]*"\s*/>',
+        f'<link rel="canonical" href="{html_lib.escape(url, quote=True)}" />',
+    )
+    out = _replace_meta_tag(
+        out,
+        r'<meta\s+property="og:title"\s+content="[^"]*"\s*/>',
+        f'<meta property="og:title" content="{html_lib.escape(route.title, quote=True)}" />',
+    )
+    esc_desc = html_lib.escape(route.description, quote=True)
+    out = _replace_meta_tag(
+        out,
+        r'<meta\s+property="og:description"\s+content="[^"]*"\s*/>',
+        f'<meta property="og:description" content="{esc_desc}" />',
+    )
+    out = _replace_meta_tag(
+        out,
+        r'<meta\s+property="og:url"\s+content="[^"]*"\s*/>',
+        f'<meta property="og:url" content="{html_lib.escape(url, quote=True)}" />',
+    )
+    out = _replace_meta_tag(
+        out,
+        r'<meta\s+property="og:image"\s+content="[^"]*"\s*/>',
+        f'<meta property="og:image" content="{html_lib.escape(og_url, quote=True)}" />',
+    )
+    out = replace_element_inner_html(out, "hero-title", html_lib.escape(route.hero_title))
+    out = replace_element_inner_html(
+        out, "hero-description", html_lib.escape(route.hero_description)
+    )
+    out = replace_element_inner_html(out, "seo-faq-block", _render_faq_html(route))
+
+    # Atualiza estado inicial das abas para SSR consistente
+    out = out.replace('aria-selected="true"', 'aria-selected="false"')
+    out = out.replace(
+        f'data-tab="{route.slug}" aria-selected="false"',
+        f'data-tab="{route.slug}" aria-selected="true"',
+    )
+    return out
+
+
+def _generate_og_images() -> list[Path]:
+    OG_DIR.mkdir(parents=True, exist_ok=True)
+    generated: list[Path] = []
+    home_spec = OgCardSpec(
+        slug="home",
+        title="campo-br — Calculadoras do Produtor Rural",
+        subtitle=(
+            "Raio-X 60s, ZARC 2026/27, FUNRURAL 2027, Reforma Tributária (LC 214), "
+            "Plano Safra/PROAGRO/Garantia-Safra e Terra/ITR — offline e sem cadastro."
+        ),
+        category="Ecossistema Aberto BR",
+        pills=("100% Offline", "5.573 Municípios", "27 Shards ZARC"),
+        brand_name="campo-br",
+        accent_hex=ACCENT_HEX,
+        accent_soft_hex=ACCENT_SOFT_HEX,
+        accent_ink_hex=ACCENT_INK_HEX,
+        badge_text="100% no aparelho · Sem cadastro",
+        emblem_letter="C",
+    )
+    home_png = render_og_card_png(home_spec)
+    home_path = WEB_DIR / "og-image.png"
+    home_path.write_bytes(home_png)
+    generated.append(home_path)
+
+    for route in ROUTES:
+        spec = OgCardSpec(
+            slug=route.slug,
+            title=route.short_title,
+            subtitle=route.description,
+            category=route.category,
+            pills=route.pills,
+            brand_name="campo-br",
+            accent_hex=ACCENT_HEX,
+            accent_soft_hex=ACCENT_SOFT_HEX,
+            accent_ink_hex=ACCENT_INK_HEX,
+            badge_text="100% no aparelho · Sem cadastro",
+            emblem_letter="C",
+        )
+        dest = OG_DIR / f"{route.slug}.png"
+        dest.write_bytes(render_og_card_png(spec))
+        w, h = inspect_png_dimensions(dest)
+        if (w, h) != (1200, 630):
+            raise RuntimeError(f"Dimensão OG inesperada em {dest}: {w}x{h}")
+        generated.append(dest)
+    return generated
+
+
+def _build_llms_txt() -> str:
+    lines = [
+        "# campo-br",
+        "",
+        "> Ferramentas determinísticas, 100% offline-first (PWA), sem cadastro e gratuitas "
+        "para o produtor rural brasileiro.",
+        "",
+        f"URL: {BASE_URL}/",
+        "Repositório: https://github.com/vstiago/campo-br",
+        "Licença: MIT",
+        "",
+        "## Calculadoras",
+    ]
+    for route in ROUTES:
+        lines.append(f"- [{route.short_title}]({BASE_URL}/{route.slug}/): {route.description}")
+    lines.extend(
+        [
+            "",
+            "## Dados públicos e integridade",
+            "- Base municipal offline com 5.573 municípios IBGE (Módulos Fiscais INCRA, "
+            "Biomas, Amazônia Legal, SUDENE/Semiárido, S2iD/DOU e AdaptaBrasil).",
+            "- 27 shards estaduais do ZARC 2026/27 (MAPA CC-BY) verificados via SHA-256 "
+            "antes da descompressão.",
+            "- Versões normativas: 2026-12 e 2027-01 (provisório onde pendente de ato).",
+        ]
+    )
+    return "\n".join(lines) + "\n"
+
+
+def _build_llms_full_txt() -> str:
+    sections = [_build_llms_txt().rstrip(), "", "## Detalhamento técnico e legal"]
+    for route in ROUTES:
+        sections.extend(
+            [
+                "",
+                f"### {route.short_title}",
+                f"Rota: {BASE_URL}/{route.slug}/",
+                f"Descrição: {route.description}",
+                f"Base normativa: {route.legal_summary}",
+            ]
+        )
+        for q, a in route.faqs:
+            sections.append(f"- **P:** {q} **R:** {a}")
+    sections.extend(
+        [
+            "",
+            "## Política de privacidade e aritmética exata",
+            "- Nenhum dado pessoal ou fundiário (CPF, CNPJ, CAR, CCIR, NIRF/CIB, CAF/DAP, "
+            "matrícula ou coordenadas privadas) é aceito ou transmitido.",
+            "- Cálculos executados com Decimal (Python) e BigInt (JavaScript) sem float.",
+            "- Aviso: não substitui engenheiro agrônomo, contador rural, EMATER/ATER ou "
+            "instituição financeira.",
+        ]
+    )
+    return "\n".join(sections) + "\n"
+
+
+def _build_robots_txt() -> str:
+    return f"User-agent: *\nAllow: /\n\nSitemap: {BASE_URL}/sitemap.xml\n"
+
+
+def build_all() -> None:
+    index_path = WEB_DIR / "index.html"
+    base_html = index_path.read_text(encoding="utf-8")
+
+    # 1. Rotas SEO estáticas
+    for route in ROUTES:
+        route_dir = WEB_DIR / route.slug
+        route_dir.mkdir(parents=True, exist_ok=True)
+        rendered = _build_route_html(base_html, route)
+        tag_errors = check_balanced_tags(rendered)
+        if tag_errors:
+            raise RuntimeError(f"HTML desbalanceado em {route.slug}: {tag_errors}")
+        (route_dir / "index.html").write_text(rendered, encoding="utf-8")
+
+    # 2. Cartões OG 1200x630
+    og_files = _generate_og_images()
+
+    # 3. sitemap.xml
+    entries = [
+        SitemapEntry(loc=f"{BASE_URL}/", lastmod=SITEMAP_LASTMOD, priority="1.0"),
+        *[
+            SitemapEntry(
+                loc=f"{BASE_URL}/{route.slug}/",
+                lastmod=SITEMAP_LASTMOD,
+                priority="0.9",
+            )
+            for route in ROUTES
+        ],
+    ]
+    (WEB_DIR / "sitemap.xml").write_text(
+        render_sitemap_xml(entries, default_lastmod=SITEMAP_LASTMOD),
+        encoding="utf-8",
+    )
+
+    # 4. 404.html
+    nf_cfg = NotFoundPageConfig(
+        app_name="campo-br",
+        home_url="/campo-br/",
+        theme_init_src="/campo-br/vendor/ecobr/theme-init.js",
+        tokens_css_href="/campo-br/vendor/ecobr/tokens.css",
+        csp_content=CSP_CONTENT,
+        site_id="campo",
+        links=tuple(NotFoundLink(label=r.short_title, href=f"/campo-br/{r.slug}/") for r in ROUTES),
+    )
+    (WEB_DIR / "404.html").write_text(render_404_html(nf_cfg), encoding="utf-8")
+
+    # 5. robots.txt, llms.txt, llms-full.txt
+    (WEB_DIR / "robots.txt").write_text(_build_robots_txt(), encoding="utf-8")
+    (WEB_DIR / "llms.txt").write_text(_build_llms_txt(), encoding="utf-8")
+    (WEB_DIR / "llms-full.txt").write_text(_build_llms_full_txt(), encoding="utf-8")
+
+    # 6. Auditoria imediata
+    issues = audit_web_dir(
+        WebAuditConfig(
+            web_dir=WEB_DIR,
+            cache_prefix="campo-br-",
+            allowed_hosts=("api.open-meteo.com",),
+            require_all_js_precached=True,
+        )
+    )
+    errors = [i for i in issues if i.level == "error"]
+    if errors:
+        msg = "\n".join(f"[{e.code}] {e.path}: {e.message}" for e in errors)
+        raise RuntimeError(f"Auditoria web falhou:\n{msg}")
+
+    print(
+        f"Build concluído: {len(ROUTES)} rotas SEO, {len(og_files)} imagens OG, "
+        "sitemap.xml, 404.html, robots.txt, llms.txt e llms-full.txt gerados."
+    )
+
+
+if __name__ == "__main__":
+    build_all()

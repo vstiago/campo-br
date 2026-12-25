@@ -1,0 +1,191 @@
+/**
+ * Integração WebMCP (`navigator.modelContext`) expondo ferramentas somente-leitura
+ * e livres de dados pessoais/fundiários no navegador.
+ */
+
+import { registerWebMcpToolsBatchAsync } from "../vendor/ecobr/webmcp-core.js";
+import { loadZarcShardForUf } from "./catalogs.js";
+import { calcularCreditoSafra } from "./credito-safra.js";
+import { calcularFunrural } from "./funrural.js";
+import { assertNoRuralPii } from "./pii.js";
+import { calcularRaioX } from "./raio-x.js";
+import { calcularReformaRural } from "./reforma-rural.js";
+import { calcularTerraItr } from "./terra-itr.js";
+import { consultarZarcOffline } from "./zarc.js";
+
+function guardRuralPii(args) {
+  assertNoRuralPii(args, "Solicitação bloqueada pela política de privacidade");
+}
+
+function getMuniOrThrow(byCode, rawCode) {
+  const code = Math.trunc(Number(rawCode));
+  const muni = byCode.get(code);
+  if (!muni) {
+    throw new Error(`Município IBGE não encontrado: ${rawCode}.`);
+  }
+  return muni;
+}
+
+export async function registerCampoWebMcpTools(paramsPayload, muniCatalog) {
+  const byCode = muniCatalog.byCode;
+  const tools = [
+    {
+      name: "calcular_terra_itr",
+      description: "Calcula módulos fiscais, porte fundiário, Reserva Legal, pequena gleba e ITR (sem cadastro).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          code_muni: { type: "integer" },
+          area_total_ha: { type: "string" },
+          area_app_rl_protegida_ha: { type: "string" },
+          area_utilizada_ha: { type: "string" },
+          vtn_total_brl: { type: "string" },
+          possui_outro_imovel: { type: "boolean" },
+          versao_parametros: { type: "string" },
+        },
+        required: ["code_muni", "area_total_ha"],
+        additionalProperties: false,
+      },
+      execute: async (args) => {
+        guardRuralPii(args);
+        const muni = getMuniOrThrow(byCode, args.code_muni);
+        return calcularTerraItr(args, muni, paramsPayload, args.versao_parametros || null);
+      },
+    },
+    {
+      name: "calcular_funrural",
+      description: "Compara FUNRURAL comercialização vs. folha (ano híbrido 2027, SENAR e prazo irretratável).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          perfil: { type: "string", enum: ["pf_contribuinte_individual", "pj_rural", "segurado_especial"] },
+          ano_referencia: { type: "integer", enum: [2026, 2027] },
+          receita_bruta_anual_brl: { type: "string" },
+          folha_salarial_anual_brl: { type: "string" },
+          percentual_receita_jan_fev_pct: { type: "string" },
+          versao_parametros: { type: "string" },
+        },
+        required: ["receita_bruta_anual_brl"],
+        additionalProperties: false,
+      },
+      execute: async (args) => {
+        guardRuralPii(args);
+        return calcularFunrural(args, paramsPayload, args.versao_parametros || null);
+      },
+    },
+    {
+      name: "calcular_reforma_rural",
+      description: "Enquadramento LC 214/2025 (corte R$ 3,6M), dispensa CNPJ PF e crédito presumido art. 168.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          tipo_pessoa: { type: "string", enum: ["pf", "pj"] },
+          receita_bruta_anual_brl: { type: "string" },
+          produtor_integrado: { type: "boolean" },
+          optar_regime_regular: { type: "boolean" },
+          regime_produto: { type: "string", enum: ["padrao", "redutor_60", "cesta_basica_zero"] },
+          percentual_vendas_b2b_coop_pct: { type: "string" },
+          insumos_tributados_anual_brl: { type: "string" },
+          credito_presumido_c_pct: { type: "string" },
+          valor_operacao_credito_presumido_brl: { type: "string" },
+          versao_parametros: { type: "string" },
+        },
+        required: ["receita_bruta_anual_brl"],
+        additionalProperties: false,
+      },
+      execute: async (args) => {
+        guardRuralPii(args);
+        return calcularReformaRural(args, paramsPayload, args.versao_parametros || null);
+      },
+    },
+    {
+      name: "calcular_credito_safra",
+      description: "Enquadramento Plano Safra 2026/27 (PRONAF/PRONAMP/Empresarial), SAC/Price, PROAGRO e Garantia-Safra.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          code_muni: { type: "integer" },
+          area_total_ha: { type: "string" },
+          renda_bruta_anual_brl: { type: "string" },
+          pct_renda_agropecuaria: { type: "string" },
+          possui_caf_ativo: { type: "boolean" },
+          possui_car_validado: { type: "boolean" },
+          adota_praticas_sustentaveis: { type: "boolean" },
+          valor_financiado_brl: { type: "string" },
+          prazo_total_meses: { type: "integer" },
+          carencia_meses: { type: "integer" },
+          sistema_amortizacao: { type: "string", enum: ["sac", "price"] },
+          juros_na_carencia: { type: "string", enum: ["pagar", "capitalizar"] },
+          versao_parametros: { type: "string" },
+        },
+        required: ["code_muni", "area_total_ha", "renda_bruta_anual_brl", "valor_financiado_brl"],
+        additionalProperties: false,
+      },
+      execute: async (args) => {
+        guardRuralPii(args);
+        const muni = getMuniOrThrow(byCode, args.code_muni);
+        return calcularCreditoSafra(args, muni, paramsPayload, args.versao_parametros || null);
+      },
+    },
+    {
+      name: "consultar_zarc_offline",
+      description: "Consulta janelas ZARC 2026/27 (36 decêndios e solos AD1-AD6) e histórico climático S2iD/DOU.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          code_muni: { type: "integer" },
+          cultura: { type: "string" },
+          solo: { type: "string" },
+          safra: { type: "string" },
+        },
+        required: ["code_muni"],
+        additionalProperties: false,
+      },
+      execute: async (args) => {
+        guardRuralPii(args);
+        const muni = getMuniOrThrow(byCode, args.code_muni);
+        const shard = await loadZarcShardForUf(muni.uf);
+        return consultarZarcOffline(muni, shard, args);
+      },
+    },
+    {
+      name: "raio_x_produtor_rural",
+      description: "Orquestrador Raio-X do Produtor Rural: consolida os 5 módulos, trilha recomendada e alertas.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          code_muni: { type: "integer" },
+          area_total_ha: { type: "string" },
+          receita_bruta_anual_brl: { type: "string" },
+          perfil_produtor: { type: "string", enum: ["pf_familiar_caf", "pf_produtor", "pj_rural"] },
+          folha_salarial_anual_brl: { type: "string" },
+          cultura_principal: { type: "string" },
+          solo: { type: "string" },
+          versao_parametros: { type: "string" },
+        },
+        required: ["code_muni", "area_total_ha", "receita_bruta_anual_brl"],
+        additionalProperties: false,
+      },
+      execute: async (args) => {
+        guardRuralPii(args);
+        const muni = getMuniOrThrow(byCode, args.code_muni);
+        let shard = null;
+        if (args.cultura_principal) {
+          try {
+            shard = await loadZarcShardForUf(muni.uf);
+          } catch {
+            shard = null;
+          }
+        }
+        return calcularRaioX(args, muni, paramsPayload, shard, {
+          versionOrDate: args.versao_parametros || null,
+        });
+      },
+    },
+  ];
+
+  return registerWebMcpToolsBatchAsync(tools, {
+    returnEnvelope: true,
+    throwOnPii: true,
+  });
+}

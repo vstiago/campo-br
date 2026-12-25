@@ -1,0 +1,1172 @@
+/**
+ * Aplicação PWA offline-first do `campo-br`.
+ * Construção 100% segura de DOM via `createElement` + `textContent` (sem `innerHTML` com dados).
+ */
+
+import { createQrSvgElement } from "../vendor/ecobr/qrcode.js";
+import {
+  APP_ROOT_URL,
+  fetchOpenMeteoCentroid72h,
+  isZarcUfCached,
+  loadMunicipiosCatalog,
+  loadParamsPayload,
+  loadZarcShardForUf,
+  searchMunicipiosInMemory,
+} from "./catalogs.js";
+import { calcularCreditoSafra } from "./credito-safra.js";
+import { calcularFunrural } from "./funrural.js";
+import {
+  AVISO_LEGAL_CAMPO,
+  fmtPctBr,
+  formatDateBr,
+  rFormatBrl,
+} from "./money.js";
+import { detectRuralPiiInString } from "./pii.js";
+import { calcularRaioX, parseSafeDeeplinkHash } from "./raio-x.js";
+import { calcularReformaRural } from "./reforma-rural.js";
+import { calcularTerraItr } from "./terra-itr.js";
+import { registerCampoWebMcpTools } from "./webmcp.js";
+import {
+  AVISO_ANALISE_SOLO,
+  CALENDARIO_DECENDIOS,
+  GUIA_SOLOS_AD,
+  consultarZarcOffline,
+  gerarDeeplinkAtlasRisco,
+  listarCulturasDoShard,
+} from "./zarc.js";
+
+const VALID_TABS = ["raio-x", "zarc", "funrural", "reforma-rural", "credito-safra", "terra-itr"];
+const TAB_LABELS = {
+  "raio-x": "Raio-X 60s",
+  zarc: "ZARC 2026/27",
+  funrural: "FUNRURAL 2027",
+  "reforma-rural": "Reforma Rural",
+  "credito-safra": "Crédito Safra",
+  "terra-itr": "Terra & ITR",
+};
+const MESES_SIGLA = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+
+const appState = {
+  params: null,
+  munis: null,
+  activeTab: "raio-x",
+  track: "auto",
+  selectedMuni: null,
+  version: "2027-01",
+};
+
+function el(tag, attrs = {}, children = []) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "className") node.className = v;
+    else if (k === "text") node.textContent = v;
+    else if (k.startsWith("on") && typeof v === "function") {
+      node.addEventListener(k.slice(2).toLowerCase(), v);
+    } else if (v === true) {
+      node.setAttribute(k, "");
+    } else {
+      node.setAttribute(k, String(v));
+    }
+  }
+  for (const child of Array.isArray(children) ? children : [children]) {
+    if (child === null || child === undefined || child === false) continue;
+    node.appendChild(typeof child === "string" ? document.createTextNode(child) : child);
+  }
+  return node;
+}
+
+function clear(node) {
+  while (node.firstChild) node.removeChild(node.firstChild);
+}
+
+function showPiiError(container, message) {
+  clear(container);
+  container.appendChild(
+    el("div", { className: "pii-error-banner", role: "alert" }, [
+      el("strong", { text: "Entrada bloqueada por privacidade: " }),
+      message,
+    ]),
+  );
+}
+
+function guardFormTextInputs(form) {
+  const inputs = form.querySelectorAll("input[type='text'], input[type='search'], textarea");
+  for (const inp of inputs) {
+    if (inp.dataset.skipPiiCheck === "1") continue;
+    const hit = detectRuralPiiInString(inp.value);
+    if (hit) {
+      return `O campo "${inp.labels?.[0]?.textContent?.trim() || inp.name}" contém dado não permitido: ${hit}`;
+    }
+  }
+  return null;
+}
+
+function makeKpi(label, value, sub = "", highlight = false) {
+  return el("div", { className: highlight ? "kpi-card is-highlight" : "kpi-card" }, [
+    el("div", { className: "kpi-label", text: label }),
+    el("div", { className: "kpi-value", text: value }),
+    sub ? el("div", { className: "kpi-sub", text: sub }) : null,
+  ]);
+}
+
+function makeAlertsList(alertas) {
+  if (!Array.isArray(alertas) || alertas.length === 0) return null;
+  const wrap = el("div", { className: "mt-sm" });
+  for (const a of alertas) {
+    if (typeof a === "string") {
+      wrap.appendChild(el("div", { className: "alert-box is-info", text: a }));
+    } else {
+      const sev = a.severidade || "info";
+      const box = el("div", { className: `alert-box is-${sev}` }, [
+        el("strong", {
+          text: `${a.titulo}${a.provisional ? " [Provisório]" : ""}${a.data_limite ? ` — até ${formatDateBr(a.data_limite)}` : ""}`,
+        }),
+        el("div", { text: a.detalhe }),
+      ]);
+      if (a.deeplink && VALID_TABS.includes(a.modulo)) {
+        box.appendChild(
+          el("div", { className: "mt-sm" }, [
+            el(
+              "button",
+              {
+                type: "button",
+                className: "icon-btn",
+                onClick: () => {
+                  const hashIdx = a.deeplink.indexOf("#s=");
+                  if (hashIdx !== -1) applyHashState(a.deeplink.slice(hashIdx));
+                  switchTab(a.modulo);
+                },
+              },
+              `Abrir em ${TAB_LABELS[a.modulo] || a.modulo}`,
+            ),
+          ]),
+        );
+      }
+      wrap.appendChild(box);
+    }
+  }
+  return wrap;
+}
+
+function makeCitationsBlock(citacoes) {
+  if (!Array.isArray(citacoes) || citacoes.length === 0) return null;
+  const ul = el("ul");
+  for (const c of citacoes) {
+    const li = el("li");
+    li.appendChild(el("strong", { text: `${c.norma} (${c.dispositivo})` }));
+    if (c.provisional) {
+      li.appendChild(el("span", { className: "badge badge-warn", text: " Provisório" }));
+    }
+    if (c.resumo) li.appendChild(document.createTextNode(` — ${c.resumo} `));
+    if (c.url_oficial) {
+      li.appendChild(
+        el("a", { href: c.url_oficial, rel: "noopener noreferrer", target: "_blank", text: "Fonte oficial" }),
+      );
+    }
+    ul.appendChild(li);
+  }
+  return el("details", { className: "details-block" }, [
+    el("summary", { text: `Base legal e citações (${citacoes.length})` }),
+    ul,
+  ]);
+}
+
+function makeShareBox(shareHash) {
+  const fullUrl = `${window.location.origin}${window.location.pathname}${shareHash}`;
+  const qrContainer = el("div", { className: "share-qr", "aria-label": "QR Code offline do link" });
+  try {
+    const svg = createQrSvgElement(document, fullUrl, {
+      size: 100,
+      label: "QR Code offline do link",
+    });
+    if (svg) qrContainer.appendChild(svg);
+  } catch {
+    qrContainer.textContent = "QR indisponível";
+  }
+  const copyMsg = el("span", { className: "small-muted mt-sm", role: "status" });
+  const copyBtn = el(
+    "button",
+    {
+      type: "button",
+      className: "btn-secondary",
+      onClick: async () => {
+        try {
+          await navigator.clipboard.writeText(fullUrl);
+          copyMsg.textContent = " Link copiado com sucesso!";
+        } catch {
+          copyMsg.textContent = ` Link: ${fullUrl}`;
+        }
+      },
+    },
+    "Copiar link seguro (#s=)",
+  );
+  const printBtn = el(
+    "button",
+    { type: "button", className: "btn-secondary", onClick: () => window.print() },
+    "Imprimir dossiê A4",
+  );
+  return el("div", { className: "share-box" }, [
+    qrContainer,
+    el("div", { className: "share-info" }, [
+      el("strong", { text: "Compartilhe sem expor dados pessoais" }),
+      el("p", {
+        text: "O link abaixo guarda apenas município IBGE e parâmetros anônimos no fragmento #s= (nunca enviado ao servidor).",
+      }),
+      el("div", { className: "actions-row" }, [copyBtn, printBtn]),
+      copyMsg,
+    ]),
+  ]);
+}
+
+function makeMuniPicker(idPrefix, initialMuni, onSelect) {
+  const hiddenInput = el("input", {
+    type: "hidden",
+    name: "code_muni",
+    id: `${idPrefix}-code-muni`,
+    value: initialMuni ? String(initialMuni.code_muni) : "",
+  });
+  const searchInput = el("input", {
+    type: "text",
+    id: `${idPrefix}-muni-search`,
+    placeholder: "Digite o município ou IBGE (ex.: Sorriso)",
+    autocomplete: "off",
+    value: initialMuni ? `${initialMuni.name}/${initialMuni.uf} (${initialMuni.code_muni})` : "",
+  });
+  const list = el("ul", { className: "muni-suggestions is-hidden", role: "listbox" });
+  const metaHint = el("span", {
+    className: "field-hint",
+    text: initialMuni
+      ? `MF: ${initialMuni.mf_ha} ha · Bioma: ${initialMuni.bioma}${initialMuni.sudene ? " · SUDENE" : ""}`
+      : "Base offline: 5.573 municípios IBGE",
+  });
+
+  function updateSuggestions() {
+    const val = searchInput.value;
+    const piiHit = detectRuralPiiInString(val);
+    if (piiHit) {
+      metaHint.textContent = piiHit;
+      list.classList.add("is-hidden");
+      return;
+    }
+    if (!appState.munis) return;
+    const matches = searchMunicipiosInMemory(appState.munis.all, val, 10);
+    clear(list);
+    if (matches.length === 0) {
+      list.classList.add("is-hidden");
+      return;
+    }
+    for (const m of matches) {
+      const btn = el(
+        "button",
+        {
+          type: "button",
+          onClick: () => {
+            hiddenInput.value = String(m.code_muni);
+            searchInput.value = `${m.name}/${m.uf} (${m.code_muni})`;
+            metaHint.textContent = `MF: ${m.mf_ha} ha · Bioma: ${m.bioma}${m.sudene ? " · SUDENE" : ""}`;
+            list.classList.add("is-hidden");
+            appState.selectedMuni = m;
+            if (onSelect) onSelect(m);
+          },
+        },
+        `${m.name}/${m.uf} — IBGE ${m.code_muni} (MF ${m.mf_ha} ha)`,
+      );
+      list.appendChild(el("li", { role: "option" }, btn));
+    }
+    list.classList.remove("is-hidden");
+  }
+
+  searchInput.addEventListener("input", updateSuggestions);
+  searchInput.addEventListener("focus", updateSuggestions);
+  searchInput.addEventListener("blur", () => {
+    setTimeout(() => list.classList.add("is-hidden"), 180);
+  });
+
+  return el("div", { className: "field muni-picker" }, [
+    el("label", { for: `${idPrefix}-muni-search`, text: "Município (IBGE)" }),
+    searchInput,
+    hiddenInput,
+    list,
+    metaHint,
+  ]);
+}
+
+function getSelectedMuniFromForm(form) {
+  const codeStr = form.querySelector("input[name='code_muni']")?.value;
+  if (!codeStr || !appState.munis) return appState.selectedMuni;
+  return appState.munis.byCode.get(Number(codeStr)) || appState.selectedMuni;
+}
+
+function renderDecendioGrid(decendios) {
+  const grid = el("div", { className: "dec-grid" });
+  for (let m = 0; m < 12; m += 1) {
+    const cells = el("div", { className: "dec-cells" });
+    for (let d = 0; d < 3; d += 1) {
+      const idx = m * 3 + d;
+      const risk = decendios[idx] || 0;
+      const title = `${CALENDARIO_DECENDIOS[idx].rotulo}: ${risk ? `${risk}% de risco` : "não indicado"}`;
+      cells.appendChild(
+        el("div", {
+          className: risk ? `dec-cell r-${risk}` : "dec-cell",
+          title,
+          text: risk ? String(risk) : "·",
+        }),
+      );
+    }
+    grid.appendChild(
+      el("div", { className: "dec-month" }, [el("span", { text: MESES_SIGLA[m] }), cells]),
+    );
+  }
+  return grid;
+}
+
+function renderZarcResultInto(container, res, muni) {
+  clear(container);
+  const hist = res.historico_climatico;
+  container.appendChild(
+    el("div", { className: "kpi-grid" }, [
+      makeKpi("Status ZARC", res.status === "ok" ? `${res.janelas.length} janela(s)` : res.status === "shard_indisponivel" ? "UF não baixada" : "Sem registros", `${muni.name}/${muni.uf}`, res.status === "ok"),
+      makeKpi("Decretos S2iD (seca)", String(hist.s2id_seca_count), hist.s2id_seca_ultimo_ano ? `Último: ${hist.s2id_seca_ultimo_ano}` : "Sem registro"),
+      makeKpi("Excesso hídrico", String(hist.s2id_excesso_hidrico_count), "S2iD/DOU histórico"),
+      makeKpi("AdaptaBrasil Seca", hist.adapta_drought_class || "n/d", hist.adapta_drought_2030_pess ? `2030: ${fmtPctBr(hist.adapta_drought_2030_pess)}` : ""),
+    ]),
+  );
+
+  // Links de contexto climático (sempre explícitos e iniciados pelo usuário)
+  const climaStatus = el("span", { className: "small-muted" });
+  const meteoBtn = el(
+    "button",
+    {
+      type: "button",
+      className: "btn-secondary",
+      onClick: async () => {
+        climaStatus.textContent = " Consultando Open-Meteo (centróide IBGE)...";
+        try {
+          const out = await fetchOpenMeteoCentroid72h(muni);
+          climaStatus.textContent = ` Chuva 72h no centróide IBGE: ${out.chuva_72h_mm} mm (${out.horas_analisadas}h).`;
+        } catch (err) {
+          climaStatus.textContent = ` Indisponível offline: ${err.message}`;
+        }
+      },
+    },
+    "Consultar chuva 72h (online opcional)",
+  );
+  container.appendChild(
+    el("div", { className: "actions-row" }, [
+      meteoBtn,
+      el("a", { className: "btn-secondary", href: gerarDeeplinkAtlasRisco(muni.code_muni) }, "Abrir no Atlas de Risco BR"),
+      climaStatus,
+    ]),
+  );
+
+  const alertsEl = makeAlertsList(res.alertas);
+  if (alertsEl) container.appendChild(alertsEl);
+
+  const showMax = 20;
+  for (const j of res.janelas.slice(0, showMax)) {
+    container.appendChild(
+      el("div", { className: "zarc-card" }, [
+        el("div", { className: "zarc-meta" }, [
+          el("strong", { text: `${j.cultura} (${j.safra})` }),
+          el("span", { text: `Solo: ${j.solo_label}` }),
+          el("span", { text: `Ciclo: ${j.ciclo}` }),
+          el("span", { text: `Manejo: ${j.manejo_label}` }),
+          el("span", { text: `Portaria: ${j.portaria}` }),
+          j.melhor_risco_pct ? el("span", { className: "badge", text: `Melhor risco: ${j.melhor_risco_pct}%` }) : null,
+          j.safra_fallback ? el("span", { className: "badge badge-warn", text: "Fallback 2025/26" }) : null,
+        ]),
+        renderDecendioGrid(j.decendios),
+      ]),
+    );
+  }
+  if (res.janelas.length > showMax) {
+    container.appendChild(
+      el("p", {
+        className: "small-muted mt-sm",
+        text: `Exibindo as primeiras ${showMax} de ${res.janelas.length} janelas. Refine os filtros de cultura, solo ou safra.`,
+      }),
+    );
+  }
+
+  // Guia educativo AD1-AD6
+  const soilRows = GUIA_SOLOS_AD.map((s) =>
+    el("tr", {}, [
+      el("td", { text: s.classe }),
+      el("td", { text: s.faixa_ad_descricao }),
+      el("td", { text: s.perfil_textural_educativo }),
+    ]),
+  );
+  container.appendChild(
+    el("details", { className: "details-block" }, [
+      el("summary", { text: "Guia educativo de solos AD1–AD6 (IN SPA/MAPA nº 1/2022)" }),
+      el("p", { className: "small-muted mt-sm", text: AVISO_ANALISE_SOLO }),
+      el("div", { className: "table-wrap" }, [
+        el("table", {}, [
+          el("thead", {}, el("tr", {}, [el("th", { text: "Classe" }), el("th", { text: "Água disponível" }), el("th", { text: "Perfil textual" })])),
+          el("tbody", {}, soilRows),
+        ]),
+      ]),
+    ]),
+  );
+
+  const citEl = makeCitationsBlock(res.citacoes);
+  if (citEl) container.appendChild(citEl);
+}
+
+function buildPanelRaioX() {
+  const resultBox = el("div", { className: "result-area", id: "result-raio-x" });
+  const form = el("form", { className: "panel" });
+  form.appendChild(
+    el("div", { className: "panel-header" }, [
+      el("div", {}, [
+        el("h2", { text: "Raio-X do Produtor Rural em 60s" }),
+        el("p", { text: "Diagnóstico integrado e anônimo: módulos fiscais, FUNRURAL 2027, Reforma (LC 214), Plano Safra e risco climático." }),
+      ]),
+      el("span", { className: "badge", text: "Sem cadastro · 100% no aparelho" }),
+    ]),
+  );
+
+  const grid = el("div", { className: "form-grid" }, [
+    makeMuniPicker("rx", appState.selectedMuni),
+    el("div", { className: "field" }, [
+      el("label", { for: "rx-area", text: "Área total (ha)" }),
+      el("input", { id: "rx-area", name: "area_total_ha", type: "text", value: "50" }),
+    ]),
+    el("div", { className: "field" }, [
+      el("label", { for: "rx-receita", text: "Receita bruta anual (R$)" }),
+      el("input", { id: "rx-receita", name: "receita_bruta_anual_brl", type: "text", value: "250000" }),
+    ]),
+    el("div", { className: "field" }, [
+      el("label", { for: "rx-folha", text: "Folha salarial anual (R$, opcional)" }),
+      el("input", { id: "rx-folha", name: "folha_salarial_anual_brl", type: "text", value: "0" }),
+    ]),
+    el("div", { className: "field" }, [
+      el("label", { for: "rx-perfil", text: "Perfil do produtor" }),
+      el("select", { id: "rx-perfil", name: "perfil_produtor" }, [
+        el("option", { value: "pf_familiar_caf", text: "Agricultor familiar com CAF/DAP" }),
+        el("option", { value: "pf_produtor", text: "Produtor rural PF (contribuinte individual)", selected: true }),
+        el("option", { value: "pj_rural", text: "Pessoa Jurídica rural" }),
+      ]),
+    ]),
+    el("div", { className: "field" }, [
+      el("label", { for: "rx-pct-rural", text: "% renda agropecuária" }),
+      el("input", { id: "rx-pct-rural", name: "percentual_renda_agropecuaria_pct", type: "text", value: "100" }),
+    ]),
+    el("div", { className: "field" }, [
+      el("label", { for: "rx-cultura", text: "Cultura principal (opcional)" }),
+      el("input", { id: "rx-cultura", name: "cultura_principal", type: "text", placeholder: "Ex.: Soja, Milho, Feijão" }),
+    ]),
+    el("div", { className: "field" }, [
+      el("label", { for: "rx-solo", text: "Solo AD1–AD6 (opcional)" }),
+      el("select", { id: "rx-solo", name: "solo" }, [
+        el("option", { value: "", text: "Todos os solos" }),
+        ...GUIA_SOLOS_AD.map((s) => el("option", { value: s.classe, text: `${s.classe} (${s.faixa_ad_descricao})` })),
+      ]),
+    ]),
+  ]);
+  form.appendChild(grid);
+  form.appendChild(
+    el("div", { className: "actions-row" }, [
+      el("button", { type: "submit", className: "btn-primary", text: "Gerar Raio-X completo" }),
+    ]),
+  );
+
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const piiErr = guardFormTextInputs(form);
+    if (piiErr) return showPiiError(resultBox, piiErr);
+    const muni = getSelectedMuniFromForm(form);
+    if (!muni) return showPiiError(resultBox, "Selecione um município IBGE válido na lista.");
+
+    const fd = new FormData(form);
+    const cultura = String(fd.get("cultura_principal") || "").trim();
+    let shard = null;
+    if (cultura) {
+      try {
+        shard = await loadZarcShardForUf(muni.uf);
+      } catch {
+        shard = null;
+      }
+    }
+    try {
+      const res = calcularRaioX(
+        {
+          code_muni: muni.code_muni,
+          area_total_ha: String(fd.get("area_total_ha") || "0"),
+          receita_bruta_anual_brl: String(fd.get("receita_bruta_anual_brl") || "0"),
+          folha_salarial_anual_brl: String(fd.get("folha_salarial_anual_brl") || "0"),
+          perfil_produtor: String(fd.get("perfil_produtor") || "pf_produtor"),
+          percentual_renda_agropecuaria_pct: String(fd.get("percentual_renda_agropecuaria_pct") || "100"),
+          cultura_principal: cultura || null,
+          solo: String(fd.get("solo") || "") || null,
+          modo_visao: appState.track,
+        },
+        muni,
+        appState.params,
+        shard,
+        { versionOrDate: appState.version },
+      );
+
+      clear(resultBox);
+      resultBox.appendChild(
+        el("div", { className: "kpi-grid" }, [
+          makeKpi("Trilha recomendada", res.trilha_recomendada.replace("_", " "), res.trilha_motivo, true),
+          makeKpi("Módulos fiscais", `${fmtPctBr(res.terra_itr.modulos_fiscais)} MF`, `Porte: ${res.terra_itr.porte_fundiario}`),
+          makeKpi("FUNRURAL mais econômico", res.funrural.opcao_mais_economica, `Economia: ${rFormatBrl(res.funrural.economia_anual_brl)}/ano`),
+          makeKpi("Reforma LC 214/2025", res.reforma_rural.enquadramento.replaceAll("_", " "), `Corte: ${rFormatBrl(res.reforma_rural.limite_nao_contribuinte_brl)}`),
+          makeKpi("Plano Safra 26/27", res.credito_safra.enquadramento_plano_safra.toUpperCase(), res.credito_safra.simulacao.linha_nome),
+          makeKpi("Histórico seca S2iD", `${res.historico_climatico.s2id_seca_count} decreto(s)`, `${muni.name}/${muni.uf}`),
+        ]),
+      );
+      resultBox.appendChild(el("h3", { className: "section-subtitle", text: "Alertas priorizados por prazo e severidade" }));
+      const alertsEl = makeAlertsList(res.alertas);
+      if (alertsEl) resultBox.appendChild(alertsEl);
+      resultBox.appendChild(makeShareBox(res.share_hash));
+      window.history.replaceState(null, "", res.share_hash);
+    } catch (err) {
+      showPiiError(resultBox, err.message);
+    }
+  });
+
+  return el("section", { id: "panel-raio-x" }, [form, resultBox]);
+}
+
+function buildPanelZarc() {
+  const resultBox = el("div", { className: "result-area", id: "result-zarc" });
+  const ufStatus = el("span", { className: "small-muted" });
+  const culturaList = el("datalist", { id: "zarc-culturas-list" });
+  let activeShard = null;
+
+  async function refreshUfBadge(muni) {
+    if (!muni) return;
+    const cached = await isZarcUfCached(muni.uf);
+    ufStatus.textContent = cached
+      ? `Shard ${muni.uf} pronto em cache offline.`
+      : `Shard ${muni.uf} será baixado sob demanda (verificado por SHA-256).`;
+  }
+
+  const form = el("form", { className: "panel" });
+  form.appendChild(
+    el("div", { className: "panel-header" }, [
+      el("div", {}, [
+        el("h2", { text: "ZARC 2026/2027 & Risco Climático" }),
+        el("p", { text: "Janelas de 36 decêndios (20%/30%/40%), solos AD1–AD6, S2iD/DOU e AdaptaBrasil." }),
+      ]),
+      ufStatus,
+    ]),
+  );
+
+  const grid = el("div", { className: "form-grid" }, [
+    makeMuniPicker("zarc", appState.selectedMuni, (m) => {
+      activeShard = null;
+      refreshUfBadge(m);
+    }),
+    el("div", { className: "field" }, [
+      el("label", { for: "zarc-cultura", text: "Cultura" }),
+      el("input", { id: "zarc-cultura", name: "cultura", type: "text", list: "zarc-culturas-list", value: "Soja" }),
+      culturaList,
+    ]),
+    el("div", { className: "field" }, [
+      el("label", { for: "zarc-solo", text: "Solo (AD1–AD6 ou Tipo 1–3)" }),
+      el("select", { id: "zarc-solo", name: "solo" }, [
+        el("option", { value: "", text: "Todos os solos" }),
+        ...GUIA_SOLOS_AD.map((s) => el("option", { value: s.classe, text: `${s.classe} (${s.faixa_ad_descricao})` })),
+        el("option", { value: "1", text: "Legado Tipo 1" }),
+        el("option", { value: "2", text: "Legado Tipo 2" }),
+        el("option", { value: "3", text: "Legado Tipo 3" }),
+      ]),
+    ]),
+    el("div", { className: "field" }, [
+      el("label", { for: "zarc-safra", text: "Safra (opcional)" }),
+      el("select", { id: "zarc-safra", name: "safra" }, [
+        el("option", { value: "", text: "Todas (2026/27 + Perenes)" }),
+        el("option", { value: "2026/2027", text: "2026/2027" }),
+        el("option", { value: "PERENE", text: "Perene" }),
+        el("option", { value: "OLERICOLA", text: "Olerícola" }),
+        el("option", { value: "SEM_SAFRA", text: "Sem safra" }),
+      ]),
+    ]),
+  ]);
+  form.appendChild(grid);
+  form.appendChild(
+    el("div", { className: "actions-row" }, [
+      el("button", { type: "submit", className: "btn-primary", text: "Consultar ZARC offline" }),
+    ]),
+  );
+
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const piiErr = guardFormTextInputs(form);
+    if (piiErr) return showPiiError(resultBox, piiErr);
+    const muni = getSelectedMuniFromForm(form);
+    if (!muni) return showPiiError(resultBox, "Selecione um município IBGE válido.");
+
+    clear(resultBox);
+    resultBox.appendChild(el("p", { className: "small-muted", text: `Carregando e verificando SHA-256 de zarc-${muni.uf}.json.gz...` }));
+    try {
+      activeShard = await loadZarcShardForUf(muni.uf);
+      refreshUfBadge(muni);
+      clear(culturaList);
+      for (const cult of listarCulturasDoShard(activeShard, muni.code_muni)) {
+        culturaList.appendChild(el("option", { value: cult }));
+      }
+      const fd = new FormData(form);
+      const res = consultarZarcOffline(muni, activeShard, {
+        cultura: String(fd.get("cultura") || "").trim() || null,
+        solo: String(fd.get("solo") || "").trim() || null,
+        safra: String(fd.get("safra") || "").trim() || null,
+      });
+      renderZarcResultInto(resultBox, res, muni);
+    } catch (err) {
+      showPiiError(resultBox, err.message);
+    }
+  });
+
+  if (appState.selectedMuni) refreshUfBadge(appState.selectedMuni);
+  return el("section", { id: "panel-zarc" }, [form, resultBox]);
+}
+
+function buildPanelFunrural() {
+  const resultBox = el("div", { className: "result-area", id: "result-funrural" });
+  const form = el("form", { className: "panel" });
+  form.appendChild(
+    el("div", { className: "panel-header" }, [
+      el("div", {}, [
+        el("h2", { text: "FUNRURAL 2027 — Comercialização × Folha" }),
+        el("p", { text: "Ano híbrido 2027 (jan–fev LC 224 vs. mar–dez LC 239 prov.), SENAR mantido e prazo irretratável." }),
+      ]),
+      el("span", { className: "badge badge-warn", text: "Prazo: 19/02/2027" }),
+    ]),
+  );
+
+  form.appendChild(
+    el("div", { className: "form-grid" }, [
+      el("div", { className: "field" }, [
+        el("label", { for: "fun-perfil", text: "Perfil previdenciário" }),
+        el("select", { id: "fun-perfil", name: "perfil" }, [
+          el("option", { value: "pf_contribuinte_individual", text: "PF Contribuinte Individual (empregador)" }),
+          el("option", { value: "pj_rural", text: "Pessoa Jurídica Rural" }),
+          el("option", { value: "segurado_especial", text: "Segurado Especial (1,50% fixo)" }),
+        ]),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "fun-ano", text: "Ano-calendário" }),
+        el("select", { id: "fun-ano", name: "ano_referencia" }, [
+          el("option", { value: "2027", text: "2027 (ano híbrido)", selected: true }),
+          el("option", { value: "2026", text: "2026 (LC 224)" }),
+        ]),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "fun-receita", text: "Receita bruta anual (R$)" }),
+        el("input", { id: "fun-receita", name: "receita_bruta_anual_brl", type: "text", value: "1000000" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "fun-folha", text: "Folha salarial anual (R$)" }),
+        el("input", { id: "fun-folha", name: "folha_salarial_anual_brl", type: "text", value: "60000" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "fun-saz", text: "% receita jan–fev (opcional)" }),
+        el("input", { id: "fun-saz", name: "percentual_receita_jan_fev_pct", type: "text", placeholder: "Padrão linear 2/12" }),
+      ]),
+    ]),
+  );
+  form.appendChild(
+    el("div", { className: "actions-row" }, [
+      el("button", { type: "submit", className: "btn-primary", text: "Comparar regimes" }),
+    ]),
+  );
+
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const piiErr = guardFormTextInputs(form);
+    if (piiErr) return showPiiError(resultBox, piiErr);
+    const fd = new FormData(form);
+    try {
+      const ano = Number(fd.get("ano_referencia") || 2027);
+      const res = calcularFunrural(
+        {
+          perfil: String(fd.get("perfil")),
+          ano_referencia: ano,
+          receita_bruta_anual_brl: String(fd.get("receita_bruta_anual_brl") || "0"),
+          folha_salarial_anual_brl: String(fd.get("folha_salarial_anual_brl") || "0"),
+          percentual_receita_jan_fev_pct: String(fd.get("percentual_receita_jan_fev_pct") || "") || null,
+        },
+        appState.params,
+        ano === 2027 ? "2027-01" : "2026-12",
+      );
+      clear(resultBox);
+      resultBox.appendChild(
+        el("div", { className: "kpi-grid" }, [
+          makeKpi("Opção mais econômica", res.opcao_mais_economica, `Economia: ${rFormatBrl(res.economia_anual_brl)}/ano`, true),
+          makeKpi("Total Comercialização", rFormatBrl(res.comercializacao_total_brl), `Alíquota efetiva: ${fmtPctBr(res.aliquota_efetiva_comercializacao_pct)}%`),
+          makeKpi("Total Folha (+ SENAR)", res.folha_elegivel_opcao ? rFormatBrl(res.folha_total_brl) : "Não aplicável", res.folha_elegivel_opcao ? `SENAR mantido: ${rFormatBrl(res.folha_senar_sobre_comercializacao_brl)}` : "Somente comercialização"),
+          makeKpi("Ponto de equilíbrio da folha", res.ponto_equilibrio_folha_brl ? rFormatBrl(res.ponto_equilibrio_folha_brl) : "n/a", res.ponto_equilibrio_folha_pct_receita ? `${fmtPctBr(res.ponto_equilibrio_folha_pct_receita)}% da receita` : ""),
+        ]),
+      );
+      const alertsEl = makeAlertsList(res.alertas);
+      if (alertsEl) resultBox.appendChild(alertsEl);
+      const citEl = makeCitationsBlock(res.citacoes);
+      if (citEl) resultBox.appendChild(citEl);
+    } catch (err) {
+      showPiiError(resultBox, err.message);
+    }
+  });
+
+  return el("section", { id: "panel-funrural" }, [form, resultBox]);
+}
+
+function buildPanelReforma() {
+  const resultBox = el("div", { className: "result-area", id: "result-reforma-rural" });
+  const form = el("form", { className: "panel" });
+  form.appendChild(
+    el("div", { className: "panel-header" }, [
+      el("div", {}, [
+        el("h2", { text: "Reforma Tributária no Campo (LC nº 214/2025)" }),
+        el("p", { text: "Corte R$ 3,6M/ano, adiamento STF 2027 (provisório), crédito presumido CP = VO × C / (1 + C) e opção voluntária." }),
+      ]),
+      el("span", { className: "badge badge-warn", text: "Acordo STF provisório" }),
+    ]),
+  );
+
+  form.appendChild(
+    el("div", { className: "form-grid" }, [
+      el("div", { className: "field" }, [
+        el("label", { for: "ref-tp", text: "Tipo de pessoa" }),
+        el("select", { id: "ref-tp", name: "tipo_pessoa" }, [
+          el("option", { value: "pf", text: "Pessoa Física rural" }),
+          el("option", { value: "pj", text: "Pessoa Jurídica rural" }),
+        ]),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "ref-receita", text: "Receita bruta anual (R$)" }),
+        el("input", { id: "ref-receita", name: "receita_bruta_anual_brl", type: "text", value: "2500000" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "ref-b2b", text: "% vendas B2B / cooperativa" }),
+        el("input", { id: "ref-b2b", name: "percentual_vendas_b2b_coop_pct", type: "text", value: "80" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "ref-insumos", text: "Insumos tributados/ano (R$)" }),
+        el("input", { id: "ref-insumos", name: "insumos_tributados_anual_brl", type: "text", value: "500000" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "ref-prod", text: "Regime do produto" }),
+        el("select", { id: "ref-prod", name: "regime_produto" }, [
+          el("option", { value: "redutor_60", text: "Redutor 60% (Anexo IX)" }),
+          el("option", { value: "cesta_basica_zero", text: "Cesta básica (alíquota zero)" }),
+          el("option", { value: "padrao", text: "Alíquota padrão cheia" }),
+        ]),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "ref-c", text: "Percentual C crédito presumido (%, opcional)" }),
+        el("input", { id: "ref-c", name: "credito_presumido_c_pct", type: "text", placeholder: "Ex.: 3,6" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "ref-vo", text: "Valor operação CP (R$, opcional)" }),
+        el("input", { id: "ref-vo", name: "valor_operacao_credito_presumido_brl", type: "text", placeholder: "Ex.: 100000" }),
+      ]),
+      el("label", { className: "checkbox-row" }, [
+        el("input", { type: "checkbox", name: "produtor_integrado" }),
+        "Produtor integrado (Lei 13.288/2016)",
+      ]),
+    ]),
+  );
+  form.appendChild(
+    el("div", { className: "actions-row" }, [
+      el("button", { type: "submit", className: "btn-primary", text: "Simular enquadramento IBS/CBS" }),
+    ]),
+  );
+
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const piiErr = guardFormTextInputs(form);
+    if (piiErr) return showPiiError(resultBox, piiErr);
+    const fd = new FormData(form);
+    try {
+      const res = calcularReformaRural(
+        {
+          tipo_pessoa: String(fd.get("tipo_pessoa")),
+          receita_bruta_anual_brl: String(fd.get("receita_bruta_anual_brl") || "0"),
+          percentual_vendas_b2b_coop_pct: String(fd.get("percentual_vendas_b2b_coop_pct") || "100"),
+          insumos_tributados_anual_brl: String(fd.get("insumos_tributados_anual_brl") || "0"),
+          regime_produto: String(fd.get("regime_produto")),
+          credito_presumido_c_pct: String(fd.get("credito_presumido_c_pct") || "") || null,
+          valor_operacao_credito_presumido_brl: String(fd.get("valor_operacao_credito_presumido_brl") || "") || null,
+          produtor_integrado: fd.get("produtor_integrado") === "on",
+        },
+        appState.params,
+        appState.version,
+      );
+      clear(resultBox);
+      resultBox.appendChild(
+        el("div", { className: "kpi-grid" }, [
+          makeKpi("Enquadramento", res.enquadramento.replaceAll("_", " "), `${fmtPctBr(res.percentual_limite_utilizado_pct)}% do corte`, true),
+          makeKpi("Dispensa CNPJ técnico", res.dispensa_cnpj_aplicavel ? `Até ${formatDateBr(res.dispensa_cnpj_ate)}` : "Não aplicável", res.exige_cnpj_tecnico ? "Exige CNPJ técnico" : ""),
+          makeKpi("Crédito presumido (op.)", res.credito_presumido_operacao_brl ? rFormatBrl(res.credito_presumido_operacao_brl) : rFormatBrl(res.credito_presumido_b2b_anual_brl), `C = ${fmtPctBr(res.credito_presumido_c_pct)}%`),
+          makeKpi("Impacto líquido opção", rFormatBrl(res.impacto_liquido_opcao_brl), `Recomendação: ${res.recomendacao_regime.replaceAll("_", " ")}`),
+        ]),
+      );
+      const alertsEl = makeAlertsList(res.alertas);
+      if (alertsEl) resultBox.appendChild(alertsEl);
+      const citEl = makeCitationsBlock(res.citacoes);
+      if (citEl) resultBox.appendChild(citEl);
+    } catch (err) {
+      showPiiError(resultBox, err.message);
+    }
+  });
+
+  return el("section", { id: "panel-reforma-rural" }, [form, resultBox]);
+}
+
+function buildPanelCredito() {
+  const resultBox = el("div", { className: "result-area", id: "result-credito-safra" });
+  const form = el("form", { className: "panel" });
+  form.appendChild(
+    el("div", { className: "panel-header" }, [
+      el("div", {}, [
+        el("h2", { text: "Plano Safra 2026/2027, PROAGRO & Garantia-Safra" }),
+        el("p", { text: "Enquadramento PRONAF/PRONAMP/Empresarial, descontos sustentáveis, SAC/Price com carência e Garantia-Safra (gatilho 40%)." }),
+      ]),
+    ]),
+  );
+
+  form.appendChild(
+    el("div", { className: "form-grid" }, [
+      makeMuniPicker("cred", appState.selectedMuni),
+      el("div", { className: "field" }, [
+        el("label", { for: "cred-area", text: "Área total (ha)" }),
+        el("input", { id: "cred-area", name: "area_total_ha", type: "text", value: "40" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "cred-rba", text: "Renda bruta anual (R$)" }),
+        el("input", { id: "cred-rba", name: "renda_bruta_anual_brl", type: "text", value: "300000" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "cred-pct", text: "% renda agropecuária" }),
+        el("input", { id: "cred-pct", name: "pct_renda_agropecuaria", type: "text", value: "100" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "cred-val", text: "Valor financiado (R$)" }),
+        el("input", { id: "cred-val", name: "valor_financiado_brl", type: "text", value: "150000" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "cred-prazo", text: "Prazo total (meses)" }),
+        el("input", { id: "cred-prazo", name: "prazo_total_meses", type: "text", value: "36" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "cred-car", text: "Carência (meses)" }),
+        el("input", { id: "cred-car", name: "carencia_meses", type: "text", value: "6" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "cred-sis", text: "Sistema" }),
+        el("select", { id: "cred-sis", name: "sistema_amortizacao" }, [
+          el("option", { value: "sac", text: "SAC (amortização constante)" }),
+          el("option", { value: "price", text: "Price (parcela fixa)" }),
+        ]),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "cred-jur", text: "Juros na carência" }),
+        el("select", { id: "cred-jur", name: "juros_na_carencia" }, [
+          el("option", { value: "pagar", text: "Pagar na carência" }),
+          el("option", { value: "capitalizar", text: "Capitalizar no saldo" }),
+        ]),
+      ]),
+      el("label", { className: "checkbox-row" }, [el("input", { type: "checkbox", name: "possui_caf_ativo", checked: true }), "Possui CAF/DAP ativo"]),
+      el("label", { className: "checkbox-row" }, [el("input", { type: "checkbox", name: "possui_car_validado" }), "CAR validado (-0,5 p.p.)"]),
+      el("label", { className: "checkbox-row" }, [el("input", { type: "checkbox", name: "adota_praticas_sustentaveis" }), "Práticas sustentáveis (-0,5 p.p.)"]),
+    ]),
+  );
+  form.appendChild(
+    el("div", { className: "actions-row" }, [
+      el("button", { type: "submit", className: "btn-primary", text: "Simular crédito e seguros" }),
+    ]),
+  );
+
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const piiErr = guardFormTextInputs(form);
+    if (piiErr) return showPiiError(resultBox, piiErr);
+    const muni = getSelectedMuniFromForm(form);
+    if (!muni) return showPiiError(resultBox, "Selecione um município IBGE válido.");
+    const fd = new FormData(form);
+    try {
+      const res = calcularCreditoSafra(
+        {
+          code_muni: muni.code_muni,
+          area_total_ha: String(fd.get("area_total_ha") || "0"),
+          renda_bruta_anual_brl: String(fd.get("renda_bruta_anual_brl") || "0"),
+          pct_renda_agropecuaria: String(fd.get("pct_renda_agropecuaria") || "100"),
+          valor_financiado_brl: String(fd.get("valor_financiado_brl") || "0"),
+          prazo_total_meses: Number(fd.get("prazo_total_meses") || 36),
+          carencia_meses: Number(fd.get("carencia_meses") || 0),
+          sistema_amortizacao: String(fd.get("sistema_amortizacao")),
+          juros_na_carencia: String(fd.get("juros_na_carencia")),
+          possui_caf_ativo: fd.get("possui_caf_ativo") === "on",
+          possui_car_validado: fd.get("possui_car_validado") === "on",
+          adota_praticas_sustentaveis: fd.get("adota_praticas_sustentaveis") === "on",
+        },
+        muni,
+        appState.params,
+        appState.version,
+      );
+      const s = res.simulacao;
+      clear(resultBox);
+      resultBox.appendChild(
+        el("div", { className: "kpi-grid" }, [
+          makeKpi("Enquadramento", res.enquadramento_plano_safra.toUpperCase(), s.linha_nome, true),
+          makeKpi("Taxa efetiva a.a.", `${fmtPctBr(s.taxa_efetiva_anual_pct)}%`, `Mensal: ${fmtPctBr(s.taxa_efetiva_mensal_pct)}% a.m.`),
+          makeKpi("Total de juros", rFormatBrl(s.total_juros_brl), `Total pago: ${rFormatBrl(s.total_pago_brl)}`),
+          makeKpi("1ª parcela amort.", rFormatBrl(s.primeira_prestacao_amortizacao_brl), `Última: ${rFormatBrl(s.ultima_prestacao_brl)}`),
+          makeKpi("Garantia-Safra", res.garantia_safra.status_elegibilidade.replaceAll("_", " "), res.garantia_safra.municipio_elegivel ? `Gatilho ${fmtPctBr(res.garantia_safra.gatilho_perda_pct)}% · Benefício ${rFormatBrl(res.garantia_safra.beneficio_valor_brl)}` : "Município fora do escopo"),
+        ]),
+      );
+
+      // Cronograma resumido
+      const rows = s.parcelas.slice(0, 12).map((p) =>
+        el("tr", {}, [
+          el("td", { text: `${p.mes}${p.em_carencia ? " (car.)" : ""}` }),
+          el("td", { text: rFormatBrl(p.saldo_devedor_inicial_brl) }),
+          el("td", { text: rFormatBrl(p.juros_mes_brl) }),
+          el("td", { text: rFormatBrl(p.amortizacao_brl) }),
+          el("td", { text: rFormatBrl(p.prestacao_brl) }),
+          el("td", { text: rFormatBrl(p.saldo_devedor_final_brl) }),
+        ]),
+      );
+      resultBox.appendChild(
+        el("details", { className: "details-block", open: true }, [
+          el("summary", { text: `Cronograma de amortização (primeiras ${Math.min(12, s.parcelas.length)} de ${s.parcelas.length} parcelas)` }),
+          el("div", { className: "table-wrap" }, [
+            el("table", {}, [
+              el("thead", {}, el("tr", {}, ["Mês", "Saldo ini.", "Juros", "Amortização", "Prestação", "Saldo fim."].map((h) => el("th", { text: h })))),
+              el("tbody", {}, rows),
+            ]),
+          ]),
+        ]),
+      );
+      const alertsEl = makeAlertsList(res.alertas);
+      if (alertsEl) resultBox.appendChild(alertsEl);
+      const citEl = makeCitationsBlock(res.citacoes);
+      if (citEl) resultBox.appendChild(citEl);
+    } catch (err) {
+      showPiiError(resultBox, err.message);
+    }
+  });
+
+  return el("section", { id: "panel-credito-safra" }, [form, resultBox]);
+}
+
+function buildPanelTerra() {
+  const resultBox = el("div", { className: "result-area", id: "result-terra-itr" });
+  const form = el("form", { className: "panel" });
+  form.appendChild(
+    el("div", { className: "panel-header" }, [
+      el("div", {}, [
+        el("h2", { text: "Terra, ITR, Módulos Fiscais & Código Florestal" }),
+        el("p", { text: "Porte fundiário, Reserva Legal, consolidação art. 67 (≤ 4 MF), pequena gleba e matriz 6×5 do ITR." }),
+      ]),
+    ]),
+  );
+
+  form.appendChild(
+    el("div", { className: "form-grid" }, [
+      makeMuniPicker("terra", appState.selectedMuni),
+      el("div", { className: "field" }, [
+        el("label", { for: "terra-area", text: "Área total (ha)" }),
+        el("input", { id: "terra-area", name: "area_total_ha", type: "text", value: "500" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "terra-app", text: "Área APP/RL protegida (ha)" }),
+        el("input", { id: "terra-app", name: "area_app_rl_protegida_ha", type: "text", value: "175" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "terra-util", text: "Área utilizada (ha)" }),
+        el("input", { id: "terra-util", name: "area_utilizada_ha", type: "text", value: "300" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "terra-vtn", text: "VTN total (R$, opcional)" }),
+        el("input", { id: "terra-vtn", name: "vtn_total_brl", type: "text", value: "5000000" }),
+      ]),
+      el("label", { className: "checkbox-row" }, [el("input", { type: "checkbox", name: "possui_outro_imovel" }), "Possui outro imóvel rural"]),
+    ]),
+  );
+  form.appendChild(
+    el("div", { className: "actions-row" }, [
+      el("button", { type: "submit", className: "btn-primary", text: "Calcular ITR e Reserva Legal" }),
+    ]),
+  );
+
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const piiErr = guardFormTextInputs(form);
+    if (piiErr) return showPiiError(resultBox, piiErr);
+    const muni = getSelectedMuniFromForm(form);
+    if (!muni) return showPiiError(resultBox, "Selecione um município IBGE válido.");
+    const fd = new FormData(form);
+    try {
+      const res = calcularTerraItr(
+        {
+          code_muni: muni.code_muni,
+          area_total_ha: String(fd.get("area_total_ha") || "0"),
+          area_app_rl_protegida_ha: String(fd.get("area_app_rl_protegida_ha") || "0"),
+          area_utilizada_ha: String(fd.get("area_utilizada_ha") || "0"),
+          vtn_total_brl: String(fd.get("vtn_total_brl") || "") || null,
+          possui_outro_imovel: fd.get("possui_outro_imovel") === "on",
+        },
+        muni,
+        appState.params,
+        appState.version,
+      );
+      clear(resultBox);
+      resultBox.appendChild(
+        el("div", { className: "kpi-grid" }, [
+          makeKpi("Módulos Fiscais", `${fmtPctBr(res.modulos_fiscais)} MF`, `Porte: ${res.porte_fundiario}`, true),
+          makeKpi("Reserva Legal mín.", `${fmtPctBr(res.rl_percentual_obrigatorio)}%`, `${fmtPctBr(res.rl_area_obrigatoria_ha)} ha`),
+          makeKpi("Grau de Utilização", `${fmtPctBr(res.grau_utilizacao_pct)}%`, `Alíquota ITR: ${fmtPctBr(res.aliquota_itr_pct)}%`),
+          makeKpi("ITR devido", res.itr_devido_brl ? rFormatBrl(res.itr_devido_brl) : "n/a", res.pequena_gleba_imune ? "Imune (pequena gleba)" : res.vtnt_brl ? `VTNt: ${rFormatBrl(res.vtnt_brl)}` : ""),
+        ]),
+      );
+      const alertsEl = makeAlertsList(res.alertas);
+      if (alertsEl) resultBox.appendChild(alertsEl);
+      const citEl = makeCitationsBlock(res.citacoes);
+      if (citEl) resultBox.appendChild(citEl);
+    } catch (err) {
+      showPiiError(resultBox, err.message);
+    }
+  });
+
+  return el("section", { id: "panel-terra-itr" }, [form, resultBox]);
+}
+
+function switchTab(tabId) {
+  const target = VALID_TABS.includes(tabId) ? tabId : "raio-x";
+  appState.activeTab = target;
+  for (const btn of document.querySelectorAll(".tab-btn[data-tab]")) {
+    const selected = btn.dataset.tab === target;
+    btn.setAttribute("aria-selected", selected ? "true" : "false");
+  }
+  const host = document.getElementById("app-panels");
+  if (!host) return;
+  clear(host);
+  if (target === "raio-x") host.appendChild(buildPanelRaioX());
+  else if (target === "zarc") host.appendChild(buildPanelZarc());
+  else if (target === "funrural") host.appendChild(buildPanelFunrural());
+  else if (target === "reforma-rural") host.appendChild(buildPanelReforma());
+  else if (target === "credito-safra") host.appendChild(buildPanelCredito());
+  else if (target === "terra-itr") host.appendChild(buildPanelTerra());
+}
+
+function syncTrackButtons() {
+  for (const b of document.querySelectorAll(".track-btn[data-track]")) {
+    b.classList.toggle("is-active", b.dataset.track === appState.track);
+  }
+}
+
+function applyHashState(hashStr) {
+  try {
+    const parsed = parseSafeDeeplinkHash(hashStr);
+    if (!parsed) return;
+    if (parsed.m && appState.munis) {
+      const m = appState.munis.byCode.get(Number(parsed.m));
+      if (m) appState.selectedMuni = m;
+    }
+    if (parsed.t && ["auto", "familiar", "medio_empresarial", "tecnico"].includes(parsed.t)) {
+      appState.track = parsed.t;
+      syncTrackButtons();
+    }
+    if (parsed.v && ["2026-12", "2027-01"].includes(parsed.v)) {
+      appState.version = parsed.v;
+    }
+  } catch (err) {
+    console.warn("Parâmetros #s= ignorados:", err.message);
+  }
+}
+
+function setupHeaderControls() {
+  const themeBtn = document.getElementById("btn-theme");
+  if (themeBtn) {
+    themeBtn.addEventListener("click", () => {
+      const root = document.documentElement;
+      const cur = root.getAttribute("data-theme");
+      const effectiveDark =
+        cur === "dark" ||
+        (cur !== "light" &&
+          typeof window.matchMedia === "function" &&
+          window.matchMedia("(prefers-color-scheme: dark)").matches);
+      const next = effectiveDark ? "light" : "dark";
+      root.setAttribute("data-theme", next);
+      try {
+        window.localStorage.setItem("ecobr:theme", next);
+      } catch {
+        // Ignore storage restrictions
+      }
+    });
+  }
+  const statusPill = document.getElementById("offline-status");
+  function syncOnline() {
+    if (!statusPill) return;
+    const online = navigator.onLine !== false;
+    statusPill.textContent = online ? "Offline-first pronto" : "Modo offline";
+    statusPill.classList.toggle("is-offline", !online);
+  }
+  window.addEventListener("online", syncOnline);
+  window.addEventListener("offline", syncOnline);
+  syncOnline();
+
+  for (const btn of document.querySelectorAll(".track-btn[data-track]")) {
+    btn.addEventListener("click", () => {
+      appState.track = btn.dataset.track;
+      syncTrackButtons();
+    });
+  }
+}
+
+async function registerServiceWorker() {
+  if (!("serviceWorker" in navigator)) return;
+  try {
+    await navigator.serviceWorker.register(new URL("sw.js", APP_ROOT_URL).href);
+  } catch {
+    // Registro SW pode falhar em ambientes sem HTTPS (file://); degrada graciosamente.
+  }
+}
+
+async function boot() {
+  setupHeaderControls();
+
+  const initialTab = document.body.dataset.initialTab || "raio-x";
+  for (const btn of document.querySelectorAll(".tab-btn[data-tab]")) {
+    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  }
+
+  const disclaimerEl = document.getElementById("footer-disclaimer-text");
+  if (disclaimerEl) disclaimerEl.textContent = AVISO_LEGAL_CAMPO;
+
+  const panelsHost = document.getElementById("app-panels");
+  if (panelsHost) {
+    clear(panelsHost);
+    panelsHost.appendChild(
+      el("div", { className: "panel" }, [el("p", { text: "Carregando parâmetros e base municipal offline (verificando SHA-256)..." })]),
+    );
+  }
+
+  try {
+    const [params, munis] = await Promise.all([loadParamsPayload(), loadMunicipiosCatalog()]);
+    appState.params = params;
+    appState.munis = munis;
+    appState.selectedMuni = munis.byCode.get(5107925) || munis.all[0]; // Sorriso/MT padrão
+    if (window.location.hash) {
+      applyHashState(window.location.hash);
+    }
+    const tabFromHash = window.location.hash.replace(/^#/, "");
+    switchTab(VALID_TABS.includes(tabFromHash) ? tabFromHash : initialTab);
+    registerCampoWebMcpTools(params, munis).catch(() => {});
+  } catch (err) {
+    if (panelsHost) {
+      showPiiError(panelsHost, `Falha ao inicializar dados offline: ${err.message}`);
+    }
+  }
+
+  registerServiceWorker();
+}
+
+boot();

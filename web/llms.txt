@@ -1,0 +1,20 @@
+# campo-br
+
+> Ferramentas determinísticas, 100% offline-first (PWA), sem cadastro e gratuitas para o produtor rural brasileiro.
+
+URL: https://vstiago.github.io/campo-br/
+Repositório: https://github.com/vstiago/campo-br
+Licença: MIT
+
+## Calculadoras
+- [Raio-X do Produtor Rural 60s](https://vstiago.github.io/campo-br/raio-x/): Diagnóstico gratuito, offline e sem cadastro integrando módulos fiscais, FUNRURAL 2027, Reforma Tributária (LC 214), Plano Safra 2026/27 e risco climático.
+- [ZARC 2026/27 & Risco Climático](https://vstiago.github.io/campo-br/zarc/): Consulte offline os 36 decêndios do ZARC 2026/27 por município, cultura e solo (AD1-AD6), histórico S2iD/DOU de estiagem e projeções AdaptaBrasil 2030/2050.
+- [FUNRURAL 2027 (Comercialização x Folha)](https://vstiago.github.io/campo-br/funrural/): Compare comercialização e folha no ano híbrido 2027 (LC 224 jan-fev e LC 239 mar-dez provisório), manutenção do SENAR e prazo irretratável até 19/02/2027.
+- [Reforma Tributária Rural (LC 214/2025)](https://vstiago.github.io/campo-br/reforma-rural/): Simule o corte de R$ 3,6 milhões/ano, dispensa de CNPJ técnico PF até 2028, adiamento STF 2027 e crédito presumido CP = VO x C / (1 + C).
+- [Plano Safra 2026/27, PROAGRO & Garantia-Safra](https://vstiago.github.io/campo-br/credito-safra/): Enquadramento PRONAF/PRONAMP/Empresarial, descontos sustentáveis, simulador SAC e Price com carência, checklist PROAGRO e Garantia-Safra (gatilho 40%).
+- [Terra, ITR, Módulos Fiscais & Reserva Legal](https://vstiago.github.io/campo-br/terra-itr/): Converta hectares em módulos fiscais nos 5.573 municípios IBGE, verifique imunidade de pequena gleba (30/50/100 ha), Reserva Legal e matriz 6x5 do ITR.
+
+## Dados públicos e integridade
+- Base municipal offline com 5.573 municípios IBGE (Módulos Fiscais INCRA, Biomas, Amazônia Legal, SUDENE/Semiárido, S2iD/DOU e AdaptaBrasil).
+- 27 shards estaduais do ZARC 2026/27 (MAPA CC-BY) verificados via SHA-256 antes da descompressão.
+- Versões normativas: 2026-12 e 2027-01 (provisório onde pendente de ato).
