@@ -124,6 +124,8 @@ def test_cli_help_and_version() -> None:
         "reforma-rural",
         "credito-safra",
         "terra-itr",
+        "irpf-lcdpr",
+        "calendario-campo",
         "dados",
         "serve",
     ):
@@ -502,7 +504,7 @@ def test_cli_zero_pii_and_error_hygiene() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Servidor MCP v2 (9 tools, 4 prompts, 3 resources)
+# Servidor MCP v2 (11 tools, 4 prompts, 3 resources)
 # ---------------------------------------------------------------------------
 
 
@@ -510,7 +512,7 @@ def test_mcp_annotations_prompts_and_resources_catalog() -> None:
     async def _run() -> None:
         server = create_mcp_server()
         tools = await server.list_tools()
-        assert len(tools) == 9
+        assert len(tools) == 11
         assert tuple(t.name for t in tools) == MCP_TOOL_NAMES
         for tool in tools:
             assert tool.annotations is not None
@@ -972,6 +974,18 @@ def test_mcp_top_level_extra_forbid_all_9_tools(tmp_path: Path) -> None:
             "calcular_terra_itr": {
                 "entrada": {"code_muni": IBGE_SORRISO_MT, "area_total_ha": "100"}
             },
+            "simular_irpf_lcdpr": {
+                "entrada": {
+                    "receita_bruta_anual": "500000.00",
+                    "despesas_custeio_investimento": "300000.00",
+                }
+            },
+            "gerar_calendario_campo": {
+                "entrada": {
+                    "ano_calendario": 2027,
+                    "perfil_produtor": "pf_contribuinte",
+                }
+            },
             "consultar_municipio_agro": {"entrada": {"code_muni": IBGE_SORRISO_MT}},
             "listar_culturas_zarc_municipio": {"entrada": {"code_muni": IBGE_SORRISO_MT}},
             "status_dados_campo": {},
@@ -1157,3 +1171,98 @@ def test_cli_mcp_raio_x_full_equality_and_extra_flags(tmp_path: Path) -> None:
     res_st = runner.invoke(cli_main, ["dados", "status", "--cache-dir", str(tmp_path)])
     assert res_st.exit_code == 0, res_st.output
     assert "Aviso:" in res_st.output
+
+
+def test_cli_irpf_lcdpr_and_calendario_campo(tmp_path: Path) -> None:
+    runner = CliRunner()
+    res_irpf = runner.invoke(
+        cli_main,
+        [
+            "irpf-lcdpr",
+            "--receita-anual",
+            "500000.00",
+            "--despesas",
+            "450000.00",
+            "--json",
+        ],
+    )
+    assert res_irpf.exit_code == 0, res_irpf.output
+    data_irpf = json.loads(res_irpf.output)
+    assert data_irpf["opcao_mais_vantajosa"] == "resultado_real"
+    assert data_irpf["base_tributavel_real_brl"] == "50000.00"
+    assert data_irpf["base_tributavel_arbitrada_brl"] == "100000.00"
+
+    ics_file = tmp_path / "rural.ics"
+    res_cal = runner.invoke(
+        cli_main,
+        [
+            "calendario-campo",
+            "--ano",
+            "2027",
+            "--perfil",
+            "pf_contribuinte",
+            "--receita-anual",
+            "5000000.00",
+            "--possui-empregados",
+            "--garantia-safra",
+            "--uf",
+            "CE",
+            "--ics-out",
+            str(ics_file),
+            "--json",
+        ],
+    )
+    assert res_cal.exit_code == 0, res_cal.output
+    data_cal = json.loads(res_cal.output)
+    assert data_cal["total_eventos"] > 12
+    assert ics_file.is_file()
+    raw_bytes = ics_file.read_bytes()
+    assert b"\r\n" in raw_bytes
+    assert raw_bytes.decode("utf-8") == data_cal["ics_content"]
+
+    # Protecao contra symlink em --ics-out
+    symlink_target = tmp_path / "real.txt"
+    symlink_target.write_text("preservar", encoding="utf-8")
+    symlink_path = tmp_path / "link.ics"
+    symlink_path.symlink_to(symlink_target)
+    res_sym = runner.invoke(
+        cli_main,
+        ["calendario-campo", "--ics-out", str(symlink_path)],
+    )
+    assert res_sym.exit_code != 0
+    assert symlink_target.read_text(encoding="utf-8") == "preservar"
+
+
+def test_mcp_irpf_lcdpr_and_calendario_campo() -> None:
+    async def _run() -> None:
+        server = create_mcp_server()
+        res_irpf = _parse_mcp_tool_json(
+            await server.call_tool(
+                "simular_irpf_lcdpr",
+                {
+                    "entrada": {
+                        "receita_bruta_anual": "4800000.01",
+                        "despesas_custeio_investimento": "1000000.00",
+                    }
+                },
+            )
+        )
+        assert res_irpf["lcdpr_obrigatorio"] is True
+
+        res_cal = _parse_mcp_tool_json(
+            await server.call_tool(
+                "gerar_calendario_campo",
+                {
+                    "entrada": {
+                        "ano_calendario": 2027,
+                        "perfil_produtor": "pf_contribuinte",
+                        "uf": "MG",
+                    }
+                },
+            )
+        )
+        assert res_cal["ics_content"].startswith("BEGIN:VCALENDAR\r\n")
+        assert res_cal["total_eventos"] == len(res_cal["eventos"])
+
+    asyncio.run(_run())
+

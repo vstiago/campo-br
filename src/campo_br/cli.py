@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 from collections.abc import Callable
@@ -23,15 +24,19 @@ from campo_br.core.money import format_brl
 from campo_br.core.zero_pii import detect_pii_in_string
 from campo_br.dados_status import collect_dados_status
 from campo_br.mcp_server import run_stdio
+from campo_br.models.calendario_campo import CalendarioCampoInput, CalendarioCampoResult
 from campo_br.models.credito_safra import CreditoSafraInput, CreditoSafraResult
 from campo_br.models.funrural import FunruralInput, FunruralResult
+from campo_br.models.irpf_lcdpr import IrpfLcdprInput, IrpfLcdprResult
 from campo_br.models.raio_x import RaioXProdutorInput, RaioXResult
 from campo_br.models.reforma_rural import ReformaRuralInput, ReformaRuralResult
 from campo_br.models.terra_itr import TerraItrInput, TerraItrResult
 from campo_br.models.zarc import ZarcInput, ZarcResult
 from campo_br.params import load_all_parameter_versions
+from campo_br.rules.calendario_campo import gerar_calendario_campo
 from campo_br.rules.credito_safra import calcular_credito_safra
 from campo_br.rules.funrural import calcular_funrural
+from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
 from campo_br.rules.raio_x import calcular_raio_x
 from campo_br.rules.reforma_rural import calcular_reforma_rural
 from campo_br.rules.terra_itr import calcular_terra_itr
@@ -247,6 +252,77 @@ def _render_funrural(res: FunruralResult) -> None:
     if res.prazo_opcao is not None:
         limite = res.prazo_opcao.data_limite.isoformat() if res.prazo_opcao.data_limite else "-"
         click.echo(f"Prazo irretratável: {res.prazo_opcao.descricao} (limite: {limite})")
+    for alerta in res.alertas:
+        click.echo(f"  ! {alerta}")
+    click.echo(f"\nAviso: {res.aviso_legal}")
+
+
+def _write_ics_no_symlink(target: Path, content: str) -> None:
+    """Grava arquivo .ics UTF-8/CRLF sem seguir links simbolicos (O_NOFOLLOW)."""
+    if target.is_symlink():
+        raise ValueError("Destino --ics-out nao pode ser um link simbolico.")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(target, flags, 0o644)
+    except OSError as exc:
+        raise ValueError("Nao foi possivel gravar o arquivo .ics com seguranca.") from exc
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(content.encode("utf-8"))
+
+
+def _render_irpf_lcdpr(res: IrpfLcdprResult) -> None:
+    click.echo(
+        f"IRPF Atividade Rural vs. Arbitramento 20% & LCDPR - "
+        f"Parametros: {res.versao_parametros}{_format_provisional_tag(res.provisional)}"
+    )
+    if res.exploracao_em_parceria_ou_condominio:
+        pct = res.percentual_participacao_aplicado_pct
+        click.echo(f"Parceria/condominio: participacao aplicada de {pct}%")
+    click.echo(
+        f"Receita produtor: {format_brl(res.receita_produtor_brl)} | "
+        f"Despesas: {format_brl(res.despesas_produtor_brl)}"
+    )
+    click.echo(
+        f"Resultado Real (Lei 8.023/1990): bruto {format_brl(res.resultado_bruto_real_brl)} | "
+        f"prejuizo comp. {format_brl(res.prejuizo_compensado_real_brl)} | "
+        f"base {format_brl(res.base_tributavel_real_brl)} | "
+        f"IRPF est. {format_brl(res.irpf_real.imposto_devido_brl)}"
+    )
+    click.echo(
+        f"Arbitramento {res.percentual_arbitramento_pct}% (Lei 9.250/1995): "
+        f"base {format_brl(res.base_tributavel_arbitrada_brl)} | "
+        f"IRPF est. {format_brl(res.irpf_arbitrado.imposto_devido_brl)}"
+    )
+    click.echo(
+        f"Opcao mais vantajosa: {res.opcao_mais_vantajosa} | "
+        f"Economia estimada IRPF: {format_brl(res.economia_estimada_irpf_brl)} | "
+        f"Dif. base: {format_brl(res.diferenca_base_tributavel_brl)}"
+    )
+    click.echo(
+        f"LCDPR (> {format_brl(res.limite_lcdpr_anual_brl)}): "
+        f"{'OBRIGATORIO' if res.lcdpr_obrigatorio else 'dispensado pelo limite'}"
+    )
+    for alerta in res.alertas:
+        click.echo(f"  ! {alerta}")
+    click.echo(f"\nAviso: {res.aviso_legal}")
+
+
+def _render_calendario_campo(res: CalendarioCampoResult, ics_out: Path | None = None) -> None:
+    click.echo(
+        f"Calendario Rural {res.ano_calendario} - Perfil: {res.perfil_produtor} | UF: {res.uf}"
+    )
+    click.echo(
+        f"Parametros: {res.versao_parametros}{_format_provisional_tag(res.provisional)} | "
+        f"Eventos: {res.total_eventos} ({res.eventos_criticos} criticos)"
+    )
+    for ev in res.eventos:
+        flag = " [PROVISORIO]" if ev.provisional else ""
+        click.echo(
+            f"  - {ev.data_limite.isoformat()} [{ev.criticidade.upper()}] {ev.titulo}{flag}"
+        )
+    if ics_out is not None:
+        click.echo(f"Arquivo .ics RFC 5545 salvo em: {ics_out}")
     for alerta in res.alertas:
         click.echo(f"  ! {alerta}")
     click.echo(f"\nAviso: {res.aviso_legal}")
@@ -854,6 +930,127 @@ def cmd_terra_itr(
             _emit_json(res)
         else:
             _render_terra_itr(res)
+
+    _run_safe(_exec)
+
+
+@main.command("irpf-lcdpr", help="IRPF Atividade Rural (Real vs. 20%), Lei 15.270 e LCDPR.")
+@click.option("--receita-anual", required=True, type=str, help="Receita bruta anual em R$.")
+@click.option("--despesas", required=True, type=str, help="Despesas custeio/investimento em R$.")
+@click.option("--prejuizo-anterior", default="0", type=str, show_default=True)
+@click.option("--outras-rendas", default="0", type=str, show_default=True)
+@click.option("--parceria-condominio", is_flag=True, help="Aplica rateio por participacao.")
+@click.option("--participacao-pct", default="100.00", type=str, show_default=True)
+@click.option(
+    "--versao-normativa",
+    default="2027-01",
+    type=click.Choice(["2026-12", "2027-01"]),
+    show_default=True,
+)
+@click.option("--json", "as_json", is_flag=True, help="Emite saida JSON exata.")
+def cmd_irpf_lcdpr(
+    receita_anual: str,
+    despesas: str,
+    prejuizo_anterior: str,
+    outras_rendas: str,
+    parceria_condominio: bool,
+    participacao_pct: str,
+    versao_normativa: str,
+    as_json: bool,
+) -> None:
+    def _exec() -> None:
+        payload = IrpfLcdprInput.model_validate(
+            {
+                "receita_bruta_anual": receita_anual,
+                "despesas_custeio_investimento": despesas,
+                "prejuizo_acumulado_anterior": prejuizo_anterior,
+                "outras_rendas_tributaveis_anuais": outras_rendas,
+                "exploracao_em_parceria_ou_condominio": parceria_condominio,
+                "percentual_participacao_pct": participacao_pct,
+                "versao_normativa": versao_normativa,
+            }
+        )
+        res = calcular_irpf_lcdpr(payload)
+        if as_json:
+            _emit_json(res)
+        else:
+            _render_irpf_lcdpr(res)
+
+    _run_safe(_exec)
+
+
+@main.command("calendario-campo", help="Calendario rural offline com exportacao .ics RFC 5545.")
+@click.option(
+    "--ano",
+    default="2027",
+    type=click.Choice(["2026", "2027"]),
+    show_default=True,
+)
+@click.option(
+    "--perfil",
+    default="pf_contribuinte",
+    type=click.Choice(["segurado_especial", "pf_contribuinte", "pj_rural"]),
+    show_default=True,
+)
+@click.option("--receita-anual", default="0", type=str, show_default=True)
+@click.option("--possui-empregados", is_flag=True)
+@click.option("--garantia-safra", is_flag=True)
+@click.option("--uf", default="MG", type=str, show_default=True)
+@click.option("--dias-antecedencia", default=7, type=int, show_default=True)
+@click.option("--sem-vespera", is_flag=True)
+@click.option(
+    "--versao-normativa",
+    default="2027-01",
+    type=click.Choice(["2026-12", "2027-01"]),
+    show_default=True,
+)
+@click.option(
+    "--ics-out",
+    default=None,
+    type=click.Path(path_type=Path),
+    help="Caminho para salvar o arquivo .ics RFC 5545 (nao segue symlinks).",
+)
+@click.option("--json", "as_json", is_flag=True, help="Emite saida JSON exata.")
+def cmd_calendario_campo(
+    ano: str,
+    perfil: str,
+    receita_anual: str,
+    possui_empregados: bool,
+    garantia_safra: bool,
+    uf: str,
+    dias_antecedencia: int,
+    sem_vespera: bool,
+    versao_normativa: str,
+    ics_out: Path | None,
+    as_json: bool,
+) -> None:
+    def _exec() -> None:
+        normalized_uf = uf.strip().upper()
+        reason = detect_pii_in_string(normalized_uf)
+        if reason is not None:
+            raise ValueError(f"Entrada rejeitada pela politica Zero-PII: {reason}")
+        if normalized_uf not in _VALID_UFS:
+            raise ValueError("UF invalida. Use sigla de UF brasileira (ex.: MT, PE, RS).")
+        payload = CalendarioCampoInput.model_validate(
+            {
+                "ano_calendario": int(ano),
+                "perfil_produtor": perfil,
+                "receita_bruta_anual": receita_anual,
+                "possui_empregados": possui_empregados,
+                "participa_garantia_safra": garantia_safra,
+                "uf": normalized_uf,
+                "dias_antecedencia": dias_antecedencia,
+                "incluir_vespera": not sem_vespera,
+                "versao_normativa": versao_normativa,
+            }
+        )
+        res = gerar_calendario_campo(payload)
+        if ics_out is not None:
+            _write_ics_no_symlink(ics_out, res.ics_content)
+        if as_json:
+            _emit_json(res)
+        else:
+            _render_calendario_campo(res, ics_out=ics_out)
 
     _run_safe(_exec)
 
