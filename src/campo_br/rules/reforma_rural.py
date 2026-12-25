@@ -63,17 +63,14 @@ def _resolve_aliquota_saida(
     payload: ReformaRuralInput,
     rp: ReformaRuralParams,
 ) -> tuple[Decimal, Decimal]:
-    """Retorna ``(redutor_aplicado_pct, aliquota_efetiva_saida_pct)``."""
+    """Retorna ``(redutor_aplicado_pct, aliquota_efetiva_saida_exata_pct)`` sem truncamento."""
     aliquota_padrao = rp.cbs_efetiva_pct + rp.ibs_teste_pct
     if payload.regime_produto == "cesta_basica_zero":
-        return Decimal("100.00"), Decimal("0.0000")
+        return Decimal("100.00"), Decimal("0")
     if payload.regime_produto == "redutor_60":
         fator_remanescente = (CEM - rp.redutor_agro_alimentos_pct) / CEM
-        return rp.redutor_agro_alimentos_pct, quantize_pct(
-            aliquota_padrao * fator_remanescente,
-            places=4,
-        )
-    return Decimal("0.00"), quantize_pct(aliquota_padrao, places=4)
+        return rp.redutor_agro_alimentos_pct, aliquota_padrao * fator_remanescente
+    return Decimal("0.00"), aliquota_padrao
 
 
 def _build_deadlines(
@@ -294,12 +291,14 @@ def _build_citations(
         ),
         LegalCitation(
             norma="LC nº 214/2025",
-            dispositivo="Regimes diferenciados (redutor agro e cesta básica)",
+            dispositivo="Regimes diferenciados (Anexo I e Anexo IX)",
             url_oficial=_URL_LC_214,
             resumo=(
                 f"Prevê redução de {_fmt_pct_br(rp.redutor_agro_alimentos_pct)}% nas alíquotas "
-                "para insumos agropecuários e alimentos selecionados e alíquota zero para "
-                "itens da Cesta Básica Nacional de Alimentos."
+                "para insumos agropecuários e alimentos selecionados (Anexo IX) e alíquota zero "
+                "para itens da Cesta Básica Nacional de Alimentos (Anexo I). Operações em ato "
+                "cooperativo e contratos de integração possuem regramento específico que deve ser "
+                "validado com contador rural."
             ),
         ),
         LegalCitation(
@@ -375,12 +374,12 @@ def calcular_reforma_rural(
     dispensa_cnpj_ate: date | None = rp.dispensa_cnpj_ate if dispensa_cnpj_aplicavel else None
     exige_cnpj_tecnico = is_pf and enquadramento != "nao_contribuinte"
 
-    aliquota_combinada_padrao_pct = quantize_pct(rp.cbs_efetiva_pct + rp.ibs_teste_pct, places=4)
-    redutor_aplicado_pct, aliquota_efetiva_saida_pct = _resolve_aliquota_saida(payload, rp)
-    aliquota_media_insumos_pct = (
-        aliquota_combinada_padrao_pct
+    aliquota_padrao_exact = rp.cbs_efetiva_pct + rp.ibs_teste_pct
+    redutor_aplicado_pct, aliquota_saida_exact = _resolve_aliquota_saida(payload, rp)
+    aliquota_insumos_exact = (
+        aliquota_padrao_exact
         if payload.aliquota_media_insumos_pct is None
-        else quantize_pct(payload.aliquota_media_insumos_pct, places=4)
+        else payload.aliquota_media_insumos_pct
     )
 
     # Divisão exata do mix de vendas (soma == receita_total)
@@ -390,20 +389,20 @@ def calcular_reforma_rural(
     receita_consumidor_final_brl = receita_total - receita_b2b_coop_brl
 
     # Crédito presumido do comprador PJ (LC 214/2025, art. 168: CP = VO x C / (1 + C))
+    # Preserva precisão exata de c_pct; arredonda ROUND_HALF_UP apenas na fronteira BRL.
     credito_presumido_c_provisorio = (
         payload.credito_presumido_c_pct is None and rp.credito_presumido_c_default_pct == ZERO
     )
-    credito_presumido_c_pct = quantize_pct(
+    c_pct_exact = (
         rp.credito_presumido_c_default_pct
         if payload.credito_presumido_c_pct is None
-        else payload.credito_presumido_c_pct,
-        places=2,
+        else payload.credito_presumido_c_pct
     )
     fator_credito_presumido_efetivo_pct = (
         Decimal("0.0000")
-        if credito_presumido_c_pct == ZERO
+        if c_pct_exact == ZERO
         else quantize_pct(
-            (credito_presumido_c_pct * CEM) / (CEM + credito_presumido_c_pct),
+            (c_pct_exact * CEM) / (CEM + c_pct_exact),
             places=4,
         )
     )
@@ -414,23 +413,23 @@ def calcular_reforma_rural(
         valor_operacao_ref = quantize_brl(payload.valor_operacao_credito_presumido_brl)
         credito_presumido_operacao_brl = _calcular_credito_presumido(
             valor_operacao_ref,
-            credito_presumido_c_pct,
+            c_pct_exact,
         )
 
     credito_presumido_b2b_anual_brl = _calcular_credito_presumido(
         receita_b2b_coop_brl,
-        credito_presumido_c_pct,
+        c_pct_exact,
     )
 
-    # Débitos e créditos no regime regular
-    debito_saida_b2b_brl = quantize_brl((receita_b2b_coop_brl * aliquota_efetiva_saida_pct) / CEM)
+    # Débitos e créditos no regime regular (sem arredondamento intermediário de alíquotas)
+    debito_saida_b2b_brl = quantize_brl((receita_b2b_coop_brl * aliquota_saida_exact) / CEM)
     debito_saida_consumidor_final_brl = quantize_brl(
-        (receita_consumidor_final_brl * aliquota_efetiva_saida_pct) / CEM
+        (receita_consumidor_final_brl * aliquota_saida_exact) / CEM
     )
     debito_saida_total_brl = debito_saida_b2b_brl + debito_saida_consumidor_final_brl
 
     insumos_brl = quantize_brl(payload.insumos_tributados_anual_brl)
-    credito_insumos_estimado_brl = quantize_brl((insumos_brl * aliquota_media_insumos_pct) / CEM)
+    credito_insumos_estimado_brl = quantize_brl((insumos_brl * aliquota_insumos_exact) / CEM)
     custo_conformidade_brl = quantize_brl(payload.custo_conformidade_anual_brl)
 
     saldo_ibs_cbs_regular_brl = debito_saida_total_brl - credito_insumos_estimado_brl
@@ -474,13 +473,19 @@ def calcular_reforma_rural(
             f"início efetivo da CBS ({_fmt_pct_br(rp.cbs_efetiva_pct)}%), do IBS teste "
             f"({_fmt_pct_br(rp.ibs_teste_pct)}%) e do CNPJ técnico proposto para {inicio_str}."
         )
-    else:
+    elif resolved_params.meta.effective_from.year < 2027:
         alertas.append(
             f"Base normativa '{resolved_params.meta.version}' (pré-acordo STF de 21/12/2026): "
             f"início efetivo previsto em {inicio_str} com CBS "
             f"({_fmt_pct_br(rp.cbs_efetiva_pct)}%) e IBS teste "
             f"({_fmt_pct_br(rp.ibs_teste_pct)}%). Para projetar o adiamento STF para 01/03/2027, "
             "utilize a versão '2027-01'."
+        )
+    else:
+        alertas.append(
+            f"Regime confirmado (versão '{resolved_params.meta.version}'): início efetivo da "
+            f"CBS ({_fmt_pct_br(rp.cbs_efetiva_pct)}%) e do IBS teste "
+            f"({_fmt_pct_br(rp.ibs_teste_pct)}%) em {inicio_str}."
         )
 
     if receita_total == limite and not payload.produtor_integrado:
@@ -528,11 +533,37 @@ def calcular_reforma_rural(
         )
 
     if credito_presumido_c_provisorio:
+        c_default_str = f"{_fmt_pct_br(rp.credito_presumido_c_default_pct)}%"
         alertas.append(
-            "Percentual C de crédito presumido do comprador PJ (art. 168) mantido no padrão "
-            "0,00% até a publicação do ato anual conjunto MF/CGIBS. Informe "
+            f"Percentual C de crédito presumido do comprador PJ (art. 168) mantido no padrão "
+            f"{c_default_str} até a publicação do ato anual conjunto MF/CGIBS. Informe "
             "credito_presumido_c_pct para simular cenários hipotéticos."
         )
+
+    if payload.aliquota_media_insumos_pct is None and insumos_brl > ZERO:
+        fator_remanescente = (CEM - rp.redutor_agro_alimentos_pct) / CEM
+        aliq_redutor_agro = aliquota_padrao_exact * fator_remanescente
+        fator_nota = (
+            f" em até {_fmt_pct_br(quantize_pct(CEM / (CEM - rp.redutor_agro_alimentos_pct), 1))}x"
+            if fator_remanescente > ZERO
+            else ""
+        )
+        alertas.append(
+            "Premissa de insumos: aliquota_media_insumos_pct não foi informada e adotou a "
+            f"alíquota padrão cheia ({_fmt_pct_br(aliquota_padrao_exact)}%). Muitos insumos "
+            "agropecuários (sementes, fertilizantes, defensivos, rações e calcário - Anexo IX) "
+            f"contam com redutor de {_fmt_pct_br(rp.redutor_agro_alimentos_pct)}% "
+            f"({_fmt_pct_br(quantize_pct(aliq_redutor_agro, places=2))}% efetivos); manter a "
+            f"alíquota cheia pode superestimar os créditos de insumos{fator_nota}."
+        )
+
+    alertas.append(
+        "Premissa econômica do comparativo (impacto_liquido_opcao_brl): mede a variação de "
+        "competitividade/cunha tributária líquida na cadeia assumindo repasse integral por fora "
+        "do IBS/CBS ao comprador B2B (que aproveita crédito cheio) e receita_bruta_anual_brl "
+        "líquida de IBS/CBS. Caso o preço bruto esteja travado em contrato, o fluxo de caixa "
+        "direto do produtor pode ficar negativo."
+    )
 
     if credito_acumulado_regular_brl > ZERO:
         alertas.append(
@@ -559,14 +590,14 @@ def calcular_reforma_rural(
         cbs_referencia_pct=rp.cbs_referencia_pct,
         cbs_efetiva_pct=rp.cbs_efetiva_pct,
         ibs_teste_pct=rp.ibs_teste_pct,
-        aliquota_combinada_padrao_pct=aliquota_combinada_padrao_pct,
+        aliquota_combinada_padrao_pct=aliquota_padrao_exact,
         regime_produto=payload.regime_produto,
         redutor_aplicado_pct=redutor_aplicado_pct,
-        aliquota_efetiva_saida_pct=aliquota_efetiva_saida_pct,
-        aliquota_media_insumos_pct=aliquota_media_insumos_pct,
+        aliquota_efetiva_saida_pct=aliquota_saida_exact,
+        aliquota_media_insumos_pct=aliquota_insumos_exact,
         receita_b2b_coop_brl=receita_b2b_coop_brl,
         receita_consumidor_final_brl=receita_consumidor_final_brl,
-        credito_presumido_c_pct=credito_presumido_c_pct,
+        credito_presumido_c_pct=c_pct_exact,
         credito_presumido_c_provisorio=credito_presumido_c_provisorio,
         fator_credito_presumido_efetivo_pct=fator_credito_presumido_efetivo_pct,
         valor_operacao_credito_presumido_brl=valor_operacao_ref,
