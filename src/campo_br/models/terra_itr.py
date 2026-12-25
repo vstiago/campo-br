@@ -8,10 +8,10 @@ from typing import Annotated, Literal
 
 from pydantic import BeforeValidator, Field, model_validator
 
-from campo_br.catalog.municipios import MunicipioAgro
 from campo_br.core.citations import LegalCitation
 from campo_br.core.money import ZERO, parse_decimal
 from campo_br.models._base import StrictInputModel, StrictOutputModel
+from campo_br.models.municipio import MunicipioAgro
 
 PorteFundiario = Literal["minifundio", "pequena", "media", "grande"]
 RegiaoPequenaGleba = Literal[
