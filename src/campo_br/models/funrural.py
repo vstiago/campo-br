@@ -39,8 +39,8 @@ class FunruralInput(StrictInputModel):
         le=100,
         description=(
             "Percentual da receita bruta anual realizado em janeiro e fevereiro (0 a 100%). "
-            "Quando None, adota distribuição linear padrão de 2/12 (16,6667%) em jan–fev "
-            "e 10/12 em mar–dez."
+            "Quando None, adota distribuição linear padrão de 2/12 (16,6667%) em jan-fev "
+            "e 10/12 em mar-dez."
         ),
     )
     folha_salarial_anual_brl: StrictDecimalInput = Field(
