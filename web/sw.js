@@ -1,6 +1,6 @@
 importScripts("./vendor/ecobr/sw-runtime.js");
 
-const CACHE_NAME = "campo-br-v0.1.1-1";
+const CACHE_NAME = "campo-br-v0.1.1-2";
 const ZARC_CACHE_NAME = "campo-br-zarc-runtime";
 
 const PRECACHE_URLS = [
@@ -36,6 +36,8 @@ const PRECACHE_URLS = [
   "./js/credito-safra.js",
   "./js/zarc.js",
   "./js/raio-x.js",
+  "./js/irpf-lcdpr.js",
+  "./js/calendario-campo.js",
   "./js/catalogs.js",
   "./js/webmcp.js",
   "./js/app.js",

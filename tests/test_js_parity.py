@@ -14,15 +14,19 @@ from pathlib import Path
 from typing import Any
 
 from campo_br.catalog.municipios import get_municipio
+from campo_br.models.calendario_campo import CalendarioCampoInput
 from campo_br.models.credito_safra import CreditoSafraInput
 from campo_br.models.funrural import FunruralInput
+from campo_br.models.irpf_lcdpr import IrpfLcdprInput
 from campo_br.models.municipio import MunicipioAgro
 from campo_br.models.raio_x import RaioXProdutorInput
 from campo_br.models.reforma_rural import ReformaRuralInput
 from campo_br.models.terra_itr import TerraItrInput
 from campo_br.models.zarc import ZarcInput
+from campo_br.rules.calendario_campo import gerar_calendario_campo
 from campo_br.rules.credito_safra import calcular_credito_safra
 from campo_br.rules.funrural import calcular_funrural
+from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
 from campo_br.rules.raio_x import calcular_raio_x
 from campo_br.rules.reforma_rural import calcular_reforma_rural
 from campo_br.rules.terra_itr import calcular_terra_itr
@@ -909,3 +913,252 @@ def test_parity_raio_x_archetypes_and_offline_qr() -> None:
     assert js_out["qr"]["width"] == "120"
     assert js_out["qr"]["childrenCount"] == 2
     assert js_out["qr"]["pathLen"] > 100
+
+
+# ---------------------------------------------------------------------------
+# 7. irpf-lcdpr
+# ---------------------------------------------------------------------------
+def test_parity_irpf_lcdpr() -> None:
+    cases: list[tuple[str, dict[str, Any]]] = [
+        (
+            "real_menor_arbitrado",
+            {
+                "receita_bruta_anual": "500000.00",
+                "despesas_custeio_investimento": "450000.00",
+                "versao_normativa": "2027-01",
+            },
+        ),
+        (
+            "arbitrado_menor_real_com_prejuizo",
+            {
+                "receita_bruta_anual": "400000.00",
+                "despesas_custeio_investimento": "100000.00",
+                "prejuizo_acumulado_anterior": "50000.00",
+                "versao_normativa": "2027-01",
+            },
+        ),
+        (
+            "prejuizo_sem_trava_30_pct",
+            {
+                "receita_bruta_anual": "400000.00",
+                "despesas_custeio_investimento": "200000.00",
+                "prejuizo_acumulado_anterior": "150000.00",
+                "versao_normativa": "2026-12",
+            },
+        ),
+        (
+            "parceria_sub_centavo",
+            {
+                "receita_bruta_anual": "10.00",
+                "despesas_custeio_investimento": "5.00",
+                "exploracao_em_parceria_ou_condominio": True,
+                "percentual_participacao_pct": "33.33",
+                "versao_normativa": "2027-01",
+            },
+        ),
+        (
+            "lcdpr_exato_4800000",
+            {
+                "receita_bruta_anual": "4800000.00",
+                "despesas_custeio_investimento": "1000000.00",
+                "versao_normativa": "2027-01",
+            },
+        ),
+        (
+            "lcdpr_acima_4800000_01",
+            {
+                "receita_bruta_anual": "4800000.01",
+                "despesas_custeio_investimento": "1000000.00",
+                "versao_normativa": "2027-01",
+            },
+        ),
+        *[
+            (
+                f"lei_15270_{val}",
+                {
+                    "receita_bruta_anual": val,
+                    "despesas_custeio_investimento": "0.00",
+                    "versao_normativa": "2026-12",
+                },
+            )
+            for val in ("60000.00", "70000.00", "88200.00", "88200.01")
+        ],
+        (
+            "outras_rendas_combinado",
+            {
+                "receita_bruta_anual": "100000.00",
+                "despesas_custeio_investimento": "80000.00",
+                "outras_rendas_tributaveis_anuais": "80000.00",
+                "versao_normativa": "2027-01",
+            },
+        ),
+    ]
+
+    py_results = [
+        (name, calcular_irpf_lcdpr(IrpfLcdprInput.model_validate(raw))) for name, raw in cases
+    ]
+    js_code = """
+    import fs from "node:fs";
+    import { calcularIrpfLcdpr } from "./web/js/irpf-lcdpr.js";
+
+    const { params, cases } = JSON.parse(fs.readFileSync(0, "utf8"));
+    const out = cases.map((c) => ({
+      name: c.name,
+      res: calcularIrpfLcdpr(c.input, params, c.input.versao_normativa),
+    }));
+    console.log(JSON.stringify(out));
+    """
+    js_results = _run_node(
+        js_code,
+        {"params": PARAMS_PAYLOAD, "cases": [{"name": n, "input": r} for n, r in cases]},
+    )
+
+    for (name, py_r), js_row in zip(py_results, js_results, strict=True):
+        js_r = js_row["res"]
+        _assert_same_dec(py_r.receita_produtor_brl, js_r["receita_produtor_brl"], f"{name}.rec")
+        _assert_same_dec(py_r.despesas_produtor_brl, js_r["despesas_produtor_brl"], f"{name}.desp")
+        _assert_same_dec(
+            py_r.resultado_bruto_real_brl, js_r["resultado_bruto_real_brl"], f"{name}.res_bruto"
+        )
+        _assert_same_dec(
+            py_r.prejuizo_exercicio_real_brl,
+            js_r["prejuizo_exercicio_real_brl"],
+            f"{name}.prej_ex",
+        )
+        _assert_same_dec(
+            py_r.prejuizo_compensado_real_brl,
+            js_r["prejuizo_compensado_real_brl"],
+            f"{name}.prej_comp",
+        )
+        _assert_same_dec(
+            py_r.novo_prejuizo_acumulado_real_brl,
+            js_r["novo_prejuizo_acumulado_real_brl"],
+            f"{name}.novo_prej",
+        )
+        _assert_same_dec(
+            py_r.base_tributavel_real_brl, js_r["base_tributavel_real_brl"], f"{name}.base_real"
+        )
+        _assert_same_dec(
+            py_r.base_tributavel_arbitrada_brl,
+            js_r["base_tributavel_arbitrada_brl"],
+            f"{name}.base_arb",
+        )
+        _assert_same_dec(
+            py_r.irpf_real.imposto_tabela_brl,
+            js_r["irpf_real"]["imposto_tabela_brl"],
+            f"{name}.irpf_real.tab",
+        )
+        _assert_same_dec(
+            py_r.irpf_real.reducao_lei_15270_brl,
+            js_r["irpf_real"]["reducao_lei_15270_brl"],
+            f"{name}.irpf_real.red",
+        )
+        _assert_same_dec(
+            py_r.irpf_real.imposto_devido_brl,
+            js_r["irpf_real"]["imposto_devido_brl"],
+            f"{name}.irpf_real.dev",
+        )
+        _assert_same_dec(
+            py_r.irpf_arbitrado.imposto_devido_brl,
+            js_r["irpf_arbitrado"]["imposto_devido_brl"],
+            f"{name}.irpf_arb.dev",
+        )
+        _assert_same_dec(
+            py_r.irpf_rural_isolado_real_brl,
+            js_r["irpf_rural_isolado_real_brl"],
+            f"{name}.iso_real",
+        )
+        _assert_same_dec(
+            py_r.irpf_rural_isolado_arbitrado_brl,
+            js_r["irpf_rural_isolado_arbitrado_brl"],
+            f"{name}.iso_arb",
+        )
+        _assert_same_dec(
+            py_r.economia_estimada_irpf_brl, js_r["economia_estimada_irpf_brl"], f"{name}.econ"
+        )
+        _assert_same_dec(
+            py_r.diferenca_base_tributavel_brl,
+            js_r["diferenca_base_tributavel_brl"],
+            f"{name}.dif_base",
+        )
+        assert py_r.opcao_mais_vantajosa == js_r["opcao_mais_vantajosa"], f"{name}.opcao"
+        assert py_r.lcdpr_obrigatorio == js_r["lcdpr_obrigatorio"], f"{name}.lcdpr"
+        assert py_r.acima_referencia_daa_rural == js_r["acima_referencia_daa_rural"], f"{name}.daa"
+
+
+# ---------------------------------------------------------------------------
+# 8. calendario-campo (paridade byte-a-byte do .ics RFC 5545)
+# ---------------------------------------------------------------------------
+def test_parity_calendario_campo() -> None:
+    cases: list[tuple[str, dict[str, Any]]] = [
+        (
+            "pf_2027_completo",
+            {
+                "ano_calendario": 2027,
+                "perfil_produtor": "pf_contribuinte",
+                "receita_bruta_anual": "5000000.00",
+                "possui_empregados": True,
+                "participa_garantia_safra": True,
+                "uf": "CE",
+                "dias_antecedencia": 7,
+                "incluir_vespera": True,
+                "versao_normativa": "2027-01",
+            },
+        ),
+        (
+            "segurado_especial_2026",
+            {
+                "ano_calendario": 2026,
+                "perfil_produtor": "segurado_especial",
+                "receita_bruta_anual": "80000.00",
+                "possui_empregados": False,
+                "participa_garantia_safra": True,
+                "uf": "RS",
+                "dias_antecedencia": 3,
+                "incluir_vespera": False,
+                "versao_normativa": "2026-12",
+            },
+        ),
+        (
+            "pj_rural_2027",
+            {
+                "ano_calendario": 2027,
+                "perfil_produtor": "pj_rural",
+                "receita_bruta_anual": "4000000.00",
+                "possui_empregados": True,
+                "participa_garantia_safra": False,
+                "uf": "MT",
+                "dias_antecedencia": 10,
+                "incluir_vespera": True,
+                "versao_normativa": "2027-01",
+            },
+        ),
+    ]
+
+    py_results = [
+        (name, gerar_calendario_campo(CalendarioCampoInput.model_validate(raw)))
+        for name, raw in cases
+    ]
+    js_code = """
+    import fs from "node:fs";
+    import { gerarCalendarioCampo } from "./web/js/calendario-campo.js";
+
+    const { params, cases } = JSON.parse(fs.readFileSync(0, "utf8"));
+    const out = cases.map((c) => ({
+      name: c.name,
+      res: gerarCalendarioCampo(c.input, params, c.input.versao_normativa),
+    }));
+    console.log(JSON.stringify(out));
+    """
+    js_results = _run_node(
+        js_code,
+        {"params": PARAMS_PAYLOAD, "cases": [{"name": n, "input": r} for n, r in cases]},
+    )
+
+    for (name, py_r), js_row in zip(py_results, js_results, strict=True):
+        js_r = js_row["res"]
+        assert py_r.total_eventos == js_r["total_eventos"], f"{name}.total_eventos"
+        assert py_r.eventos_criticos == js_r["eventos_criticos"], f"{name}.eventos_criticos"
+        assert py_r.ics_filename == js_r["ics_filename"], f"{name}.ics_filename"
+        assert py_r.ics_content == js_r["ics_content"], f"{name}.ics_content divergiu byte-a-byte"
+

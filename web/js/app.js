@@ -14,7 +14,9 @@ import {
   searchMunicipiosInMemory,
 } from "./catalogs.js";
 import { calcularCreditoSafra } from "./credito-safra.js";
+import { gerarCalendarioCampo } from "./calendario-campo.js";
 import { calcularFunrural } from "./funrural.js";
+import { calcularIrpfLcdpr } from "./irpf-lcdpr.js";
 import {
   AVISO_LEGAL_CAMPO,
   fmtPctBr,
@@ -35,7 +37,16 @@ import {
   listarCulturasDoShard,
 } from "./zarc.js";
 
-const VALID_TABS = ["raio-x", "zarc", "funrural", "reforma-rural", "credito-safra", "terra-itr"];
+const VALID_TABS = [
+  "raio-x",
+  "zarc",
+  "funrural",
+  "reforma-rural",
+  "credito-safra",
+  "terra-itr",
+  "irpf-lcdpr",
+  "calendario-campo",
+];
 const TAB_LABELS = {
   "raio-x": "Raio-X 60s",
   zarc: "ZARC 2026/27",
@@ -43,6 +54,8 @@ const TAB_LABELS = {
   "reforma-rural": "Reforma Rural",
   "credito-safra": "Crédito Safra",
   "terra-itr": "Terra & ITR",
+  "irpf-lcdpr": "IRPF & LCDPR",
+  "calendario-campo": "Calendário Rural",
 };
 const MESES_SIGLA = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
@@ -1038,6 +1051,285 @@ function buildPanelTerra() {
   return el("section", { id: "panel-terra-itr" }, [form, resultBox]);
 }
 
+function buildPanelIrpfLcdpr() {
+  const form = el("form", { className: "panel" });
+  const resultBox = el("div", { id: "irpf-lcdpr-result" });
+
+  form.appendChild(
+    el("div", { className: "panel-header" }, [
+      el("h3", { text: "IRPF Atividade Rural (Real vs. 20%) & LCDPR" }),
+      el("span", { className: "badge", text: "Sem cadastro · Dados anônimos" }),
+    ]),
+  );
+  form.appendChild(
+    el("div", { className: "form-grid" }, [
+      el("div", { className: "field" }, [
+        el("label", { for: "irpf-receita", text: "Receita bruta anual (R$)" }),
+        el("input", { id: "irpf-receita", name: "receita_bruta_anual", type: "text", value: "500000.00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "irpf-despesas", text: "Despesas custeio/investimento (R$)" }),
+        el("input", { id: "irpf-despesas", name: "despesas_custeio_investimento", type: "text", value: "450000.00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "irpf-prejuizo", text: "Prejuízo acumulado anterior (R$)" }),
+        el("input", { id: "irpf-prejuizo", name: "prejuizo_acumulado_anterior", type: "text", value: "0.00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "irpf-outras", text: "Outras rendas tributáveis anuais (R$)" }),
+        el("input", { id: "irpf-outras", name: "outras_rendas_tributaveis_anuais", type: "text", value: "0.00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "irpf-pct", text: "Participação (%) em parceria/condomínio" }),
+        el("input", { id: "irpf-pct", name: "percentual_participacao_pct", type: "text", value: "100.00" }),
+      ]),
+      el("label", { className: "checkbox-row" }, [
+        el("input", { type: "checkbox", name: "exploracao_em_parceria_ou_condominio" }),
+        "Exploração em parceria ou condomínio",
+      ]),
+    ]),
+  );
+  form.appendChild(
+    el("div", { className: "actions-row" }, [
+      el("button", { type: "submit", className: "btn-primary", text: "Comparar Real vs. 20% e LCDPR" }),
+    ]),
+  );
+
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const piiErr = guardFormTextInputs(form);
+    if (piiErr) return showPiiError(resultBox, piiErr);
+    const fd = new FormData(form);
+    try {
+      const res = calcularIrpfLcdpr(
+        {
+          receita_bruta_anual: String(fd.get("receita_bruta_anual") || "0"),
+          despesas_custeio_investimento: String(fd.get("despesas_custeio_investimento") || "0"),
+          prejuizo_acumulado_anterior: String(fd.get("prejuizo_acumulado_anterior") || "0"),
+          outras_rendas_tributaveis_anuais: String(fd.get("outras_rendas_tributaveis_anuais") || "0"),
+          exploracao_em_parceria_ou_condominio: fd.get("exploracao_em_parceria_ou_condominio") === "on",
+          percentual_participacao_pct: String(fd.get("percentual_participacao_pct") || "100.00"),
+          versao_normativa: appState.version,
+        },
+        appState.params,
+        appState.version,
+      );
+      clear(resultBox);
+      const opcaoLabel =
+        res.opcao_mais_vantajosa === "resultado_real"
+          ? "Resultado Real"
+          : res.opcao_mais_vantajosa === "arbitramento_20"
+            ? "Arbitramento 20%"
+            : "Empate";
+      resultBox.appendChild(
+        el("div", { className: "kpi-grid" }, [
+          makeKpi("Opção mais vantajosa", opcaoLabel, `Economia est.: ${rFormatBrl(res.economia_estimada_irpf_brl)}`, true),
+          makeKpi("Base Resultado Real", rFormatBrl(res.base_tributavel_real_brl), `IRPF est.: ${rFormatBrl(res.irpf_real.imposto_devido_brl)}`),
+          makeKpi("Base Arbitramento 20%", rFormatBrl(res.base_tributavel_arbitrada_brl), `IRPF est.: ${rFormatBrl(res.irpf_arbitrado.imposto_devido_brl)}`),
+          makeKpi("LCDPR obrigatório?", res.lcdpr_obrigatorio ? "SIM (> R$ 4,8M)" : "Não pelo limite", `Receita indiv.: ${rFormatBrl(res.receita_produtor_brl)}`),
+        ]),
+      );
+      const checkRows = res.checklist_despesas.map((item) =>
+        el("tr", {}, [
+          el("td", { text: item.item }),
+          el("td", {}, [
+            el("span", {
+              className: item.dedutivel ? "badge" : "badge badge-warn",
+              text: item.dedutivel ? "Dedutível" : "Não dedutível",
+            }),
+          ]),
+          el("td", { text: item.regra_pratica }),
+          el("td", { text: item.base_legal }),
+        ]),
+      );
+      resultBox.appendChild(
+        el("details", { className: "details-block", open: true }, [
+          el("summary", { text: "Checklist educativo — regime de caixa rural (IN SRF nº 83/2001)" }),
+          el("div", { className: "table-wrap" }, [
+            el("table", {}, [
+              el("thead", {}, [
+                el("tr", {}, [
+                  el("th", { text: "Despesa / Investimento" }),
+                  el("th", { text: "Status" }),
+                  el("th", { text: "Regra prática" }),
+                  el("th", { text: "Base legal" }),
+                ]),
+              ]),
+              el("tbody", {}, checkRows),
+            ]),
+          ]),
+        ]),
+      );
+      const alertsEl = makeAlertsList(res.alertas);
+      if (alertsEl) resultBox.appendChild(alertsEl);
+      const citEl = makeCitationsBlock(res.citacoes);
+      if (citEl) resultBox.appendChild(citEl);
+    } catch (err) {
+      showPiiError(resultBox, err.message);
+    }
+  });
+
+  return el("section", { id: "panel-irpf-lcdpr" }, [form, resultBox]);
+}
+
+function downloadIcsOffline(filename, content) {
+  const blob = new Blob([content], { type: "text/calendar;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = el("a", { href: url, download: filename });
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function buildPanelCalendarioCampo() {
+  const form = el("form", { className: "panel" });
+  const resultBox = el("div", { id: "calendario-campo-result" });
+  const ufs = [
+    "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT",
+    "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO",
+  ];
+
+  form.appendChild(
+    el("div", { className: "panel-header" }, [
+      el("h3", { text: "Calendário Rural Offline (.ics RFC 5545)" }),
+      el("span", { className: "badge", text: "Sem cadastro · Dados anônimos" }),
+    ]),
+  );
+  form.appendChild(
+    el("div", { className: "form-grid" }, [
+      el("div", { className: "field" }, [
+        el("label", { for: "cal-ano", text: "Ano-calendário" }),
+        el("select", { id: "cal-ano", name: "ano_calendario" }, [
+          el("option", { value: "2027", text: "2027", selected: true }),
+          el("option", { value: "2026", text: "2026" }),
+        ]),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "cal-perfil", text: "Perfil do produtor" }),
+        el("select", { id: "cal-perfil", name: "perfil_produtor" }, [
+          el("option", { value: "pf_contribuinte", text: "PF Contribuinte Individual", selected: true }),
+          el("option", { value: "pj_rural", text: "PJ Rural" }),
+          el("option", { value: "segurado_especial", text: "Segurado Especial" }),
+        ]),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "cal-uf", text: "UF" }),
+        el(
+          "select",
+          { id: "cal-uf", name: "uf" },
+          ufs.map((uf) => el("option", { value: uf, text: uf, selected: uf === "MG" })),
+        ),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "cal-receita", text: "Receita bruta anual (R$)" }),
+        el("input", { id: "cal-receita", name: "receita_bruta_anual", type: "text", value: "0.00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "cal-dias", text: "Dias de antecedência (alarme)" }),
+        el("input", { id: "cal-dias", name: "dias_antecedencia", type: "number", min: "0", max: "60", value: "7" }),
+      ]),
+      el("label", { className: "checkbox-row" }, [
+        el("input", { type: "checkbox", name: "possui_empregados" }),
+        "Possui empregados (12 vencimentos eSocial)",
+      ]),
+      el("label", { className: "checkbox-row" }, [
+        el("input", { type: "checkbox", name: "participa_garantia_safra" }),
+        "Participa do Garantia-Safra",
+      ]),
+      el("label", { className: "checkbox-row" }, [
+        el("input", { type: "checkbox", name: "incluir_vespera", checked: true }),
+        "Incluir alerta na véspera (1 dia antes)",
+      ]),
+    ]),
+  );
+  form.appendChild(
+    el("div", { className: "actions-row" }, [
+      el("button", { type: "submit", className: "btn-primary", text: "Gerar Calendário Rural" }),
+    ]),
+  );
+
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const piiErr = guardFormTextInputs(form);
+    if (piiErr) return showPiiError(resultBox, piiErr);
+    const fd = new FormData(form);
+    try {
+      const anoSel = Number(fd.get("ano_calendario") || "2027");
+      const res = gerarCalendarioCampo(
+        {
+          ano_calendario: anoSel,
+          perfil_produtor: String(fd.get("perfil_produtor") || "pf_contribuinte"),
+          receita_bruta_anual: String(fd.get("receita_bruta_anual") || "0"),
+          possui_empregados: fd.get("possui_empregados") === "on",
+          participa_garantia_safra: fd.get("participa_garantia_safra") === "on",
+          uf: String(fd.get("uf") || "MG"),
+          dias_antecedencia: Number(fd.get("dias_antecedencia") || "7"),
+          incluir_vespera: fd.get("incluir_vespera") === "on",
+          versao_normativa: anoSel === 2026 ? "2026-12" : appState.version,
+        },
+        appState.params,
+        anoSel === 2026 ? "2026-12" : appState.version,
+      );
+      clear(resultBox);
+      resultBox.appendChild(
+        el("div", { className: "kpi-grid" }, [
+          makeKpi("Total de eventos", String(res.total_eventos), `Ano ${res.ano_calendario}`, true),
+          makeKpi("Marcos críticos", String(res.eventos_criticos), "Prioridade máxima"),
+          makeKpi("Perfil", res.perfil_produtor.replace(/_/g, " "), `UF: ${res.uf}`),
+          makeKpi("Arquivo .ics", "RFC 5545", res.provisional ? "Contém marcos provisórios" : "Base consolidada"),
+        ]),
+      );
+      resultBox.appendChild(
+        el("div", { className: "actions-row mt-sm" }, [
+          el("button", {
+            type: "button",
+            className: "btn-primary",
+            text: `Baixar ${res.ics_filename}`,
+            onClick: () => downloadIcsOffline(res.ics_filename, res.ics_content),
+          }),
+        ]),
+      );
+      const rows = res.eventos.map((item) =>
+        el("tr", {}, [
+          el("td", { text: formatDateBr(item.data_limite) }),
+          el("td", {}, [
+            el("span", {
+              className: item.criticidade === "critica" ? "badge badge-warn" : "badge",
+              text: item.criticidade.toUpperCase(),
+            }),
+          ]),
+          el("td", { text: item.titulo }),
+          el("td", { text: item.base_legal }),
+        ]),
+      );
+      resultBox.appendChild(
+        el("div", { className: "table-wrap mt-sm" }, [
+          el("table", {}, [
+            el("thead", {}, [
+              el("tr", {}, [
+                el("th", { text: "Data limite" }),
+                el("th", { text: "Criticidade" }),
+                el("th", { text: "Evento" }),
+                el("th", { text: "Base legal" }),
+              ]),
+            ]),
+            el("tbody", {}, rows),
+          ]),
+        ]),
+      );
+      const alertsEl = makeAlertsList(res.alertas);
+      if (alertsEl) resultBox.appendChild(alertsEl);
+      const citEl = makeCitationsBlock(res.citacoes);
+      if (citEl) resultBox.appendChild(citEl);
+    } catch (err) {
+      showPiiError(resultBox, err.message);
+    }
+  });
+
+  return el("section", { id: "panel-calendario-campo" }, [form, resultBox]);
+}
+
 function switchTab(tabId) {
   const target = VALID_TABS.includes(tabId) ? tabId : "raio-x";
   appState.activeTab = target;
@@ -1054,6 +1346,8 @@ function switchTab(tabId) {
   else if (target === "reforma-rural") host.appendChild(buildPanelReforma());
   else if (target === "credito-safra") host.appendChild(buildPanelCredito());
   else if (target === "terra-itr") host.appendChild(buildPanelTerra());
+  else if (target === "irpf-lcdpr") host.appendChild(buildPanelIrpfLcdpr());
+  else if (target === "calendario-campo") host.appendChild(buildPanelCalendarioCampo());
 }
 
 function syncTrackButtons() {
