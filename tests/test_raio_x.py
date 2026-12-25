@@ -17,6 +17,7 @@ from pydantic import ValidationError
 from campo_br.core.citations import AVISO_LEGAL_CAMPO
 from campo_br.core.zero_pii import assert_no_pii_in_mapping, detect_pii_in_string
 from campo_br.models import AlertaRaioX, RaioXProdutorInput, RaioXResult
+from campo_br.params import load_params
 from campo_br.rules import SAFE_DEEPLINK_KEYS, calcular_raio_x, gerar_deeplink_atlas_risco
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
@@ -132,15 +133,61 @@ def test_archetype_small_family_farmer_sudene_petrolina() -> None:
     assert res.alertas_priorizados == sorted(res.alertas_priorizados, key=_alert_sort_key)
     titulos = [a.titulo for a in res.alertas_priorizados]
     assert any("Garantia-Safra" in t for t in titulos)
+    gs_alerta = next(a for a in res.alertas_priorizados if "Garantia-Safra" in a.titulo)
+    assert ".;" not in gs_alerta.detalhe
     assert any("seca" in t.lower() for t in titulos)
     assert any(a.data_limite == date(2028, 12, 31) for a in res.alertas_priorizados)
-    assert any(a.data_limite == date(2027, 3, 1) and a.provisional for a in res.alertas_priorizados)
+    assert any(
+        a.data_limite == date(2027, 3, 1)
+        and a.provisional
+        and a.severidade == "info"
+        and "CNPJ técnico" not in a.titulo
+        for a in res.alertas_priorizados
+    )
     assert not any(a.data_limite == date(2027, 2, 19) for a in res.alertas_priorizados)
 
     # Disclaimers e citações deduplicadas
     assert res.aviso_legal == AVISO_LEGAL_CAMPO
     cit_keys = [(c.norma, c.dispositivo, c.url_oficial, c.provisional) for c in res.citacoes]
     assert len(cit_keys) == len(set(cit_keys))
+
+
+def test_archetype_south_family_farmer_caxias_do_sul() -> None:
+    payload = RaioXProdutorInput(
+        code_muni=4305108,  # Caxias do Sul/RS (MF=12 ha, fora SUDENE e Amazônia Legal)
+        area_total_ha=Decimal("10"),
+        receita_bruta_anual_brl=Decimal("120000.00"),
+        perfil_produtor="pf_familiar_caf",
+        folha_salarial_anual_brl=Decimal("0.00"),
+        cultura_principal="Alho Nobre",
+        params_version="2027-01",
+    )
+    res = calcular_raio_x(payload, zarc_local_dir=WEB_ZARC_DIR)
+    _assert_no_float_recursive(res.model_dump())
+
+    assert res.trilha_recomendada == "familiar"
+    assert res.sudene is False
+    assert res.amazonia_legal is False
+    assert res.terra_itr.modulos_fiscais <= Decimal("4")
+    assert res.terra_itr.pequena_gleba_imune is True
+    assert res.funrural.perfil == "segurado_especial"
+    assert res.reforma_rural.enquadramento == "nao_contribuinte"
+    assert res.reforma_rural.dispensa_cnpj_aplicavel is True
+    assert res.credito_safra.enquadramento_plano_safra == "pronaf"
+    assert res.credito_safra.elegivel_pronaf_grupo_b is False
+    assert res.credito_safra.garantia_safra.municipio_elegivel is False
+    assert res.zarc is not None
+    assert res.zarc.total_janelas > 0
+    assert not any(
+        a.severidade == "critico" and a.modulo == "reforma-rural" for a in res.alertas_priorizados
+    )
+    assert any(
+        a.severidade == "info"
+        and a.modulo == "reforma-rural"
+        and a.data_limite == date(2027, 3, 1)
+        and "CNPJ técnico" not in a.titulo
+        for a in res.alertas_priorizados
+    )
 
 
 def test_archetype_mid_sized_grain_producer_mt_sorriso() -> None:
@@ -169,18 +216,23 @@ def test_archetype_mid_sized_grain_producer_mt_sorriso() -> None:
     assert res.zarc is not None
     assert res.zarc.total_janelas > 0
 
-    # Ranking: 2027-02-19 FUNRURAL (critico) deve vir antes de 2027-03-01 (alto, provisório)
+    # Ranking: 2027-02-19 FUNRURAL (critico) deve vir antes de 2027-03-01 (alto LC 239)
     assert res.alertas_priorizados == sorted(res.alertas_priorizados, key=_alert_sort_key)
     assert res.alertas_priorizados[0].severidade == "critico"
     assert res.alertas_priorizados[0].data_limite == date(2027, 2, 19)
     assert res.alertas_priorizados[0].modulo == "funrural"
 
-    datas_alto = [
-        a.data_limite
+    assert any(
+        a.severidade == "alto" and a.modulo == "funrural" and a.data_limite == date(2027, 3, 1)
         for a in res.alertas_priorizados
-        if a.severidade == "alto" and a.data_limite is not None
-    ]
-    assert date(2027, 3, 1) in datas_alto
+    )
+    assert any(
+        a.severidade == "info"
+        and a.modulo == "reforma-rural"
+        and a.data_limite == date(2027, 3, 1)
+        and "CNPJ técnico" not in a.titulo
+        for a in res.alertas_priorizados
+    )
     assert any(
         "próxima ao corte" in a.titulo.lower()
         for a in res.alertas_priorizados
@@ -293,6 +345,85 @@ def test_segurado_especial_warnings_when_over_mf_or_with_payroll() -> None:
     titulos_alto = [a.titulo for a in res.alertas_priorizados if a.severidade == "alto"]
     assert any("Segurado Especial (> limite MF)" in t for t in titulos_alto)
     assert any("Folha salarial informada para perfil Segurado Especial" in t for t in titulos_alto)
+
+
+def test_pf_familiar_caf_exact_mf_boundary_rba_and_pct_alerts() -> None:
+    missing = Path("/nonexistent/campo-br-zarc-cache")
+
+    # Sorriso/MT tem MF = 90 ha -> limite exato de 4 MF = 360,00 ha
+    res_exato = calcular_raio_x(
+        RaioXProdutorInput(
+            code_muni=5107925,
+            area_total_ha=Decimal("360.00"),
+            receita_bruta_anual_brl=Decimal("200000.00"),
+            perfil_produtor="pf_familiar_caf",
+            params_version="2027-01",
+        ),
+        zarc_cache_dir=missing,
+    )
+    assert not any("> limite MF" in a.titulo for a in res_exato.alertas_priorizados)
+
+    # 360.001 e 360.004 ha arredondariam para 4.0000 MF, mas excedem exatamente 4 * 90 ha
+    for area_acima in (Decimal("360.001"), Decimal("360.004")):
+        res_acima = calcular_raio_x(
+            RaioXProdutorInput(
+                code_muni=5107925,
+                area_total_ha=area_acima,
+                receita_bruta_anual_brl=Decimal("200000.00"),
+                perfil_produtor="pf_familiar_caf",
+                params_version="2027-01",
+            ),
+            zarc_cache_dir=missing,
+        )
+        assert res_acima.terra_itr.modulos_fiscais == Decimal("4.0000")
+        assert any(
+            a.severidade == "alto"
+            and "> limite MF" in a.titulo
+            and "8.212/1991, art. 12, VII" in a.detalhe
+            for a in res_acima.alertas_priorizados
+        )
+
+    # RBA acima de R$ 500k (600k) e acima de R$ 3,6M (4M)
+    for rba, expect_reforma in ((Decimal("600000.00"), False), (Decimal("4000000.00"), True)):
+        res_rba = calcular_raio_x(
+            RaioXProdutorInput(
+                code_muni=5107925,
+                area_total_ha=Decimal("100"),
+                receita_bruta_anual_brl=rba,
+                perfil_produtor="pf_familiar_caf",
+                params_version="2027-01",
+            ),
+            zarc_cache_dir=missing,
+        )
+        matches = [
+            a
+            for a in res_rba.alertas_priorizados
+            if a.severidade == "alto" and "RBA acima do limite PRONAF" in a.titulo
+        ]
+        assert len(matches) == 1
+        assert "11.326/2006" in matches[0].detalhe
+        assert "8.212/1991, art. 12, VII" in matches[0].detalhe
+        assert "2027" in matches[0].detalhe
+        assert ("Reforma" in matches[0].detalhe) is expect_reforma
+
+    # Percentual de renda agropecuária < 50%
+    res_pct = calcular_raio_x(
+        RaioXProdutorInput(
+            code_muni=5107925,
+            area_total_ha=Decimal("100"),
+            receita_bruta_anual_brl=Decimal("200000.00"),
+            percentual_renda_agropecuaria_pct=Decimal("40.00"),
+            perfil_produtor="pf_familiar_caf",
+            params_version="2027-01",
+        ),
+        zarc_cache_dir=missing,
+    )
+    assert any(
+        a.severidade == "alto"
+        and "renda rural < mínimo PRONAF" in a.titulo
+        and "8.212/1991, art. 12, VII" in a.detalhe
+        for a in res_pct.alertas_priorizados
+    )
 
 
 @pytest.mark.parametrize(
@@ -452,9 +583,32 @@ def test_deeplinks_format_zero_pii_and_base_url_validation() -> None:
         assert state["v"] == "2027-01"
         assert state["t"] == "medio_empresarial"
 
-    # Caminho relativo padrão
+    # Caminho relativo padrão e relativo com prefixo
     res_rel = calcular_raio_x(payload, zarc_cache_dir=Path("/nonexistent/campo-br-zarc-cache"))
     assert res_rel.deeplinks["terra-itr"].startswith("/terra-itr/#s=")
+
+    res_rel_prefix = calcular_raio_x(
+        payload,
+        base_url="/campo-br/",
+        zarc_cache_dir=Path("/nonexistent/campo-br-zarc-cache"),
+    )
+    assert res_rel_prefix.deeplinks["terra-itr"].startswith("/campo-br/terra-itr/#s=")
+
+    # Cultura com acento e espaço faz round-trip limpo no fragmento #s=
+    res_acc = calcular_raio_x(
+        RaioXProdutorInput(
+            code_muni=2611101,
+            area_total_ha=Decimal("2"),
+            receita_bruta_anual_brl=Decimal("15000.00"),
+            perfil_produtor="pf_familiar_caf",
+            cultura_principal="Feijão Caupi",
+            params_version="2027-01",
+        ),
+        zarc_cache_dir=Path("/nonexistent/campo-br-zarc-cache"),
+    )
+    _p_zarc, st_zarc = _parse_deeplink_state(res_acc.deeplinks["zarc"])
+    assert st_zarc["c"] == "Feijão Caupi"
+    assert detect_pii_in_string(res_acc.deeplinks["zarc"]) is None
 
     # Receita muito alta (11+ dígitos) não gera falso positivo em assert_no_pii_in_mapping
     res_big = calcular_raio_x(
@@ -469,8 +623,26 @@ def test_deeplinks_format_zero_pii_and_base_url_validation() -> None:
     )
     assert "r=500000000000.00" in res_big.deeplinks["reforma-rural"]
 
-    # Validação de base_url insegura
-    for bad_url in ("http://example.com", "javascript:alert(1)", "//evil.com", "/ok?x=1", "/ok#a"):
+    # Validação endurecida de base_url (esquema, CRLF/controle/espaços, \, ./.., userinfo, porta)
+    for bad_url in (
+        "http://example.com",
+        "javascript:alert(1)",
+        "//evil.com",
+        "/ok?x=1",
+        "/ok#a",
+        "https://example.com/a\r\nb",
+        "https://example.com/a\nb",
+        "https://example.com/a\tb",
+        " https://example.com",
+        "https://example.com/a b",
+        "https://example.com\\evil",
+        "/campo-br/../evil",
+        "/campo-br/./sub",
+        "https://example.com/../evil",
+        "https://example.com/./sub",
+        "https://user:pass@example.com/campo-br",
+        "https://example.com:abc/campo-br",
+    ):
         with pytest.raises(ValueError, match="base_url"):
             calcular_raio_x(
                 payload,
@@ -510,12 +682,139 @@ def test_version_2026_12_vs_2027_01_provisional_propagation() -> None:
         a.provisional and a.data_limite == date(2027, 3, 1) for a in res_2027.alertas_priorizados
     )
 
-    # Conflito de parâmetros explícitos
+    # Derivação automática de ano_referencia=None pela versão normativa TOML
+    res_auto_2026 = calcular_raio_x(
+        RaioXProdutorInput(**base_kwargs, params_version="2026-12"),
+        zarc_cache_dir=Path("/nonexistent/campo-br-zarc-cache"),
+    )
+    res_auto_2027 = calcular_raio_x(
+        RaioXProdutorInput(**base_kwargs, params_version="2027-01"),
+        zarc_cache_dir=Path("/nonexistent/campo-br-zarc-cache"),
+    )
+    assert res_auto_2026.ano_referencia == 2026
+    assert res_auto_2027.ano_referencia == 2027
+    assert not any("Combinação cruzada" in a.titulo for a in res_auto_2026.alertas_priorizados)
+    assert not any("Combinação cruzada" in a.titulo for a in res_auto_2027.alertas_priorizados)
+
+    # Combinação cruzada explícita (ano_referencia != ano da tabela TOML) gera alerta alto
+    res_cross_1 = calcular_raio_x(
+        RaioXProdutorInput(**base_kwargs, ano_referencia=2027, params_version="2026-12"),
+        zarc_cache_dir=Path("/nonexistent/campo-br-zarc-cache"),
+    )
+    assert any(
+        a.severidade == "alto" and "Combinação cruzada" in a.titulo
+        for a in res_cross_1.alertas_priorizados
+    )
+    res_cross_2 = calcular_raio_x(
+        RaioXProdutorInput(**base_kwargs, ano_referencia=2026, params_version="2027-01"),
+        zarc_cache_dir=Path("/nonexistent/campo-br-zarc-cache"),
+    )
+    assert any(
+        a.severidade == "alto" and "Combinação cruzada" in a.titulo
+        for a in res_cross_2.alertas_priorizados
+    )
+
+    # Injeção direta de params=
+    p27 = load_params("2027-01")
+    res_params = calcular_raio_x(
+        RaioXProdutorInput(**base_kwargs),
+        params=p27,
+        zarc_cache_dir=Path("/nonexistent/campo-br-zarc-cache"),
+    )
+    assert res_params.versao_parametros == "2027-01"
+    assert res_params.ano_referencia == 2027
+
+    # Conflitos de parâmetros explícitos
     with pytest.raises(ValueError, match=r"payload\.params_version"):
         calcular_raio_x(
             RaioXProdutorInput(**base_kwargs, params_version="2027-01"),
             version_or_date="2026-12",
         )
+    with pytest.raises(ValueError, match=r"payload\.params_version"):
+        calcular_raio_x(
+            RaioXProdutorInput(**base_kwargs, params_version="2027-01"),
+            params=p27,
+        )
+    with pytest.raises(ValueError, match="apenas 'params' ou 'version_or_date'"):
+        calcular_raio_x(
+            RaioXProdutorInput(**base_kwargs),
+            params=p27,
+            version_or_date="2026-12",
+        )
+
+
+def test_uncovered_branches_gs_ineligible_sem_registros_zero_rba_and_live_flags_ignored() -> None:
+    # Garantia-Safra inelegível por cultura não coberta (Uva em Petrolina/PE) sem '.;'
+    res_gs = calcular_raio_x(
+        RaioXProdutorInput(
+            code_muni=2611101,
+            area_total_ha=Decimal("2"),
+            receita_bruta_anual_brl=Decimal("20000.00"),
+            perfil_produtor="pf_familiar_caf",
+            cultura_principal="Uva",
+            params_version="2027-01",
+        ),
+        zarc_local_dir=WEB_ZARC_DIR,
+    )
+    assert res_gs.credito_safra.garantia_safra.status_elegibilidade == "inelegivel"
+    gs_alerta = next(a for a in res_gs.alertas_priorizados if "Garantia-Safra" in a.titulo)
+    assert "Restrições:" in gs_alerta.detalhe
+    assert ".;" not in gs_alerta.detalhe
+
+    # zarc.status == 'sem_registros'
+    res_empty_zarc = calcular_raio_x(
+        RaioXProdutorInput(
+            code_muni=5107925,
+            area_total_ha=Decimal("100"),
+            receita_bruta_anual_brl=Decimal("500000.00"),
+            perfil_produtor="pf_produtor",
+            cultura_principal="CulturaInexistenteXYZ",
+            params_version="2027-01",
+        ),
+        zarc_local_dir=WEB_ZARC_DIR,
+    )
+    assert res_empty_zarc.zarc is not None
+    assert res_empty_zarc.zarc.status == "sem_registros"
+    assert any(
+        a.severidade == "alto" and a.modulo == "zarc" and "Sem janela ZARC" in a.titulo
+        for a in res_empty_zarc.alertas_priorizados
+    )
+
+    # receita_bruta_anual_brl = 0 (sem divisão por zero nem float)
+    res_zero = calcular_raio_x(
+        RaioXProdutorInput(
+            code_muni=2611101,
+            area_total_ha=Decimal("2"),
+            receita_bruta_anual_brl=Decimal("0"),
+            perfil_produtor="pf_familiar_caf",
+            params_version="2027-01",
+        ),
+        zarc_cache_dir=Path("/nonexistent/campo-br-zarc-cache"),
+    )
+    _assert_no_float_recursive(res_zero.model_dump())
+    assert res_zero.funrural.comercializacao_total_brl == Decimal("0.00")
+
+    # cultura_principal=None com incluir_clima_online=True e incluir_atlas_live=True -> alerta medio
+    res_skip = calcular_raio_x(
+        RaioXProdutorInput(
+            code_muni=5107925,
+            area_total_ha=Decimal("100"),
+            receita_bruta_anual_brl=Decimal("500000.00"),
+            perfil_produtor="pf_produtor",
+            incluir_clima_online=True,
+            incluir_atlas_live=True,
+            params_version="2027-01",
+        ),
+        zarc_cache_dir=Path("/nonexistent/campo-br-zarc-cache"),
+    )
+    skip_alertas = [
+        a
+        for a in res_skip.alertas_priorizados
+        if a.severidade == "medio" and "ignorado" in a.titulo.lower()
+    ]
+    assert len(skip_alertas) == 1
+    assert "incluir_clima_online=True" in skip_alertas[0].detalhe
+    assert "incluir_atlas_live=True" in skip_alertas[0].detalhe
 
 
 def test_zero_pii_and_strict_validation_rejections() -> None:
@@ -551,6 +850,13 @@ def test_zero_pii_and_strict_validation_rejections() -> None:
     ):
         with pytest.raises(ValidationError, match="Zero-PII"):
             RaioXProdutorInput.model_validate({**valid, "cultura_principal": bad_text})
+
+    # Caracteres de controle rejeitados em cultura_principal e solo
+    for ctrl_val in ("Soja\x00", "Soja\nX", "AD4\t", "AD4\x7f"):
+        with pytest.raises(ValidationError, match="controle"):
+            RaioXProdutorInput.model_validate({**valid, "cultura_principal": ctrl_val})
+        with pytest.raises(ValidationError, match="controle"):
+            RaioXProdutorInput.model_validate({**valid, "solo": ctrl_val})
 
     # StrictBool em flags booleanas
     for flag_key in ("possui_car_validado", "incluir_clima_online", "incluir_atlas_live"):
