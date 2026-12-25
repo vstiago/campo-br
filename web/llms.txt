@@ -15,6 +15,8 @@ Licença: MIT
 - [Terra, ITR, Módulos Fiscais & Reserva Legal](https://vstiago.github.io/campo-br/terra-itr/): Converta hectares em módulos fiscais nos 5.573 municípios IBGE, verifique imunidade de pequena gleba (30/50/100 ha), Reserva Legal e matriz 6x5 do ITR.
 - [IRPF Rural (Real x 20%) & LCDPR](https://vstiago.github.io/campo-br/irpf-lcdpr/): Compare Resultado Real (sem trava de 30% no prejuízo) e Arbitramento de 20%, simule a redução anual da Lei nº 15.270/2025 e verifique o limite de R$ 4,8M do LCDPR.
 - [Calendário Rural Offline (.ics)](https://vstiago.github.io/campo-br/calendario-campo/): Gere offline seu arquivo .ics compatível com Google/Apple/Outlook contendo FUNRURAL, CBS/CNPJ técnico (provisório), IRPF/LCDPR, Plano Safra, DITR e eSocial.
+- [Segurado Especial & Aposentadoria Rural](https://vstiago.github.io/campo-br/segurado-especial/): Verifique enquadramento exato até 4 módulos fiscais, limite de 120 pessoas-dia eventuais e 120 dias urbanos, riscos de descaracterização e aposentadoria rural.
+- [Trabalho Rural (Noturno & Safra)](https://vstiago.github.io/campo-br/trabalho-rural/): Calcule adicional noturno rural de 25% (hora cheia 60 min), tetos de moradia (20%) e alimentação (25%) sobre o salário mínimo e verbas de contrato de safra.
 
 ## Dados públicos e integridade
 - Base municipal offline com 5.573 municípios IBGE (Módulos Fiscais INCRA, Biomas, Amazônia Legal, SUDENE/Semiárido, S2iD/DOU e AdaptaBrasil).

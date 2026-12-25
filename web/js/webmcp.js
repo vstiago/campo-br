@@ -12,7 +12,9 @@ import { calcularIrpfLcdpr } from "./irpf-lcdpr.js";
 import { assertNoRuralPii } from "./pii.js";
 import { calcularRaioX } from "./raio-x.js";
 import { calcularReformaRural } from "./reforma-rural.js";
+import { avaliarSeguradoEspecial } from "./segurado-especial.js";
 import { calcularTerraItr } from "./terra-itr.js";
+import { calcularTrabalhoRural } from "./trabalho-rural.js";
 import { consultarZarcOffline } from "./zarc.js";
 
 function guardRuralPii(args) {
@@ -227,6 +229,71 @@ export async function registerCampoWebMcpTools(paramsPayload, muniCatalog) {
       execute: async (args) => {
         guardRuralPii(args);
         return gerarCalendarioCampo(args, paramsPayload, args.versao_normativa || null);
+      },
+    },
+    {
+      name: "avaliar_segurado_especial",
+      description:
+        "Avalia enquadramento como Segurado Especial (até 4 MF exatos, 120 pessoas-dia, 120 dias urbanos) e aposentadoria por idade rural (sem cadastro).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          codigo_ibge: { type: "string", pattern: "^\\d{7}$" },
+          area_total_ha: { type: "string" },
+          pessoas_dia_eventual_ano: { type: "integer", minimum: 0, maximum: 3650 },
+          possui_empregado_permanente: { type: "boolean" },
+          dias_atividade_urbana_ano: { type: "integer", minimum: 0, maximum: 365 },
+          possui_cnpj_ou_empresa: { type: "boolean" },
+          outra_fonte_renda_descaracterizante: { type: "boolean" },
+          sexo: { type: "string", enum: ["M", "F"] },
+          idade_anos: { type: "integer", minimum: 16, maximum: 120 },
+          anos_atividade_rural: { type: "integer", minimum: 0, maximum: 100 },
+          possui_caf_ativa: { type: "boolean" },
+          versao_normativa: { type: "string", enum: ["2026-12", "2027-01"] },
+        },
+        required: [
+          "codigo_ibge",
+          "area_total_ha",
+          "pessoas_dia_eventual_ano",
+          "dias_atividade_urbana_ano",
+          "sexo",
+          "idade_anos",
+          "anos_atividade_rural",
+        ],
+        additionalProperties: false,
+      },
+      execute: async (args) => {
+        guardRuralPii(args);
+        if (typeof args.codigo_ibge !== "string" || !/^\d{7}$/.test(args.codigo_ibge)) {
+          throw new Error("Código IBGE inválido. Informe exatamente 7 dígitos numéricos.");
+        }
+        const muni = getMuniOrThrow(byCode, args.codigo_ibge);
+        return avaliarSeguradoEspecial(args, muni, paramsPayload, args.versao_normativa || null);
+      },
+    },
+    {
+      name: "calcular_trabalho_rural",
+      description:
+        "Calcula adicional noturno rural de 25% (hora cheia 60 min), descontos in natura sobre o salário mínimo e estimativa de contrato de safra (sem cadastro).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          tipo_atividade: { type: "string", enum: ["lavoura", "pecuaria"] },
+          salario_base_mensal: { type: "string" },
+          horas_noturnas_mes: { type: "string" },
+          divisor_horas_mes: { type: "integer", minimum: 100, maximum: 300 },
+          contrato_safra: { type: "boolean" },
+          meses_safra: { type: "integer", minimum: 0, maximum: 24 },
+          desconto_moradia_pct: { type: "string" },
+          desconto_alimentacao_pct: { type: "string" },
+          versao_normativa: { type: "string", enum: ["2026-12", "2027-01"] },
+        },
+        required: ["tipo_atividade", "salario_base_mensal"],
+        additionalProperties: false,
+      },
+      execute: async (args) => {
+        guardRuralPii(args);
+        return calcularTrabalhoRural(args, paramsPayload, args.versao_normativa || null);
       },
     },
   ];

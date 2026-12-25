@@ -51,7 +51,7 @@ def test_lavoura_vs_pecuaria_windows_and_night_shift() -> None:
 
 
 def test_no_intermediate_rounding_on_night_shift() -> None:
-    # 1000 / 220 = 4.545454... -> com arredondamento intermediario daria 4.55 * 0.25 = 1.14 * 10 = 11.40
+    # 1000 / 220 = 4.545454... -> com arredondamento intermediario daria 11.40
     # Exato: 1000 * 10 * 25 / (220 * 100) = 250000 / 22000 = 11.3636... -> 11.36
     res = calcular_trabalho_rural(
         TrabalhoRuralInput.model_validate(

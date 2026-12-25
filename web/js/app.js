@@ -26,7 +26,9 @@ import {
 import { detectRuralPiiInString } from "./pii.js";
 import { calcularRaioX, parseSafeDeeplinkHash } from "./raio-x.js";
 import { calcularReformaRural } from "./reforma-rural.js";
+import { avaliarSeguradoEspecial } from "./segurado-especial.js";
 import { calcularTerraItr } from "./terra-itr.js";
+import { calcularTrabalhoRural } from "./trabalho-rural.js";
 import { registerCampoWebMcpTools } from "./webmcp.js";
 import {
   AVISO_ANALISE_SOLO,
@@ -46,6 +48,8 @@ const VALID_TABS = [
   "terra-itr",
   "irpf-lcdpr",
   "calendario-campo",
+  "segurado-especial",
+  "trabalho-rural",
 ];
 const TAB_LABELS = {
   "raio-x": "Raio-X 60s",
@@ -56,6 +60,8 @@ const TAB_LABELS = {
   "terra-itr": "Terra & ITR",
   "irpf-lcdpr": "IRPF & LCDPR",
   "calendario-campo": "Calendário Rural",
+  "segurado-especial": "Segurado Especial",
+  "trabalho-rural": "Trabalho Rural",
 };
 const MESES_SIGLA = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
@@ -1330,6 +1336,311 @@ function buildPanelCalendarioCampo() {
   return el("section", { id: "panel-calendario-campo" }, [form, resultBox]);
 }
 
+function parseFormStrictInt(raw, label) {
+  const s = String(raw ?? "").trim();
+  if (!s || !/^\d+$/.test(s)) {
+    throw new Error(`Informe um número inteiro válido em ${label}.`);
+  }
+  return Number(s);
+}
+
+function buildPanelSeguradoEspecial() {
+  const form = el("form", { className: "panel" });
+  const resultBox = el("div", { id: "segurado-especial-result" });
+
+  form.appendChild(
+    el("div", { className: "panel-header" }, [
+      el("h3", { text: "Segurado Especial & Aposentadoria Rural (Lei nº 8.213/1991)" }),
+      el("span", { className: "badge", text: "Sem cadastro · Dados anônimos" }),
+    ]),
+  );
+  form.appendChild(
+    el("div", { className: "form-grid" }, [
+      makeMuniPicker("se", appState.selectedMuni),
+      el("div", { className: "field" }, [
+        el("label", { for: "se-area", text: "Área total explorada (ha)" }),
+        el("input", { id: "se-area", name: "area_total_ha", type: "text", value: "100" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "se-pessoas-dia", text: "Auxílio eventual (pessoas-dia/ano)" }),
+        el("input", { id: "se-pessoas-dia", name: "pessoas_dia_eventual_ano", type: "number", min: "0", max: "3650", value: "0" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "se-dias-urbanos", text: "Atividade urbana remunerada (dias/ano)" }),
+        el("input", { id: "se-dias-urbanos", name: "dias_atividade_urbana_ano", type: "number", min: "0", max: "365", value: "0" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "se-sexo", text: "Regra etária (aposentadoria rural)" }),
+        el("select", { id: "se-sexo", name: "sexo" }, [
+          el("option", { value: "F", text: "Mulher (mín. 55 anos)", selected: true }),
+          el("option", { value: "M", text: "Homem (mín. 60 anos)" }),
+        ]),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "se-idade", text: "Idade atual (anos)" }),
+        el("input", { id: "se-idade", name: "idade_anos", type: "number", min: "16", max: "120", value: "55" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "se-anos-rural", text: "Anos em atividade rural" }),
+        el("input", { id: "se-anos-rural", name: "anos_atividade_rural", type: "number", min: "0", max: "100", value: "15" }),
+      ]),
+      el("label", { className: "checkbox-row" }, [
+        el("input", { type: "checkbox", name: "possui_caf_ativa", checked: true }),
+        "Possui cadastro familiar rural ativo (não informe o número)",
+      ]),
+      el("label", { className: "checkbox-row" }, [
+        el("input", { type: "checkbox", name: "possui_empregado_permanente" }),
+        "Possui empregado permanente",
+      ]),
+      el("label", { className: "checkbox-row" }, [
+        el("input", { type: "checkbox", name: "possui_cnpj_ou_empresa" }),
+        "Possui registro empresarial ou sociedade (não informe o número)",
+      ]),
+      el("label", { className: "checkbox-row" }, [
+        el("input", { type: "checkbox", name: "outra_fonte_renda_descaracterizante" }),
+        "Outra fonte de renda fora das exceções legais",
+      ]),
+    ]),
+  );
+  form.appendChild(
+    el("div", { className: "actions-row" }, [
+      el("button", { type: "submit", className: "btn-primary", text: "Avaliar enquadramento" }),
+      el("a", {
+        className: "btn-secondary",
+        href: "https://vstiago.github.io/direitos-br/inss/",
+        text: "Simulador geral INSS (direitos-br)",
+      }),
+    ]),
+  );
+
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const piiErr = guardFormTextInputs(form);
+    if (piiErr) return showPiiError(resultBox, piiErr);
+    const muni = getSelectedMuniFromForm(form);
+    if (!muni) return showPiiError(resultBox, "Selecione um município válido na lista offline.");
+    const fd = new FormData(form);
+    try {
+      const res = avaliarSeguradoEspecial(
+        {
+          codigo_ibge: String(muni.code_muni),
+          area_total_ha: String(fd.get("area_total_ha") || ""),
+          pessoas_dia_eventual_ano: parseFormStrictInt(fd.get("pessoas_dia_eventual_ano"), "pessoas-dia"),
+          possui_empregado_permanente: fd.get("possui_empregado_permanente") === "on",
+          dias_atividade_urbana_ano: parseFormStrictInt(fd.get("dias_atividade_urbana_ano"), "dias urbanos"),
+          possui_cnpj_ou_empresa: fd.get("possui_cnpj_ou_empresa") === "on",
+          outra_fonte_renda_descaracterizante: fd.get("outra_fonte_renda_descaracterizante") === "on",
+          sexo: String(fd.get("sexo") || "F"),
+          idade_anos: parseFormStrictInt(fd.get("idade_anos"), "idade"),
+          anos_atividade_rural: parseFormStrictInt(fd.get("anos_atividade_rural"), "anos de atividade rural"),
+          possui_caf_ativa: fd.get("possui_caf_ativa") === "on",
+          versao_normativa: appState.version,
+        },
+        muni,
+        appState.params,
+        appState.version,
+      );
+      clear(resultBox);
+      resultBox.appendChild(
+        el("div", { className: "kpi-grid" }, [
+          makeKpi(
+            "Enquadramento",
+            res.enquadrado ? "Enquadrado" : "Desenquadrado",
+            `${res.municipio_nome}/${res.uf}`,
+            res.enquadrado,
+          ),
+          makeKpi(
+            "Limite de 4 módulos fiscais",
+            `${String(res.limite_4_mf_ha).replace(".", ",")} ha`,
+            `Exibição: ${String(res.modulos_fiscais_exibicao).replace(".", ",")} MF · ${res.dentro_limite_4_mf ? "dentro do limite" : "acima do limite"}`,
+          ),
+          makeKpi(
+            "Aposentadoria por idade rural",
+            res.elegivel_aposentadoria_rural ? "Elegível*" : "Ainda não elegível",
+            `Mín.: ${res.idade_minima_aposentadoria} anos / ${res.meses_carencia_exigidos} meses`,
+          ),
+          makeKpi(
+            "Faltante (regra rural)",
+            `${res.anos_faltantes_idade} ano(s) idade`,
+            `${res.anos_faltantes_tempo} ano(s) de atividade rural`,
+          ),
+        ]),
+      );
+      if (res.riscos_descaracterizacao.length > 0) {
+        resultBox.appendChild(
+          el("details", { className: "details-block", open: true }, [
+            el("summary", { text: "Fatores de risco ou descaracterização identificados" }),
+            el("ul", {}, res.riscos_descaracterizacao.map((r) => el("li", { text: r }))),
+          ]),
+        );
+      }
+      resultBox.appendChild(
+        el("details", { className: "details-block", open: true }, [
+          el("summary", { text: "Compatibilidade com políticas públicas (CAF, PRONAF, PAA, FUNRURAL)" }),
+          el("ul", {}, res.compatibilidade_politicas.map((p) => el("li", { text: p }))),
+        ]),
+      );
+      resultBox.appendChild(
+        el("details", { className: "details-block" }, [
+          el("summary", { text: "Lista educativa de provas materiais (não envie documentos)" }),
+          el("ul", {}, res.checklist_provas.map((c) => el("li", { text: c }))),
+        ]),
+      );
+      resultBox.appendChild(
+        el("p", { className: "small-muted mt-sm" }, [
+          "Para aposentadoria híbrida, regras de transição e demais benefícios do INSS, acesse o ",
+          el("a", {
+            href: res.cross_link_direitos_br,
+            text: "simulador geral de INSS do direitos-br",
+          }),
+          ".",
+        ]),
+      );
+      const alertsEl = makeAlertsList(res.alertas);
+      if (alertsEl) resultBox.appendChild(alertsEl);
+      const citEl = makeCitationsBlock(res.citacoes);
+      if (citEl) resultBox.appendChild(citEl);
+    } catch (err) {
+      showPiiError(resultBox, err.message);
+    }
+  });
+
+  return el("section", { id: "panel-segurado-especial" }, [form, resultBox]);
+}
+
+function buildPanelTrabalhoRural() {
+  const form = el("form", { className: "panel" });
+  const resultBox = el("div", { id: "trabalho-rural-result" });
+
+  form.appendChild(
+    el("div", { className: "panel-header" }, [
+      el("h3", { text: "Trabalho Rural — Adicional Noturno & Safra (Lei nº 5.889/1973)" }),
+      el("span", { className: "badge", text: "Sem cadastro · Dados anônimos" }),
+    ]),
+  );
+  form.appendChild(
+    el("div", { className: "form-grid" }, [
+      el("div", { className: "field" }, [
+        el("label", { for: "tr-atividade", text: "Atividade rural" }),
+        el("select", { id: "tr-atividade", name: "tipo_atividade" }, [
+          el("option", { value: "lavoura", text: "Lavoura (21h00 às 05h00)", selected: true }),
+          el("option", { value: "pecuaria", text: "Pecuária (20h00 às 04h00)" }),
+        ]),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "tr-salario", text: "Salário-base mensal (R$)" }),
+        el("input", { id: "tr-salario", name: "salario_base_mensal", type: "text", value: "2200,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "tr-horas", text: "Horas noturnas no mês (hora cheia 60 min)" }),
+        el("input", { id: "tr-horas", name: "horas_noturnas_mes", type: "text", value: "40" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "tr-divisor", text: "Divisor mensal de horas" }),
+        el("input", { id: "tr-divisor", name: "divisor_horas_mes", type: "number", min: "100", max: "300", value: "220" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "tr-moradia", text: "Desconto moradia (% do salário mínimo)" }),
+        el("input", { id: "tr-moradia", name: "desconto_moradia_pct", type: "text", value: "0,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "tr-alimentacao", text: "Desconto alimentação (% do salário mínimo)" }),
+        el("input", { id: "tr-alimentacao", name: "desconto_alimentacao_pct", type: "text", value: "0,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "tr-meses-safra", text: "Duração da safra (meses)" }),
+        el("input", { id: "tr-meses-safra", name: "meses_safra", type: "number", min: "0", max: "24", value: "0" }),
+      ]),
+      el("label", { className: "checkbox-row" }, [
+        el("input", { type: "checkbox", name: "contrato_safra" }),
+        "Estimar verbas de contrato de safra",
+      ]),
+    ]),
+  );
+  form.appendChild(
+    el("div", { className: "actions-row" }, [
+      el("button", { type: "submit", className: "btn-primary", text: "Calcular verbas rurais" }),
+    ]),
+  );
+
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const piiErr = guardFormTextInputs(form);
+    if (piiErr) return showPiiError(resultBox, piiErr);
+    const fd = new FormData(form);
+    try {
+      const res = calcularTrabalhoRural(
+        {
+          tipo_atividade: String(fd.get("tipo_atividade") || "lavoura"),
+          salario_base_mensal: String(fd.get("salario_base_mensal") || ""),
+          horas_noturnas_mes: String(fd.get("horas_noturnas_mes") || "0"),
+          divisor_horas_mes: parseFormStrictInt(fd.get("divisor_horas_mes"), "divisor de horas"),
+          contrato_safra: fd.get("contrato_safra") === "on",
+          meses_safra: parseFormStrictInt(fd.get("meses_safra"), "meses da safra"),
+          desconto_moradia_pct: String(fd.get("desconto_moradia_pct") || "0"),
+          desconto_alimentacao_pct: String(fd.get("desconto_alimentacao_pct") || "0"),
+          versao_normativa: appState.version,
+        },
+        appState.params,
+        appState.version,
+      );
+      clear(resultBox);
+      resultBox.appendChild(
+        el("div", { className: "kpi-grid" }, [
+          makeKpi(
+            "Adicional noturno mensal",
+            rFormatBrl(res.total_adicional_noturno_mes),
+            `${fmtPctBr(res.adicional_noturno_pct)}% · ${res.janela_noturna_label}`,
+            true,
+          ),
+          makeKpi(
+            "Hora noturna total",
+            rFormatBrl(res.valor_hora_noturna_total),
+            `Normal ${rFormatBrl(res.valor_hora_normal)} + adicional ${rFormatBrl(res.valor_adicional_por_hora)}`,
+          ),
+          makeKpi(
+            "Teto moradia (sobre SM)",
+            rFormatBrl(res.teto_moradia_valor),
+            `Desconto: ${rFormatBrl(res.desconto_moradia_valor)}${res.desconto_moradia_excede_limite ? " · EXCEDE" : ""}`,
+          ),
+          makeKpi(
+            "Teto alimentação (sobre SM)",
+            rFormatBrl(res.teto_alimentacao_valor),
+            `Desconto: ${rFormatBrl(res.desconto_alimentacao_valor)}${res.desconto_alimentacao_excede_limite ? " · EXCEDE" : ""}`,
+          ),
+        ]),
+      );
+      resultBox.appendChild(
+        el("p", { className: "small-muted mt-sm", text: res.comparativo_urbano_nota }),
+      );
+      if (res.estimativa_safra) {
+        const s = res.estimativa_safra;
+        resultBox.appendChild(
+          el("details", { className: "details-block", open: true }, [
+            el("summary", { text: `Estimativa contrato de safra (${s.meses_safra} mês/es)` }),
+            el("div", { className: "kpi-grid mt-sm" }, [
+              makeKpi("FGTS mensal", rFormatBrl(s.fgts_mensal_brl), `${fmtPctBr(s.fgts_pct)}% sobre remuneração`),
+              makeKpi("FGTS total na safra", rFormatBrl(s.fgts_total_safra_brl), "Sem multa de 40% no término normal"),
+              makeKpi("13º proporcional", rFormatBrl(s.decimo_terceiro_prop_brl), "Regra de fração ≥ 15 dias"),
+              makeKpi("Férias + 1/3 prop.", rFormatBrl(s.ferias_mais_terco_prop_brl), `Total est.: ${rFormatBrl(s.total_estimado_rescisao_normal_brl)}`),
+            ]),
+            el("p", { className: "small-muted mt-sm", text: s.nota_multa_fgts }),
+            el("p", { className: "small-muted mt-xs", text: s.nota_avos }),
+          ]),
+        );
+      }
+      const alertsEl = makeAlertsList(res.alertas);
+      if (alertsEl) resultBox.appendChild(alertsEl);
+      const citEl = makeCitationsBlock(res.citacoes);
+      if (citEl) resultBox.appendChild(citEl);
+    } catch (err) {
+      showPiiError(resultBox, err.message);
+    }
+  });
+
+  return el("section", { id: "panel-trabalho-rural" }, [form, resultBox]);
+}
+
 function switchTab(tabId) {
   const target = VALID_TABS.includes(tabId) ? tabId : "raio-x";
   appState.activeTab = target;
@@ -1348,6 +1659,8 @@ function switchTab(tabId) {
   else if (target === "terra-itr") host.appendChild(buildPanelTerra());
   else if (target === "irpf-lcdpr") host.appendChild(buildPanelIrpfLcdpr());
   else if (target === "calendario-campo") host.appendChild(buildPanelCalendarioCampo());
+  else if (target === "segurado-especial") host.appendChild(buildPanelSeguradoEspecial());
+  else if (target === "trabalho-rural") host.appendChild(buildPanelTrabalhoRural());
 }
 
 function syncTrackButtons() {

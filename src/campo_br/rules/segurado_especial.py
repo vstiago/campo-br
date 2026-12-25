@@ -17,6 +17,7 @@ from campo_br.models.segurado_especial import (
     CROSS_LINK_DIREITOS_BR_INSS,
     SeguradoEspecialInput,
     SeguradoEspecialResult,
+    StatusSeguradoEspecial,
 )
 from campo_br.params import StatutoryParams, load_params
 
@@ -106,7 +107,7 @@ def avaliar_segurado_especial(
     sp = params.segurado_especial
     municipio = get_municipio(inp.codigo_ibge)
 
-    # Comparacao EXATA sem arredondamento intermediario (nunca arredondar area/mf antes de comparar).
+    # Comparação EXATA sem arredondamento (nunca arredondar area/mf antes de comparar).
     limite_4_mf_ha = municipio.mf_ha * sp.max_modulos_fiscais
     dentro_limite_4_mf = inp.area_total_ha <= limite_4_mf_ha
     modulos_fiscais_exibicao = (inp.area_total_ha / municipio.mf_ha).quantize(
@@ -163,7 +164,7 @@ def avaliar_segurado_especial(
         )
 
     enquadrado = len(riscos) == 0
-    status_enquadramento = "enquadrado" if enquadrado else "desenquadrado"
+    status_enquadramento: StatusSeguradoEspecial = "enquadrado" if enquadrado else "desenquadrado"
 
     idade_minima = (
         sp.idade_aposentadoria_homem if inp.sexo == "M" else sp.idade_aposentadoria_mulher

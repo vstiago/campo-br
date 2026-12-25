@@ -3,8 +3,8 @@
 Implementado exclusivamente com aritmética ``Decimal`` (``ROUND_HALF_UP``) e sem
 arredondamento intermediário:
 
-- Adicional noturno rural de 25% com hora cheia de 60 minutos (lavoura 21h–05h,
-  pecuária 20h–04h).
+- Adicional noturno rural de 25% com hora cheia de 60 minutos (lavoura 21h-05h,
+  pecuária 20h-04h).
 - Descontos in natura de moradia (teto 20%) e alimentação (teto 25%) calculados
   sobre o salário mínimo vigente (art. 9º da Lei nº 5.889/1973) — nunca sobre o
   salário contratual.
@@ -49,7 +49,7 @@ def _build_citacoes(params: StatutoryParams) -> list[LegalCitation]:
             dispositivo="Arts. 7º, 9º e 14",
             url_oficial=_URL_LEI_5889,
             resumo=(
-                "Define trabalho noturno rural (lavoura 21h–05h, pecuária 20h–04h), hora cheia "
+                "Define trabalho noturno rural (lavoura 21h-05h, pecuária 20h-04h), hora cheia "
                 "de 60 minutos, adicional de 25%, descontos máximos sobre o salário mínimo "
                 "(20% moradia e 25% alimentação) e contrato de safra."
             ),
@@ -144,7 +144,8 @@ def calcular_trabalho_rural(
         alertas.append(
             f"Desconto de alimentação ({_fmt_pct_br(inp.desconto_alimentacao_pct)}% do salário "
             f"mínimo) excede o limite legal de {_fmt_pct_br(tp.desconto_max_alimentacao_pct)}% "
-            f"({format_brl(teto_alimentacao_valor)}) previsto no art. 9º, 'b', da Lei nº 5.889/1973."
+            f"({format_brl(teto_alimentacao_valor)}) previsto no art. 9º, 'b', "
+            "da Lei nº 5.889/1973."
         )
 
     alertas.append(
@@ -173,7 +174,9 @@ def calcular_trabalho_rural(
         ferias_mais_terco_prop = quantize_brl(
             (remun_exata * meses_dec * _FATOR_FERIAS_NUM) / _FATOR_FERIAS_DEN
         )
-        total_normal = quantize_brl(fgts_total_safra + decimo_terceiro_prop + ferias_mais_terco_prop)
+        total_normal = quantize_brl(
+            fgts_total_safra + decimo_terceiro_prop + ferias_mais_terco_prop
+        )
 
         estimativa_safra = EstimativaSafraResult(
             meses_safra=inp.meses_safra,

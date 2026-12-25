@@ -332,9 +332,13 @@ def _render_segurado_especial(res: SeguradoEspecialResult) -> None:
         f"Área em MF (exibição): {_fmt_br(res.modulos_fiscais_exibicao)} | "
         f"Dentro de 4 MF: {'sim' if res.dentro_limite_4_mf else 'não'}"
     )
+    eleg_label = (
+        "ELEGÍVEL (sujeito a comprovação no INSS)"
+        if res.elegivel_aposentadoria_rural
+        else "ainda não elegível"
+    )
     click.echo(
-        f"Aposentadoria por idade rural: "
-        f"{'ELEGÍVEL (sujeito a comprovação no INSS)' if res.elegivel_aposentadoria_rural else 'ainda não elegível'} "
+        f"Aposentadoria por idade rural: {eleg_label} "
         f"(mín.: {res.idade_minima_aposentadoria} anos / {res.meses_carencia_exigidos} meses; "
         f"faltam {res.anos_faltantes_idade} ano(s) idade e {res.anos_faltantes_tempo} ano(s) tempo)"
     )
@@ -1252,7 +1256,7 @@ def cmd_segurado_especial(
     "--atividade",
     required=True,
     type=click.Choice(["lavoura", "pecuaria"]),
-    help="Ramo rural para janela noturna (lavoura 21h–05h / pecuaria 20h–04h).",
+    help="Ramo rural para janela noturna (lavoura 21h-05h / pecuaria 20h-04h).",
 )
 @click.option("--salario-base", required=True, type=str, help="Salário-base mensal em R$.")
 @click.option(

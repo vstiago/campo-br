@@ -110,9 +110,7 @@ class SeguradoEspecialResult(StrictOutputModel):
         description="Quantidade de módulos fiscais em 4 casas decimais apenas para exibição.",
     )
     dentro_limite_4_mf: bool = Field(
-        description=(
-            "Comparação exata sem arredondamento: area_total_ha <= 4 * modulo_fiscal_ha."
-        ),
+        description=("Comparação exata sem arredondamento: area_total_ha <= 4 * modulo_fiscal_ha."),
     )
     enquadrado: bool
     status_enquadramento: StatusSeguradoEspecial
