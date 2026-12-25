@@ -1,9 +1,65 @@
+// @ts-check
 /**
  * Comparador exato de cenários (Cenário A × Cenário B) usando BigInt sem perda de centavos.
  */
 
 import { centsToFixed, divHalfUpBigInt, formatBrlFromCents, toCents } from "./decimal-math.js";
 
+/** @typedef {"money" | "pct" | "int"} MetricKind */
+/** @typedef {"higher" | "lower" | "neutral"} MetricDirection */
+/** @typedef {"good" | "warn" | "neutral"} CompareTone */
+
+/**
+ * @typedef {object} ScenarioMetricInput
+ * @property {string} [key]
+ * @property {string} [label]
+ * @property {MetricKind} [kind]
+ * @property {MetricDirection} [better]
+ * @property {bigint} [rawCents]
+ * @property {string | number | bigint} [value]
+ * @property {string} [formatted]
+ */
+
+/**
+ * @typedef {object} ScenarioMetric
+ * @property {string} key
+ * @property {string} label
+ * @property {MetricKind} kind
+ * @property {MetricDirection} better
+ * @property {bigint} rawCents
+ * @property {string} formatted
+ */
+
+/**
+ * @typedef {object} ScenarioSnapshot
+ * @property {string} id
+ * @property {string} label
+ * @property {string} summary
+ * @property {ScenarioMetric[]} metrics
+ */
+
+/**
+ * @typedef {object} CompareRow
+ * @property {string} key
+ * @property {string} label
+ * @property {string} valueAFormatted
+ * @property {string} valueBFormatted
+ * @property {bigint} deltaCents
+ * @property {string} deltaFormatted
+ * @property {string} pctFormatted
+ * @property {CompareTone} tone
+ */
+
+/**
+ * @typedef {object} CompareResult
+ * @property {number} metricsCount
+ * @property {CompareRow[]} rows
+ */
+
+/**
+ * @param {ScenarioMetricInput | null | undefined} metric
+ * @returns {bigint}
+ */
 function toMetricCents(metric) {
   if (typeof metric?.rawCents === "bigint") {
     return metric.rawCents;
@@ -20,21 +76,30 @@ function toMetricCents(metric) {
   }
 }
 
+/**
+ * @param {bigint} cents
+ * @param {MetricKind} kind
+ * @returns {string}
+ */
 function formatMetricValue(cents, kind) {
   if (kind === "money") return formatBrlFromCents(cents);
   if (kind === "pct") return `${centsToFixed(cents).replace(".", ",")}%`;
   return cents.toString();
 }
 
+/**
+ * @param {{ id?: string, label?: string, summary?: string, metrics?: ScenarioMetricInput[] }} [input]
+ * @returns {ScenarioSnapshot}
+ */
 export function createScenarioSnapshot({ id = "", label = "", summary = "", metrics = [] } = {}) {
   const normalized = (Array.isArray(metrics) ? metrics : []).map((m) => {
-    const kind = m?.kind || "money";
+    const kind = /** @type {MetricKind} */ (m?.kind || "money");
     const rawCents = toMetricCents(m);
     return {
       key: String(m?.key || ""),
       label: String(m?.label || m?.key || ""),
       kind,
-      better: m?.better || "neutral",
+      better: /** @type {MetricDirection} */ (m?.better || "neutral"),
       rawCents,
       formatted: m?.formatted || formatMetricValue(rawCents, kind),
     };
@@ -42,18 +107,27 @@ export function createScenarioSnapshot({ id = "", label = "", summary = "", metr
   return { id, label, summary, metrics: normalized };
 }
 
+/**
+ * @param {ScenarioSnapshot | { metrics?: ScenarioMetricInput[] } | null | undefined} scenarioA
+ * @param {ScenarioSnapshot | { metrics?: ScenarioMetricInput[] } | null | undefined} scenarioB
+ * @returns {CompareResult}
+ */
 export function compareScenarios(scenarioA, scenarioB) {
+  /** @type {readonly ScenarioMetricInput[]} */
   const metricsA = Array.isArray(scenarioA?.metrics) ? scenarioA.metrics : [];
+  /** @type {readonly ScenarioMetricInput[]} */
   const metricsB = Array.isArray(scenarioB?.metrics) ? scenarioB.metrics : [];
+  /** @type {Map<string | undefined, ScenarioMetricInput>} */
   const mapB = new Map(metricsB.map((m) => [m.key, m]));
+  /** @type {CompareRow[]} */
   const rows = [];
 
   for (const rawA of metricsA) {
     const rawB = mapB.get(rawA.key);
     if (!rawB) continue;
 
-    const kind = rawA.kind || "money";
-    const kindB = rawB.kind || "money";
+    const kind = /** @type {MetricKind} */ (rawA.kind || "money");
+    const kindB = /** @type {MetricKind} */ (rawB.kind || "money");
     if (kind !== kindB) continue;
     const cA = toMetricCents(rawA);
     const cB = toMetricCents(rawB);
@@ -79,6 +153,7 @@ export function compareScenarios(scenarioA, scenarioB) {
       pctFormatted = `${sign}${centsToFixed(relPctCents).replace(".", ",")}%`;
     }
 
+    /** @type {CompareTone} */
     let tone = "neutral";
     const better = rawA.better || "neutral";
     if (delta !== 0n && better === "higher") {
@@ -87,9 +162,10 @@ export function compareScenarios(scenarioA, scenarioB) {
       tone = delta < 0n ? "good" : "warn";
     }
 
+    const key = String(rawA.key || "");
     rows.push({
-      key: rawA.key,
-      label: rawA.label || rawA.key,
+      key,
+      label: rawA.label || key,
       valueAFormatted: rawA.formatted || formatMetricValue(cA, kind),
       valueBFormatted: rawB.formatted || formatMetricValue(cB, kind),
       deltaCents: delta,
@@ -102,6 +178,12 @@ export function compareScenarios(scenarioA, scenarioB) {
   return { metricsCount: rows.length, rows };
 }
 
+/**
+ * @param {HTMLElement | null | undefined} hostEl
+ * @param {CompareResult | null | undefined} comparison
+ * @param {{ titleA?: string, titleB?: string, heading?: string, doc?: Document | null }} [options]
+ * @returns {HTMLElement | null}
+ */
 export function renderCompareTable(
   hostEl,
   comparison,

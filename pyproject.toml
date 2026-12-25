@@ -56,7 +56,7 @@ etl = [
 
 [dependency-groups]
 web = [
-  "ecobr-kit[graphics] @ git+https://github.com/vstiago/ecobr-kit.git@v0.2.4",
+  "ecobr-kit[graphics] @ git+https://github.com/vstiago/ecobr-kit.git@v0.2.6",
 ]
 dev = [
   { include-group = "web" },

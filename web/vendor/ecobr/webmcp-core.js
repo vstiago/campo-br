@@ -1,9 +1,53 @@
+// @ts-check
 /**
  * Helpers compartilhados para registro seguro de ferramentas WebMCP no navegador.
  */
 
 import { containsPiiInInput } from "./pii-guard.js";
 
+/** @typedef {import("./pii-guard.js").PiiOptions} PiiOptions */
+
+/**
+ * @typedef {object} WebMcpAnnotations
+ * @property {boolean} [readOnlyHint]
+ * @property {boolean} [destructiveHint]
+ * @property {boolean} [idempotentHint]
+ * @property {boolean} [openWorldHint]
+ */
+
+/**
+ * @typedef {object} WebMcpToolDefinition
+ * @property {string} name
+ * @property {string} [description]
+ * @property {Record<string, unknown>} [inputSchema]
+ * @property {WebMcpAnnotations} [annotations]
+ * @property {(input: Record<string, unknown>, ...rest: unknown[]) => unknown} execute
+ */
+
+/**
+ * @typedef {object} WebMcpModelContext
+ * @property {(descriptor: WebMcpToolDefinition, opts?: { signal?: AbortSignal }) => unknown} registerTool
+ */
+
+/**
+ * @typedef {object} WebMcpBatchResult
+ * @property {boolean} supported
+ * @property {number} registeredCount
+ * @property {Array<{ name: string, error: string }>} errors
+ * @property {boolean} [skipped]
+ */
+
+/**
+ * @typedef {object} WebMcpBatchOptions
+ * @property {WebMcpModelContext | null} [modelContext]
+ * @property {boolean} [returnEnvelope]
+ * @property {PiiOptions} [piiOptions]
+ * @property {boolean} [throwOnPii]
+ * @property {AbortSignal | null} [signal]
+ * @property {boolean} [wrapExecute]
+ */
+
+/** @type {Readonly<Required<WebMcpAnnotations>>} */
 export const DEFAULT_READONLY_ANNOTATIONS = Object.freeze({
   readOnlyHint: true,
   destructiveHint: false,
@@ -11,9 +55,18 @@ export const DEFAULT_READONLY_ANNOTATIONS = Object.freeze({
   openWorldHint: false,
 });
 
+/**
+ * @param {(Navigator & { modelContext?: WebMcpModelContext }) | { modelContext?: WebMcpModelContext } | null} [navObj=null]
+ * @param {(Document & { modelContext?: WebMcpModelContext }) | { modelContext?: WebMcpModelContext } | null} [docObj=null]
+ * @returns {WebMcpModelContext | null}
+ */
 export function getModelContext(navObj = null, docObj = null) {
-  const n = navObj || (typeof navigator !== "undefined" ? navigator : null);
-  const d = docObj || (typeof document !== "undefined" ? document : null);
+  const n = /** @type {{ modelContext?: WebMcpModelContext } | null} */ (
+    navObj || (typeof navigator !== "undefined" ? navigator : null)
+  );
+  const d = /** @type {{ modelContext?: WebMcpModelContext } | null} */ (
+    docObj || (typeof document !== "undefined" ? document : null)
+  );
   const mc = d?.modelContext || n?.modelContext || null;
   if (!mc || typeof mc.registerTool !== "function") {
     return null;
@@ -21,6 +74,11 @@ export function getModelContext(navObj = null, docObj = null) {
   return mc;
 }
 
+/**
+ * @param {(input: Record<string, unknown>, ...rest: unknown[]) => unknown} handler
+ * @param {{ returnEnvelope?: boolean, piiOptions?: PiiOptions, throwOnPii?: boolean }} [options]
+ * @returns {(input: Record<string, unknown> | undefined, ...rest: unknown[]) => Promise<unknown>}
+ */
 export function wrapSafeToolExecute(
   handler,
   { returnEnvelope = false, piiOptions = {}, throwOnPii = true } = {},
@@ -45,6 +103,11 @@ export function wrapSafeToolExecute(
   };
 }
 
+/**
+ * @param {WebMcpToolDefinition[]} tools
+ * @param {WebMcpBatchOptions} [options]
+ * @returns {WebMcpBatchResult}
+ */
 export function registerWebMcpToolsBatch(
   tools,
   {
@@ -61,6 +124,7 @@ export function registerWebMcpToolsBatch(
     return { supported: false, registeredCount: 0, errors: [] };
   }
   let registeredCount = 0;
+  /** @type {Array<{ name: string, error: string }>} */
   const errors = [];
   for (const spec of Array.isArray(tools) ? tools : []) {
     if (!spec?.name || typeof spec.execute !== "function") continue;
@@ -84,6 +148,11 @@ export function registerWebMcpToolsBatch(
   return { supported: true, registeredCount, errors };
 }
 
+/**
+ * @param {WebMcpToolDefinition[]} tools
+ * @param {WebMcpBatchOptions} [options]
+ * @returns {Promise<WebMcpBatchResult>}
+ */
 export async function registerWebMcpToolsBatchAsync(
   tools,
   {
@@ -100,6 +169,7 @@ export async function registerWebMcpToolsBatchAsync(
     return { supported: false, registeredCount: 0, errors: [] };
   }
   let registeredCount = 0;
+  /** @type {Array<{ name: string, error: string }>} */
   const errors = [];
   for (const spec of Array.isArray(tools) ? tools : []) {
     if (!spec?.name || typeof spec.execute !== "function") continue;
@@ -123,12 +193,23 @@ export async function registerWebMcpToolsBatchAsync(
   return { supported: true, registeredCount, errors };
 }
 
+/**
+ * @param {{ modelContext?: WebMcpModelContext | null, piiOptions?: PiiOptions }} [options]
+ */
 export function createScopedWebMcpController({ modelContext = null, piiOptions = {} } = {}) {
   const mc = modelContext || getModelContext();
+  /** @type {AbortController | null} */
   let coreController = null;
+  /** @type {AbortController | null} */
   let scopedController = null;
+  /** @type {string | null} */
   let currentScopeKey = null;
 
+  /**
+   * @param {WebMcpToolDefinition[]} tools
+   * @param {WebMcpBatchOptions} [opts]
+   * @returns {WebMcpBatchResult}
+   */
   const registerCore = (tools, opts = {}) => {
     coreController?.abort?.();
     coreController = typeof AbortController !== "undefined" ? new AbortController() : null;
@@ -140,6 +221,12 @@ export function createScopedWebMcpController({ modelContext = null, piiOptions =
     });
   };
 
+  /**
+   * @param {string | null} scopeKey
+   * @param {WebMcpToolDefinition[]} tools
+   * @param {WebMcpBatchOptions} [opts]
+   * @returns {WebMcpBatchResult}
+   */
   const setScopedTools = (scopeKey, tools, opts = {}) => {
     if (scopeKey === currentScopeKey && scopedController) {
       return { supported: Boolean(mc), registeredCount: 0, errors: [], skipped: true };

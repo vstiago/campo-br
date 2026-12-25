@@ -150,12 +150,12 @@ provides-extras = ["etl"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "ecobr-kit", extras = ["graphics"], git = "https://github.com/vstiago/ecobr-kit.git?rev=v0.2.4" },
+    { name = "ecobr-kit", extras = ["graphics"], git = "https://github.com/vstiago/ecobr-kit.git?rev=v0.2.6" },
     { name = "mypy", specifier = ">=1.13" },
     { name = "pytest", specifier = ">=8.3" },
     { name = "ruff", specifier = ">=0.8" },
 ]
-web = [{ name = "ecobr-kit", extras = ["graphics"], git = "https://github.com/vstiago/ecobr-kit.git?rev=v0.2.4" }]
+web = [{ name = "ecobr-kit", extras = ["graphics"], git = "https://github.com/vstiago/ecobr-kit.git?rev=v0.2.6" }]
 
 [[package]]
 name = "certifi"
@@ -358,8 +358,8 @@ wheels = [
 
 [[package]]
 name = "ecobr-kit"
-version = "0.2.4"
-source = { git = "https://github.com/vstiago/ecobr-kit.git?rev=v0.2.4#5ad63d465b8d8f4e3037fd7d64cf9f3f95ef376e" }
+version = "0.2.6"
+source = { git = "https://github.com/vstiago/ecobr-kit.git?rev=v0.2.6#c787bbccabe92b04eb1792b6a962cc9c225f3c1b" }
 
 [package.optional-dependencies]
 graphics = [
