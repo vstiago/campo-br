@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from campo_br.rules.credito_safra import calcular_credito_safra
 from campo_br.rules.funrural import calcular_funrural
+from campo_br.rules.raio_x import SAFE_DEEPLINK_KEYS, calcular_raio_x
 from campo_br.rules.reforma_rural import calcular_reforma_rural
 from campo_br.rules.terra_itr import calcular_terra_itr
 from campo_br.rules.zarc import (
@@ -16,8 +17,10 @@ from campo_br.rules.zarc import (
 )
 
 __all__ = [
+    "SAFE_DEEPLINK_KEYS",
     "calcular_credito_safra",
     "calcular_funrural",
+    "calcular_raio_x",
     "calcular_reforma_rural",
     "calcular_terra_itr",
     "consultar_zarc",
