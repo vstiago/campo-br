@@ -30,7 +30,7 @@ from campo_br.rules.credito_safra import calcular_credito_safra
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.raio_x import calcular_raio_x
 from campo_br.rules.reforma_rural import calcular_reforma_rural
-from campo_br.rules.terra_itr import calcular_terra_itr
+from campo_br.rules.terra_itr import calcular_terra_itr as _calcular_terra_itr
 from campo_br.rules.zarc import (
     consultar_zarc as _consultar_zarc,
 )
@@ -257,9 +257,9 @@ def create_mcp_server(
         entrada: FunruralInput,
         data_referencia: str | None = None,
     ) -> dict[str, Any]:
-        """Compara tributação sobre comercialização vs. folha patronal (20% + RAT×FAP + SENAR).
+        """Compara tributação sobre comercialização vs. folha patronal (20% + RAT x FAP + SENAR).
 
-        Inclui o ano híbrido 2027 (jan–fev vs. mar–dez provisório da LC nº 239/2026), ponto de
+        Inclui o ano híbrido 2027 (jan-fev vs. mar-dez provisório da LC nº 239/2026), ponto de
         equilíbrio da folha e prazo irretratável da opção de janeiro. Use strings decimais exatas
         para valores monetários e percentuais.
         """
@@ -280,8 +280,8 @@ def create_mcp_server(
         entrada: ReformaRuralInput,
         data_referencia: str | None = None,
     ) -> dict[str, Any]:
-        """Avalia o corte anual de R$ 3,6M (arts. 164–168 da LC nº 214/2025), dispensa de CNPJ,
-        crédito presumido do comprador PJ (`CP = VO × C / (1 + C)`), redutor de 60% ou cesta
+        """Avalia o corte anual de R$ 3,6M (arts. 164-168 da LC nº 214/2025), dispensa de CNPJ,
+        crédito presumido do comprador PJ (`CP = VO x C / (1 + C)`), redutor de 60% ou cesta
         básica zero e opção voluntária pelo regime regular de IBS/CBS.
         """
         try:
@@ -328,7 +328,7 @@ def create_mcp_server(
         """
         try:
             version_or_date = _validate_version_or_date(data_referencia)
-            return calcular_terra_itr(entrada, version_or_date=version_or_date).model_dump(
+            return _calcular_terra_itr(entrada, version_or_date=version_or_date).model_dump(
                 mode="json"
             )
         except (ToolError, ValidationError, ValueError, KeyError) as exc:
@@ -488,7 +488,7 @@ def create_mcp_server(
             "decimais exatas) para obter trilha recomendada, alertas e deep-links `#s=`.\n"
             "3. Aprofunde crédito/seguro com `simular_credito_safra` (PRONAF, Garantia-Safra "
             "2026/27 — gatilho 40% e teto 1,5 SM sem aposentadoria rural — e checklist PROAGRO).\n"
-            "4. Consulte `consultar_zarc` para conferir decêndios 20%/30%/40% e solos AD1–AD6.\n"
+            "4. Consulte `consultar_zarc` para conferir decêndios 20%/30%/40% e solos AD1-AD6.\n"
             f"\nAviso obrigatório: {AVISO_LEGAL_CAMPO}"
         )
 
@@ -497,7 +497,7 @@ def create_mcp_server(
         title="Comparar FUNRURAL 2027 (Comercialização vs. Folha Patronal)",
         description=(
             "Conduz a decisão irretratável de janeiro/2027 entre comercialização (ano híbrido "
-            "jan–fev / mar–dez LC 239/2026 prov.) e folha salarial (20% + RAT×FAP + SENAR)."
+            "jan-fev / mar-dez LC 239/2026 prov.) e folha salarial (20% + RAT x FAP + SENAR)."
         ),
     )
     def comparar_funrural_2027(
@@ -516,10 +516,10 @@ def create_mcp_server(
             f"- Perfil: {perfil}\n"
             f"- Receita bruta anual estimada (R$): {receita_bruta_anual_brl}\n"
             f"- Folha salarial anual estimada (R$): {folha_salarial_anual_brl}\n"
-            f"- Participação da receita em jan–fev (%): {percentual_receita_jan_fev_pct}\n\n"
+            f"- Participação da receita em jan-fev (%): {percentual_receita_jan_fev_pct}\n\n"
             "Passos obrigatórios:\n"
-            "1. Leia o resource `campo://parametros/vigentes` e confirme os parâmetros de `2027-01` "
-            "(destacando flags `provisional=true` da LC nº 239/2026 para mar–dez).\n"
+            "1. Leia o resource `campo://parametros/vigentes` e confirme `2027-01` "
+            "(destacando flags `provisional=true` da LC nº 239/2026 para mar-dez).\n"
             "2. Execute `comparar_funrural` com `data_referencia='2027-01'` e strings decimais.\n"
             "3. Apresente o custo total de Comercialização vs. Folha, o ponto de equilíbrio da "
             "folha, a economia anual em R$ e o prazo irretratável da opção de janeiro.\n"
@@ -556,15 +556,15 @@ def create_mcp_server(
             "provisório (acordo STF 21/12/2026 pendente de referendo / ato MF-CGIBS).\n"
             "2. Execute `simular_reforma_rural` com `data_referencia='2027-01'`.\n"
             "3. Explique margem até R$ 3,6M, regra de dispensa de CNPJ, crédito presumido "
-            "`CP = VO × C / (1 + C)` (art. 168), checklist mensal e trade-off da opção voluntária.\n"
+            "`CP = VO x C / (1 + C)` (art. 168), checklist mensal e opção voluntária.\n"
             f"\nAviso obrigatório: {AVISO_LEGAL_CAMPO}"
         )
 
     @server.prompt(
         name="checar_zarc_e_risco_climatico",
-        title="Checar ZARC 2026/2027, Solos AD1–AD6 e Risco Climático",
+        title="Checar ZARC 2026/2027, Solos AD1-AD6 e Risco Climático",
         description=(
-            "Consulta janelas ZARC por decêndio, classes AD1–AD6, exigências PROAGRO "
+            "Consulta janelas ZARC por decêndio, classes AD1-AD6, exigências PROAGRO "
             "(Res. CMN 5.315/2026) e histórico S2iD/DOU + AdaptaBrasil do município."
         ),
     )
@@ -584,13 +584,13 @@ def create_mcp_server(
             "(NUNCA peça código CAR, matrícula ou coordenadas GPS exatas da lavoura):\n"
             f"- Município (IBGE): {muni_hint}\n"
             f"- Cultura: {cultura}\n"
-            f"- Solo (AD1–AD6 ou Tipo 1–3): {solo or '(todas as classes)'}\n"
+            f"- Solo (AD1-AD6 ou Tipo 1-3): {solo or '(todas as classes)'}\n"
             f"- Safra: {safra}\n\n"
             "Passos obrigatórios:\n"
             "1. Consulte `campo://zarc/manifesto` para confirmar release e licença dos shards.\n"
             "2. Use `listar_culturas_zarc_municipio` para checar culturas disponíveis na UF.\n"
             "3. Execute `consultar_zarc` com `incluir_clima_online=false` e destaque decêndios "
-            "por risco (20%/30%/40%), portaria MAPA, recomendação de análise laboratorial AD1–AD6 "
+            "por risco (20%/30%/40%), portaria MAPA, recomendação de análise laboratorial AD1-AD6 "
             "e exigências do PROAGRO (Res. CMN nº 5.315/2026).\n"
             "4. Caso o shard estadual esteja ausente, oriente `campo-br dados baixar --uf <UF>`.\n"
             f"\nAviso obrigatório: {AVISO_LEGAL_CAMPO}"
