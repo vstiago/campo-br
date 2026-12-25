@@ -71,39 +71,63 @@ def test_pf_2026_12_consolidated_flat_rate() -> None:
     assert not any("239/2026" in c.norma for c in res.citacoes)
     assert any("9.528/1997" in c.norma and "6º" in c.dispositivo for c in res.citacoes)
     assert any("8.212/1991" in c.norma and "25, § 13" in c.dispositivo for c in res.citacoes)
+    assert any("10.256/2001" in c.norma for c in res.citacoes)
+    assert any("13.606/2018" in c.norma for c in res.citacoes)
+    assert any("0,20%" in a for a in res.alertas)
     assert any("FGTS" in a for a in res.alertas)
 
 
-def test_pj_2026_12_consolidated_flat_rate() -> None:
-    res = calcular_funrural(
+def test_pj_2026_12_retains_senar_on_payroll_option() -> None:
+    # Receita R$ 1.000.000, folha R$ 95.000 (acima do PE R$ 90.000 -> comercialização vence)
+    res_comerc = calcular_funrural(
         FunruralInput(
             perfil="pj_rural",
             receita_bruta_anual_brl=Decimal("1000000.00"),
-            folha_salarial_anual_brl=Decimal("120000.00"),
+            folha_salarial_anual_brl=Decimal("95000.00"),
         ),
         version_or_date="2026-12",
     )
-    _assert_invariants(res, Decimal("1000000.00"))
-    assert res.versao_parametros == "2026-12"
-    assert res.ano_referencia == 2026
-    assert res.provisional is False
-    assert res.aliquota_mar_dez_provisoria is False
-    assert res.aliquota_jan_fev_pct == Decimal("2.23")
-    assert res.aliquota_mar_dez_pct == Decimal("2.23")
-    assert res.comercializacao_prev_rat_brl == Decimal("19800.00")
-    assert res.comercializacao_senar_brl == Decimal("2500.00")
-    assert res.comercializacao_total_brl == Decimal("22300.00")
-    assert res.folha_prev_rat_brl == Decimal("26400.00")
-    assert res.folha_senar_sobre_comercializacao_brl == Decimal("0.00")
-    assert res.folha_total_brl == Decimal("26400.00")
-    assert res.opcao_mais_economica == "comercializacao"
-    assert res.economia_anual_brl == Decimal("4100.00")
-    # PJ substitui comercialização total: 22300 / 0.22 = 101363.6363... -> 101363.64
-    assert res.ponto_equilibrio_folha_brl == Decimal("101363.64")
-    assert res.ponto_equilibrio_folha_pct_receita == Decimal("10.1364")
-    assert any("8.870/1994" in c.norma for c in res.citacoes)
-    assert any("2.110/2022" in c.norma for c in res.citacoes)
-    assert any("FGTS" in a for a in res.alertas)
+    _assert_invariants(res_comerc, Decimal("1000000.00"))
+    assert res_comerc.versao_parametros == "2026-12"
+    assert res_comerc.ano_referencia == 2026
+    assert res_comerc.provisional is False
+    assert res_comerc.aliquota_mar_dez_provisoria is False
+    assert res_comerc.aliquota_jan_fev_pct == Decimal("2.23")
+    assert res_comerc.aliquota_mar_dez_pct == Decimal("2.23")
+    assert res_comerc.comercializacao_prev_rat_brl == Decimal("19800.00")
+    assert res_comerc.comercializacao_senar_brl == Decimal("2500.00")
+    assert res_comerc.comercializacao_total_brl == Decimal("22300.00")
+    assert res_comerc.folha_prev_rat_brl == Decimal("20900.00")
+    # PJ mantém SENAR 0,25% sobre comercialização (Lei 8.870/1994, art. 25, § 7º)
+    assert res_comerc.folha_senar_sobre_comercializacao_brl == Decimal("2500.00")
+    assert res_comerc.folha_total_brl == Decimal("23400.00")
+    assert res_comerc.opcao_mais_economica == "comercializacao"
+    assert res_comerc.economia_anual_brl == Decimal("1100.00")
+    # PE PJ compara apenas prev + RAT: 19800 / 0.22 = 90000.00
+    assert res_comerc.ponto_equilibrio_folha_brl == Decimal("90000.00")
+    assert res_comerc.ponto_equilibrio_folha_pct_receita == Decimal("9.0000")
+    assert any("8.870/1994" in c.norma for c in res_comerc.citacoes)
+    assert any("10.256/2001" in c.norma for c in res_comerc.citacoes)
+    assert any("13.606/2018" in c.norma for c in res_comerc.citacoes)
+    assert any("2.110/2022" in c.norma for c in res_comerc.citacoes)
+    assert any("0,25%" in a and "art. 22-A" in a for a in res_comerc.alertas)
+    assert any("FGTS" in a for a in res_comerc.alertas)
+
+    # Folha R$ 80.000 (abaixo do PE R$ 90.000 -> folha vence mesmo mantendo SENAR 0,25%)
+    res_folha = calcular_funrural(
+        FunruralInput(
+            perfil="pj_rural",
+            receita_bruta_anual_brl=Decimal("1000000.00"),
+            folha_salarial_anual_brl=Decimal("80000.00"),
+        ),
+        version_or_date="2026-12",
+    )
+    _assert_invariants(res_folha, Decimal("1000000.00"))
+    assert res_folha.folha_prev_rat_brl == Decimal("17600.00")
+    assert res_folha.folha_senar_sobre_comercializacao_brl == Decimal("2500.00")
+    assert res_folha.folha_total_brl == Decimal("20100.00")
+    assert res_folha.opcao_mais_economica == "folha"
+    assert res_folha.economia_anual_brl == Decimal("2200.00")
 
 
 def test_pf_2027_hybrid_year_default_linear_split_and_deadline() -> None:
@@ -140,12 +164,15 @@ def test_pf_2027_hybrid_year_default_linear_split_and_deadline() -> None:
     assert res.opcao_mais_economica == "empate"
     assert res.economia_anual_brl == Decimal("0.00")
 
-    # Prazo irretratável da opção de janeiro/2027
+    # Prazo irretratável da opção de janeiro/2027 (regra do art. 30, I, "b")
     assert res.prazo_opcao is not None
     assert res.prazo_opcao.data_limite == date(2027, 2, 19)
     assert res.prazo_opcao.provisional is False
+    assert "art. 25, § 13" in res.prazo_opcao.base_legal
+    assert 'art. 30, I, "b"' in res.prazo_opcao.base_legal
+    assert "8.870/1994" not in res.prazo_opcao.base_legal
     assert any("19/02/2027" in a and "irretratável" in a for a in res.alertas)
-    assert any("PROVISÓRIA" in a for a in res.alertas)
+    assert any("PROVISÓRIA" in a and "1,76%" in a for a in res.alertas)
     assert any("percentual_receita_jan_fev_pct" in a for a in res.alertas)
 
     # Citações: LC 224/2025 consolidada (provisional=False), LC 239/2026 provisória
@@ -161,7 +188,7 @@ def test_pj_2027_hybrid_year_rates_and_breakeven() -> None:
             perfil="pj_rural",
             receita_bruta_anual_brl=Decimal("1000000.00"),
             percentual_receita_jan_fev_pct=Decimal("50"),
-            folha_salarial_anual_brl=Decimal("105454.55"),
+            folha_salarial_anual_brl=Decimal("94090.91"),
         ),
         version_or_date="2027-01-15",
     )
@@ -172,17 +199,25 @@ def test_pj_2027_hybrid_year_rates_and_breakeven() -> None:
     assert res.aliquota_mar_dez_provisoria is True
     assert res.aliquota_jan_fev_pct == Decimal("2.23")
     assert res.aliquota_mar_dez_pct == Decimal("2.41")
-    # 500k * 2.23% + 500k * 2.41% = 11150 + 12050 = 23200
+    # 500k * (1.98% + 2.16%) = 20700 prev+rat; SENAR = 2500; total = 23200
+    assert res.comercializacao_prev_rat_brl == Decimal("20700.00")
+    assert res.comercializacao_senar_brl == Decimal("2500.00")
     assert res.comercializacao_total_brl == Decimal("23200.00")
     assert res.aliquota_efetiva_comercializacao_pct == Decimal("2.3200")
-    # Ponto de equilíbrio PJ: 23200 / 0.22 = 105454.5454... -> 105454.55
-    assert res.ponto_equilibrio_folha_brl == Decimal("105454.55")
-    assert res.folha_senar_sobre_comercializacao_brl == Decimal("0.00")
+    # Ponto de equilíbrio PJ: 20700 / 0.22 = 94090.9090... -> 94090.91
+    assert res.ponto_equilibrio_folha_brl == Decimal("94090.91")
+    assert res.ponto_equilibrio_folha_pct_receita == Decimal("9.4091")
+    assert res.folha_prev_rat_brl == Decimal("20700.00")
+    assert res.folha_senar_sobre_comercializacao_brl == Decimal("2500.00")
     assert res.folha_total_brl == Decimal("23200.00")
     assert res.opcao_mais_economica == "empate"
     assert res.economia_anual_brl == Decimal("0.00")
     assert res.prazo_opcao is not None
     assert res.prazo_opcao.data_limite == date(2027, 2, 19)
+    assert "8.870/1994, art. 25, § 7º" in res.prazo_opcao.base_legal
+    assert 'art. 30, I, "b"' in res.prazo_opcao.base_legal
+    assert "art. 25, § 13" not in res.prazo_opcao.base_legal
+    assert any("2,41%" in a for a in res.alertas)
 
 
 @pytest.mark.parametrize(
@@ -252,9 +287,11 @@ def test_segurado_especial_unchanged_and_no_payroll_option(version: str) -> None
     assert res.prazo_opcao is None
     assert not any("239/2026" in c.norma for c in res.citacoes)
     assert any("12, VII" in c.dispositivo for c in res.citacoes)
+    assert any("10.256/2001" in c.norma for c in res.citacoes)
+    assert any("1,50%" in a for a in res.alertas)
 
 
-def test_segurado_especial_with_payroll_warns_art12_p8_iii() -> None:
+def test_segurado_especial_with_payroll_distinguishes_permanent_vs_temporary() -> None:
     res = calcular_funrural(
         FunruralInput(
             perfil="segurado_especial",
@@ -265,7 +302,13 @@ def test_segurado_especial_with_payroll_warns_art12_p8_iii() -> None:
     )
     _assert_invariants(res, Decimal("100000.00"))
     assert res.folha_elegivel_opcao is False
-    assert any("art. 12, § 8º, III" in a for a in res.alertas)
+    assert any(
+        "empregados permanentes descaracteriza imediatamente" in a
+        and "temporária ou eventual" in a
+        and "120 pessoas-dia" in a
+        and "art. 12, § 8º, III" in a
+        for a in res.alertas
+    )
 
 
 def test_custom_rat_and_fap_affect_payroll_and_breakeven() -> None:
@@ -306,6 +349,24 @@ def test_custom_rat_and_fap_affect_payroll_and_breakeven() -> None:
     assert res_low.folha_prev_rat_brl == Decimal("16400.00")
     assert res_low.opcao_mais_economica == "comercializacao"
     assert res_low.economia_anual_brl == Decimal("800.00")
+
+    # RAT = 0% -> apenas cota patronal de 20%
+    res_zero_rat = calcular_funrural(
+        FunruralInput(
+            perfil="pj_rural",
+            receita_bruta_anual_brl=Decimal("1000000.00"),
+            percentual_receita_jan_fev_pct=Decimal("100"),
+            folha_salarial_anual_brl=Decimal("99000.00"),
+            rat_folha_pct=Decimal("0"),
+            fap=Decimal("2.0"),
+        ),
+        version_or_date="2027-01",
+    )
+    _assert_invariants(res_zero_rat, Decimal("1000000.00"))
+    assert res_zero_rat.folha_aliquota_patronal_rat_fap_pct == Decimal("20.0000")
+    assert res_zero_rat.folha_prev_rat_brl == Decimal("19800.00")
+    assert res_zero_rat.ponto_equilibrio_folha_brl == Decimal("99000.00")
+    assert res_zero_rat.opcao_mais_economica == "empate"
 
 
 def test_cross_version_ano_referencia_and_error_guards() -> None:
@@ -368,7 +429,7 @@ def test_cross_version_ano_referencia_and_error_guards() -> None:
         )
 
 
-def test_zero_revenue_and_zero_payroll_rate_edge_cases() -> None:
+def test_tiny_and_zero_revenue_and_zero_payroll_rate_edge_cases() -> None:
     res_zero_rev = calcular_funrural(
         FunruralInput(
             perfil="pf_contribuinte_individual",
@@ -382,6 +443,28 @@ def test_zero_revenue_and_zero_payroll_rate_edge_cases() -> None:
     assert res_zero_rev.ponto_equilibrio_folha_brl == Decimal("0.00")
     assert res_zero_rev.ponto_equilibrio_folha_pct_receita is None
     assert res_zero_rev.opcao_mais_economica == "empate"
+
+    # Receita mínima de 1 centavo
+    res_cent = calcular_funrural(
+        FunruralInput(
+            perfil="pf_contribuinte_individual",
+            receita_bruta_anual_brl=Decimal("0.01"),
+        ),
+        version_or_date="2027-01",
+    )
+    _assert_invariants(res_cent, Decimal("0.01"))
+    assert res_cent.aliquota_efetiva_comercializacao_pct == Decimal("0.0000")
+
+    # Receita sub-centavo que arredonda para R$ 0,00
+    res_subcent = calcular_funrural(
+        FunruralInput(
+            perfil="pf_contribuinte_individual",
+            receita_bruta_anual_brl=Decimal("0.004"),
+        ),
+        version_or_date="2027-01",
+    )
+    _assert_invariants(res_subcent, Decimal("0.00"))
+    assert res_subcent.aliquota_efetiva_comercializacao_pct == Decimal("0.0000")
 
     # Alíquota de folha zerada via params customizados (sem divisão por zero)
     base = load_params("2027-01")
@@ -421,7 +504,7 @@ def test_custom_params_differing_senar_rates_in_alert() -> None:
         ),
         params=params_custom,
     )
-    assert any("0.20% em jan-fev e 0.30% em mar-dez" in a for a in res.alertas)
+    assert any("0,20% em jan-fev e 0,30% em mar-dez" in a for a in res.alertas)
 
 
 def test_brazilian_decimal_strings_and_result_immutability() -> None:
@@ -455,6 +538,9 @@ def test_brazilian_decimal_strings_and_result_immutability() -> None:
         ("matricula", "12345"),
         ("nome_empregado", "Fulano"),
         ("cpf_produtor", "12345678900"),
+        ("cnpj_comprador", "12345678000195"),
+        ("latitude", "-12.5489"),
+        ("coordenadas_imovel", "-12.5489, -55.7211"),
         ("email", "a@b.com"),
         ("campo_desconhecido", "qualquer"),
     ],
@@ -466,6 +552,15 @@ def test_zero_pii_rejects_prohibited_and_extra_fields(extra_key: str, extra_val:
         extra_key: extra_val,
     }
     with pytest.raises(ValidationError):
+        FunruralInput.model_validate(payload)
+
+
+def test_zero_pii_rejects_embedded_pii_string_in_known_field() -> None:
+    payload: dict[str, Any] = {
+        "perfil": "pf_contribuinte_individual",
+        "receita_bruta_anual_brl": "123.456.789-00",
+    }
+    with pytest.raises(ValidationError, match="Zero-PII"):
         FunruralInput.model_validate(payload)
 
 
