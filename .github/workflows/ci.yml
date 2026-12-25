@@ -65,3 +65,5 @@ jobs:
           --root .
           --init-file src/campo_br/__init__.py
           --expected-mcp-name io.github.vstiago/campo-br
+          --sw-js web/sw.js
+          --sw-cache-prefix campo-br-
