@@ -37,9 +37,9 @@ def _validate_code_muni(value: object) -> int:
         raise ValueError("Código IBGE inválido: float não permitido.")
     if isinstance(value, str):
         stripped = value.strip()
-        if not stripped.isdigit() or len(stripped) != 7:
+        if not (stripped.isascii() and stripped.isdigit() and len(stripped) == 7):
             raise ValueError(
-                f"Código IBGE inválido: {value!r}. Informe exatamente 7 dígitos numéricos."
+                f"Código IBGE inválido: {value!r}. Informe exatamente 7 dígitos numéricos ASCII."
             )
         return int(stripped)
     if isinstance(value, int):
@@ -167,7 +167,13 @@ class TerraItrResult(StrictOutputModel):
     municipio: MunicipioAgro
     mf_ha: Decimal = Field(gt=0)
     mf_source: str = Field(min_length=1)
-    modulos_fiscais: Decimal = Field(gt=0)
+    modulos_fiscais: Decimal = Field(
+        ge=0,
+        description=(
+            "Quantidade de módulos fiscais arredondada em 4 casas decimais "
+            "(pode resultar em 0.0000 para áreas muito pequenas, embora area_total_ha > 0)."
+        ),
+    )
     porte_fundiario: PorteFundiario
     rl_percentual_obrigatorio: Decimal = Field(ge=0, le=100)
     rl_area_obrigatoria_ha: Decimal = Field(ge=0)
