@@ -76,22 +76,25 @@ _MF_SOURCE_DISTRITO_ESTADUAL = "distrito_estadual_ref_fallback"
 _MF_SOURCE_PARENT_MUNICIPALITY = "incra_parent_municipality_fallback"
 
 _CODIGO_PRONAF_GRUPO_B = "pronaf_grupo_b"
+_CODIGO_PRONAF_JOVEM = "pronaf_jovem"
 _DEFAULT_LINE_PRONAF = "pronaf_soja_corte_geral"
 _DEFAULT_LINE_PRONAMP = "pronamp_geral"
 _DEFAULT_LINE_EMPRESARIAL = "emp_custeio_moderfrota"
+_CODE_BOA_ESPERANCA_DO_NORTE = 5101837
 
-# Unico estado habilitado no Garantia-Safra fora da delimitacao SUDENE
-# (Lei nº 10.420/2002, Decreto nº 12.889/2026 e Res. CG/GS nº 2/2026).
-_UF_GARANTIA_SAFRA_EXTRA_SUDENE: frozenset[str] = frozenset({"AM"})
+
+def _fmt_dec_br(value: Decimal) -> str:
+    """Formata um Decimal sem notação científica com vírgula decimal (padrão pt-BR)."""
+    return format(value, "f").replace(".", ",")
 
 
 def _fmt_pct_br(value: Decimal) -> str:
-    """Formata um percentual Decimal com virgula decimal (padrao pt-BR)."""
-    return f"{value}".replace(".", ",")
+    """Formata um percentual Decimal com vírgula decimal (padrão pt-BR)."""
+    return _fmt_dec_br(value)
 
 
 def _normalize_text(value: str) -> str:
-    """Normaliza texto para comparacao sem acentos, minusculo e sem espacos extras."""
+    """Normaliza texto para comparação sem acentos, minúsculo e sem espaços extras."""
     decomposed = unicodedata.normalize("NFKD", value)
     ascii_only = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
     return " ".join(ascii_only.lower().split())
@@ -102,19 +105,20 @@ def _append_mf_source_alerts_and_citations(
     alertas: list[str],
     citacoes: list[LegalCitation],
 ) -> None:
-    """Emite alertas explicitos para os fallbacks conhecidos da base municipal INCRA/IBGE."""
+    """Emite alertas explícitos para os fallbacks conhecidos da base municipal INCRA/IBGE."""
+    mf_ha_br = _fmt_dec_br(muni.mf_ha)
     if muni.mf_source == _MF_SOURCE_AREA_OPERACIONAL:
         alertas.append(
             f"ATENÇÃO: '{muni.name}/{muni.uf}' (IBGE {muni.code_muni}) é um corpo hídrico "
             "operacional do IBGE sem imóveis rurais cadastrados no INCRA "
-            f"(mf_source={muni.mf_source}). O módulo fiscal de {muni.mf_ha} ha é apenas "
+            f"(mf_source={muni.mf_source}). O módulo fiscal de {mf_ha_br} ha é apenas "
             "uma referência lindeira de fallback."
         )
     elif muni.mf_source == _MF_SOURCE_DISTRITO_ESTADUAL:
         alertas.append(
             f"ATENÇÃO: '{muni.name}/{muni.uf}' (IBGE {muni.code_muni}) é Distrito Estadual "
             "(art. 15 do ADCT), ausente na tabela municipal rural do INCRA 2013 "
-            f"(mf_source={muni.mf_source}). Adotado o módulo fiscal referencial de {muni.mf_ha} ha "
+            f"(mf_source={muni.mf_source}). Adotado o módulo fiscal referencial de {mf_ha_br} ha "
             "(capital Recife) apenas para simulação indicativa."
         )
         citacoes.append(
@@ -126,16 +130,21 @@ def _append_mf_source_alerts_and_citations(
             )
         )
     elif muni.mf_source == _MF_SOURCE_PARENT_MUNICIPALITY:
+        origem_nota = (
+            " (Sorriso/MT e Nova Ubiratã/MT)"
+            if muni.code_muni == _CODE_BOA_ESPERANCA_DO_NORTE
+            else ""
+        )
         alertas.append(
             f"ATENÇÃO: '{muni.name}/{muni.uf}' (IBGE {muni.code_muni}) é município recém-instalado "
             "(01/01/2025) sem linha própria na tabela INCRA 2013 "
-            f"(mf_source={muni.mf_source}). Adotado o módulo fiscal de {muni.mf_ha} ha "
-            "com base nos municípios de origem (Sorriso/MT e Nova Ubiratã/MT)."
+            f"(mf_source={muni.mf_source}). Adotado o módulo fiscal de {mf_ha_br} ha "
+            f"com base nos municípios de origem{origem_nota}."
         )
 
 
 def _taxa_anual_para_mensal_efetiva(taxa_anual_pct: Decimal) -> Decimal:
-    """Converte taxa anual (% a.a.) em mensal efetiva (decimal unitario) sem float."""
+    """Converte taxa anual (% a.a.) em mensal efetiva (decimal unitário) sem float."""
     if taxa_anual_pct <= ZERO:
         return Decimal("0")
     with localcontext() as ctx:
@@ -276,8 +285,9 @@ def _simular_amortizacao(
     if desconto_total_pp > ZERO:
         alertas.append(
             f"Descontos sustentáveis aplicados (-{_fmt_pct_br(desconto_total_pp)} p.p.): "
-            "a elegibilidade e a cumulatividade efetiva dependem da linha, do MCR/CMN "
-            "vigente e de validação na instituição financeira."
+            "a elegibilidade e a cumulatividade efetiva dependem da linha (incluindo "
+            "eventuais restrições em microcrédito e investimento), do MCR/CMN vigente e "
+            "de validação na instituição financeira."
         )
 
     i_m = _taxa_anual_para_mensal_efetiva(taxa_efetiva_anual_pct)
@@ -289,50 +299,48 @@ def _simular_amortizacao(
     meses_amort = prazo_total - carencia
 
     parcelas: list[ParcelaAmortizacao] = []
-    saldo = principal_inicial
-    juros_carencia_total = ZERO
-    juros_capitalizados_total = ZERO
-    juros_amort_total = ZERO
-    amortizado_total = ZERO
-    pago_total = ZERO
-
-    # Fase de carencia
-    for mes in range(1, carencia + 1):
-        saldo_ini = saldo
-        with localcontext() as ctx:
-            ctx.prec = _CALC_PREC
-            juros_mes = quantize_brl(saldo_ini * i_m) if i_m > ZERO else ZERO
-        juros_carencia_total += juros_mes
-
-        if payload.juros_na_carencia == "capitalizar":
-            amort_mes = ZERO
-            prest_mes = ZERO
-            saldo_fim = saldo_ini + juros_mes
-            juros_capitalizados_total += juros_mes
-        else:
-            amort_mes = ZERO
-            prest_mes = juros_mes
-            saldo_fim = saldo_ini
-
-        saldo = saldo_fim
-        pago_total += prest_mes
-        parcelas.append(
-            ParcelaAmortizacao(
-                mes=mes,
-                em_carencia=True,
-                saldo_devedor_inicial_brl=saldo_ini,
-                juros_mes_brl=juros_mes,
-                amortizacao_brl=amort_mes,
-                prestacao_brl=prest_mes,
-                saldo_devedor_final_brl=saldo_fim,
-            )
-        )
-
-    principal_apos_carencia = saldo
-
-    # Calculo de referencia para SAC e Price (Decimal de alta precisao, zero float)
     with localcontext() as ctx:
         ctx.prec = _CALC_PREC
+        saldo = principal_inicial
+        juros_carencia_total = ZERO
+        juros_capitalizados_total = ZERO
+        juros_amort_total = ZERO
+        amortizado_total = ZERO
+        pago_total = ZERO
+
+        # Fase de carência
+        for mes in range(1, carencia + 1):
+            saldo_ini = saldo
+            juros_mes = quantize_brl(saldo_ini * i_m) if i_m > ZERO else ZERO
+            juros_carencia_total += juros_mes
+
+            if payload.juros_na_carencia == "capitalizar":
+                amort_mes = ZERO
+                prest_mes = ZERO
+                saldo_fim = saldo_ini + juros_mes
+                juros_capitalizados_total += juros_mes
+            else:
+                amort_mes = ZERO
+                prest_mes = juros_mes
+                saldo_fim = saldo_ini
+
+            saldo = saldo_fim
+            pago_total += prest_mes
+            parcelas.append(
+                ParcelaAmortizacao(
+                    mes=mes,
+                    em_carencia=True,
+                    saldo_devedor_inicial_brl=saldo_ini,
+                    juros_mes_brl=juros_mes,
+                    amortizacao_brl=amort_mes,
+                    prestacao_brl=prest_mes,
+                    saldo_devedor_final_brl=saldo_fim,
+                )
+            )
+
+        principal_apos_carencia = saldo
+
+        # Cálculo de referência para SAC e Price (Decimal de alta precisão, zero float)
         amort_sac_base = quantize_brl(principal_apos_carencia / Decimal(meses_amort))
         if payload.sistema_amortizacao == "price" and i_m > ZERO and principal_apos_carencia > ZERO:
             fator = (ONE + i_m) ** meses_amort
@@ -340,56 +348,53 @@ def _simular_amortizacao(
         else:
             pmt_price = ZERO
 
-    # Fase de amortizacao
-    for j in range(1, meses_amort + 1):
-        mes = carencia + j
-        saldo_ini = saldo
-        ultima = j == meses_amort
-
-        with localcontext() as ctx:
-            ctx.prec = _CALC_PREC
+        # Fase de amortização
+        for j in range(1, meses_amort + 1):
+            mes = carencia + j
+            saldo_ini = saldo
+            ultima = j == meses_amort
             juros_mes = quantize_brl(saldo_ini * i_m) if (i_m > ZERO and saldo_ini > ZERO) else ZERO
 
-        if saldo_ini == ZERO:
-            amort_mes = ZERO
-            prest_mes = ZERO
-            saldo_fim = ZERO
-        elif ultima:
-            amort_mes = saldo_ini
-            prest_mes = amort_mes + juros_mes
-            saldo_fim = ZERO
-        elif payload.sistema_amortizacao == "sac" or i_m == ZERO:
-            amort_mes = min(amort_sac_base, saldo_ini)
-            prest_mes = amort_mes + juros_mes
-            saldo_fim = saldo_ini - amort_mes
-        else:
-            amort_calc = pmt_price - juros_mes
-            amort_mes = min(max(amort_calc, ZERO), saldo_ini)
-            prest_mes = (
-                pmt_price
-                if amort_mes == amort_calc and amort_calc >= ZERO
-                else amort_mes + juros_mes
+            if saldo_ini == ZERO:
+                amort_mes = ZERO
+                prest_mes = ZERO
+                saldo_fim = ZERO
+            elif ultima:
+                amort_mes = saldo_ini
+                prest_mes = amort_mes + juros_mes
+                saldo_fim = ZERO
+            elif payload.sistema_amortizacao == "sac" or i_m == ZERO:
+                amort_mes = min(amort_sac_base, saldo_ini)
+                prest_mes = amort_mes + juros_mes
+                saldo_fim = saldo_ini - amort_mes
+            else:
+                amort_calc = pmt_price - juros_mes
+                amort_mes = min(max(amort_calc, ZERO), saldo_ini)
+                prest_mes = (
+                    pmt_price
+                    if amort_mes == amort_calc and amort_calc >= ZERO
+                    else amort_mes + juros_mes
+                )
+                saldo_fim = saldo_ini - amort_mes
+
+            saldo = saldo_fim
+            juros_amort_total += juros_mes
+            amortizado_total += amort_mes
+            pago_total += prest_mes
+
+            parcelas.append(
+                ParcelaAmortizacao(
+                    mes=mes,
+                    em_carencia=False,
+                    saldo_devedor_inicial_brl=saldo_ini,
+                    juros_mes_brl=juros_mes,
+                    amortizacao_brl=amort_mes,
+                    prestacao_brl=prest_mes,
+                    saldo_devedor_final_brl=saldo_fim,
+                )
             )
-            saldo_fim = saldo_ini - amort_mes
 
-        saldo = saldo_fim
-        juros_amort_total += juros_mes
-        amortizado_total += amort_mes
-        pago_total += prest_mes
-
-        parcelas.append(
-            ParcelaAmortizacao(
-                mes=mes,
-                em_carencia=False,
-                saldo_devedor_inicial_brl=saldo_ini,
-                juros_mes_brl=juros_mes,
-                amortizacao_brl=amort_mes,
-                prestacao_brl=prest_mes,
-                saldo_devedor_final_brl=saldo_fim,
-            )
-        )
-
-    total_juros = juros_carencia_total + juros_amort_total
+        total_juros = juros_carencia_total + juros_amort_total
 
     return SimulacaoFinanciamento(
         linha_codigo=linha.codigo,
@@ -555,11 +560,17 @@ def _avaliar_garantia_safra(
     renda_max_mensal = quantize_brl(gs.renda_max_sm * sm.valor)
 
     uf_elegivel = muni.uf in gs.estados_habilitados
-    municipio_elegivel = uf_elegivel and (muni.sudene or muni.uf in _UF_GARANTIA_SAFRA_EXTRA_SUDENE)
+    municipio_elegivel = uf_elegivel and (muni.sudene or muni.uf in gs.estados_fora_sudene)
     area_imovel_elegivel = payload.area_total_ha <= gs.max_modulos_fiscais * muni.mf_ha
 
     motivos: list[str] = []
     pendentes: list[str] = []
+
+    if not payload.possui_caf_ativo:
+        motivos.append(
+            "Exige CAF/DAP ativo de agricultor familiar para adesão ao Garantia-Safra "
+            "(Lei nº 10.420/2002 e Lei nº 11.326/2006)."
+        )
 
     if not uf_elegivel:
         motivos.append(
@@ -573,29 +584,30 @@ def _avaliar_garantia_safra(
         )
 
     if not area_imovel_elegivel:
+        limite_ha = gs.max_modulos_fiscais * muni.mf_ha
         motivos.append(
-            f"Área total do imóvel ({payload.area_total_ha} ha) excede o limite de "
+            f"Área total do imóvel ({_fmt_dec_br(payload.area_total_ha)} ha) excede o limite de "
             f"{_fmt_pct_br(gs.max_modulos_fiscais)} módulos fiscais "
-            f"({gs.max_modulos_fiscais * muni.mf_ha} ha em {muni.name}/{muni.uf})."
+            f"({_fmt_dec_br(limite_ha)} ha em {muni.name}/{muni.uf})."
         )
 
-    # Area plantada (0,6 - 5,0 ha)
+    # Área plantada (0,6 - 5,0 ha)
     area_plantada = payload.area_plantada_garantia_safra_ha
     area_plantada_elegivel: bool | None
     if area_plantada is None:
         area_plantada_elegivel = None
         pendentes.append(
             "Confirmar área plantada com cultura coberta entre "
-            f"{_fmt_pct_br(gs.area_plantada_min_ha)} ha e "
-            f"{_fmt_pct_br(gs.area_plantada_max_ha)} ha."
+            f"{_fmt_dec_br(gs.area_plantada_min_ha)} ha e "
+            f"{_fmt_dec_br(gs.area_plantada_max_ha)} ha."
         )
     else:
         area_plantada_elegivel = gs.area_plantada_min_ha <= area_plantada <= gs.area_plantada_max_ha
         if not area_plantada_elegivel:
             motivos.append(
-                f"Área plantada ({area_plantada} ha) fora da faixa exigida de "
-                f"{_fmt_pct_br(gs.area_plantada_min_ha)} ha a "
-                f"{_fmt_pct_br(gs.area_plantada_max_ha)} ha."
+                f"Área plantada ({_fmt_dec_br(area_plantada)} ha) fora da faixa exigida de "
+                f"{_fmt_dec_br(gs.area_plantada_min_ha)} ha a "
+                f"{_fmt_dec_br(gs.area_plantada_max_ha)} ha."
             )
 
     # Renda familiar mensal <= 1,5 SM (excluindo aposentadoria rural)
@@ -613,7 +625,7 @@ def _avaliar_garantia_safra(
         renda_bruta_mensal = quantize_brl(payload.renda_familiar_mensal_brl)
         if gs.exclui_aposentadoria_rural:
             aposentadoria_excluida = quantize_brl(payload.aposentadoria_rural_mensal_brl)
-        renda_considerada = renda_bruta_mensal - aposentadoria_excluida
+        renda_considerada = max(ZERO, renda_bruta_mensal - aposentadoria_excluida)
         renda_elegivel = renda_considerada <= renda_max_mensal
         if not renda_elegivel:
             motivos.append(
@@ -658,7 +670,7 @@ def _avaliar_garantia_safra(
             f"Salário Mínimo provisório de {format_brl(sm_brl)} e aguarda Decreto definitivo."
         )
 
-    if uf_elegivel and municipio_elegivel:
+    if municipio_elegivel:
         alertas.append(
             f"Garantia-Safra {gs.safra}: além dos critérios individuais, a cobertura exige "
             "adesão formal do município e do estado, além da comprovação de perda mínima "
@@ -791,7 +803,7 @@ def calcular_credito_safra(
     citacoes = _build_citations(ps, pr, gs, sm)
     _append_mf_source_alerts_and_citations(muni, alertas, citacoes)
 
-    # Módulos Fiscais (comparacao exata sem erro de arredondamento de divisao)
+    # Módulos Fiscais (comparação exata sem erro de arredondamento de divisão)
     modulos_fiscais = quantize_pct(payload.area_total_ha / muni.mf_ha, places=4)
     atende_area_pronaf = payload.area_total_ha <= ps.pronaf_max_modulos_fiscais * muni.mf_ha
     rba = quantize_brl(payload.renda_bruta_anual_brl)
@@ -818,6 +830,15 @@ def calcular_credito_safra(
             "Sem CAF ativo, o enquadramento simulado segue para o próximo grupo elegível."
         )
 
+    if enquadramento == "pronaf" and (
+        rba <= ps.pronamp_limite_renda_bruta_anual and pct_rural >= ps.pronamp_min_pct_renda_rural
+    ):
+        alertas.append(
+            "Exclusão mútua PRONAF x PRONAMP (MCR 8-1): o produtor enquadrado no PRONAF "
+            "com CAF ativo não pode contratar simultaneamente operações de custeio ou "
+            "investimento ao amparo do PRONAMP na mesma safra."
+        )
+
     elegivel_grupo_b = enquadramento == "pronaf" and rba <= ps.pronaf_b_limite_renda_bruta_anual
 
     linhas_por_codigo = {linha.codigo: linha for linha in ps.linhas}
@@ -842,6 +863,13 @@ def calcular_credito_safra(
         linhas_por_codigo,
     )
     linha_avaliada = avaliada_por_codigo[linha_selecionada.codigo]
+
+    if linha_selecionada.codigo == _CODIGO_PRONAF_JOVEM:
+        alertas.append(
+            "PRONAF Jovem (MCR 10-10): exige requisitos adicionais não verificados neste "
+            "simulador (idade de 16 a 29 anos, formação/curso técnico ou conclusão de "
+            "escola família agrícola/casa familiar rural, projeto técnico e residência no imóvel)."
+        )
 
     if not linha_avaliada.elegivel:
         alertas.append(
