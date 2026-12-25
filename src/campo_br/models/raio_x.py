@@ -6,7 +6,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import Field, StrictBool
+from pydantic import Field, StrictBool, field_validator
 
 from campo_br.core.citations import LegalCitation, StatutoryDeadline
 from campo_br.core.money import CEM
@@ -114,20 +114,24 @@ class RaioXProdutorInput(StrictInputModel):
     incluir_clima_online: StrictBool = Field(
         default=False,
         description=(
-            "Quando True, tenta consultar chuva 72h no Open-Meteo usando apenas o "
-            "centróide público IBGE. Desabilitado por padrão (offline-first)."
+            "Quando True e cultura_principal é informada, tenta consultar chuva 72h no "
+            "Open-Meteo usando apenas o centróide público IBGE (sujeito a CAMPO_BR_OFFLINE). "
+            "Desabilitado por padrão (offline-first)."
         ),
     )
     incluir_atlas_live: StrictBool = Field(
         default=False,
         description=(
-            "Quando True, tenta ler alertas locais em atlas-risco-br/data/live_national.json. "
-            "Desabilitado por padrão (offline-first)."
+            "Quando True e cultura_principal é informada, tenta ler alertas locais em "
+            "atlas-risco-br/data/live_national.json. Desabilitado por padrão (offline-first)."
         ),
     )
-    ano_referencia: AnoReferenciaFunrural = Field(
-        default=2027,
-        description="Ano-calendário de referência do comparador FUNRURAL (2026 ou 2027).",
+    ano_referencia: AnoReferenciaFunrural | None = Field(
+        default=None,
+        description=(
+            "Ano-calendário de referência do comparador FUNRURAL (2026 ou 2027). "
+            "Quando None, é derivado da versão normativa TOML selecionada."
+        ),
     )
     params_version: str | None = Field(
         default=None,
@@ -135,6 +139,13 @@ class RaioXProdutorInput(StrictInputModel):
         max_length=32,
         description="Versão normativa TOML opcional (ex.: '2026-12', '2027-01') ou data ISO.",
     )
+
+    @field_validator("cultura_principal", "solo")
+    @classmethod
+    def _reject_control_chars(cls, value: str | None) -> str | None:
+        if value is not None and any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in value):
+            raise ValueError("Caracteres de controle não são permitidos neste campo.")
+        return value
 
 
 class TerraItrResumo(StrictOutputModel):
