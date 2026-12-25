@@ -4,14 +4,17 @@ Regras implementadas com aritmética exata (``Decimal`` / ``ROUND_HALF_UP``) e
 parâmetros normativos carregados exclusivamente dos arquivos TOML via ``load_params``:
 
 - Produtor Rural Pessoa Física (contribuinte individual empregador):
-  Lei nº 8.212/1991, arts. 22 e 25, § 13; Lei nº 9.528/1997, art. 6º (SENAR 0,20%
-  mantido sobre a comercialização mesmo na opção pela folha).
+  Lei nº 8.212/1991, arts. 22 e 25, § 13; Lei nº 9.528/1997, art. 6º;
+  Lei nº 10.256/2001; Lei nº 13.606/2018 (SENAR 0,20% mantido sobre a comercialização
+  mesmo na opção pela folha).
 - Produtor Rural Pessoa Jurídica:
-  Lei nº 8.870/1994, art. 25, §§ 1º e 7º; IN RFB nº 2.110/2022 (opção irretratável
-  anual na competência janeiro).
+  Lei nº 8.870/1994, art. 25, §§ 1º e 7º; Lei nº 10.256/2001; Lei nº 13.606/2018;
+  IN RFB nº 2.110/2022 (opção irretratável anual na competência janeiro; substitui apenas
+  os incisos I e II do caput — Previdência + RAT — mantendo o SENAR 0,25% sobre a
+  comercialização).
 - Segurado Especial:
-  Lei nº 8.212/1991, arts. 12, VII, e 25, I e II (somente comercialização, sem opção
-  pela folha).
+  Lei nº 8.212/1991, arts. 12, VII, e 25, I e II; Lei nº 10.256/2001 (somente
+  comercialização, sem opção pela folha).
 - Ano híbrido 2027:
   LC nº 224/2025 e IN RFB nº 2.321/2026 (jan-fev/2027); LC nº 239/2026 (mar-dez/2027,
   provisório até regulamentação da RFB).
@@ -38,6 +41,13 @@ _MESES_ANO = Decimal("12")
 _URL_LEI_8212 = "https://www.planalto.gov.br/ccivil_03/leis/l8212cons.htm"
 _URL_LEI_8870 = "https://www.planalto.gov.br/ccivil_03/leis/l8870.htm"
 _URL_LEI_9528 = "https://www.planalto.gov.br/ccivil_03/leis/l9528.htm"
+_URL_LEI_10256 = "https://www.planalto.gov.br/ccivil_03/leis/leis_2001/l10256.htm"
+_URL_LEI_13606 = "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13606.htm"
+
+
+def _fmt_pct_br(value: Decimal) -> str:
+    """Formata um percentual Decimal com vírgula decimal (padrão pt-BR)."""
+    return f"{value}".replace(".", ",")
 
 
 def _resolve_ano_referencia(
@@ -95,6 +105,17 @@ def _build_citations(
         )
         citacoes.append(
             LegalCitation(
+                norma="Lei nº 10.256/2001",
+                dispositivo="Art. 1º",
+                url_oficial=_URL_LEI_10256,
+                resumo=(
+                    "Disciplina a base de cálculo e a incidência da contribuição sobre a "
+                    "comercialização da produção rural (art. 25 da Lei nº 8.212/1991)."
+                ),
+            )
+        )
+        citacoes.append(
+            LegalCitation(
                 norma="Lei nº 9.528/1997",
                 dispositivo="Art. 6º",
                 url_oficial=_URL_LEI_9528,
@@ -117,6 +138,30 @@ def _build_citations(
         )
         citacoes.append(
             LegalCitation(
+                norma="Lei nº 10.256/2001",
+                dispositivo="Art. 1º",
+                url_oficial=_URL_LEI_10256,
+                resumo=(
+                    "Restabelecimento da contribuição substitutiva sobre a comercialização da "
+                    "produção rural do produtor pessoa física empregador (art. 25 da Lei nº "
+                    "8.212/1991)."
+                ),
+            )
+        )
+        citacoes.append(
+            LegalCitation(
+                norma="Lei nº 13.606/2018",
+                dispositivo="Art. 14",
+                url_oficial=_URL_LEI_13606,
+                resumo=(
+                    "Reduziu a alíquota previdenciária da comercialização do produtor PF para "
+                    "1,20% e instituiu a opção anual irretratável pela folha (art. 25, § 13, "
+                    "da Lei nº 8.212/1991)."
+                ),
+            )
+        )
+        citacoes.append(
+            LegalCitation(
                 norma="Lei nº 9.528/1997",
                 dispositivo="Art. 6º",
                 url_oficial=_URL_LEI_9528,
@@ -134,7 +179,30 @@ def _build_citations(
                 url_oficial=_URL_LEI_8870,
                 resumo=(
                     "Contribuição da pessoa jurídica rural sobre a comercialização e opção anual "
-                    "irretratável pela contribuição patronal sobre a folha de pagamento."
+                    "irretratável pela folha (substitui apenas incisos I e II do caput — "
+                    "Previdência + RAT — mantendo o SENAR do § 1º sobre a comercialização)."
+                ),
+            )
+        )
+        citacoes.append(
+            LegalCitation(
+                norma="Lei nº 10.256/2001",
+                dispositivo="Art. 1º",
+                url_oficial=_URL_LEI_10256,
+                resumo=(
+                    "Redação vigente das contribuições da pessoa jurídica rural sobre a receita "
+                    "bruta da comercialização (art. 25 da Lei nº 8.870/1994)."
+                ),
+            )
+        )
+        citacoes.append(
+            LegalCitation(
+                norma="Lei nº 13.606/2018",
+                dispositivo="Art. 15",
+                url_oficial=_URL_LEI_13606,
+                resumo=(
+                    "Incluiu o § 7º no art. 25 da Lei nº 8.870/1994, instituindo a opção anual "
+                    "irretratável pela folha para a PJ rural sem substituir o SENAR do § 1º."
                 ),
             )
         )
@@ -155,7 +223,7 @@ def _build_citations(
             dispositivo="Majoração sobre Previdência e RAT (comercialização)",
             resumo=(
                 f"Alíquota de comercialização aplicada em 2026 e jan-fev/2027 "
-                f"({aliq_jan_fev.total}% no perfil selecionado)."
+                f"({_fmt_pct_br(aliq_jan_fev.total)}% no perfil selecionado)."
             ),
             provisional=aliq_jan_fev.provisional,
         )
@@ -171,7 +239,7 @@ def _build_citations(
                 dispositivo=f"Vigência prevista a partir de {vigencia_str}",
                 resumo=(
                     f"Projeção de alíquota de comercialização para mar-dez/2027 "
-                    f"({aliq_mar_dez.total}% no perfil selecionado), pendente de ato "
+                    f"({_fmt_pct_br(aliq_mar_dez.total)}% no perfil selecionado), pendente de ato "
                     "regulamentar da Receita Federal."
                 ),
                 provisional=aliq_mar_dez.provisional,
@@ -253,15 +321,16 @@ def calcular_funrural(
     if payload.perfil == "segurado_especial":
         alertas.append(
             f"Segurado especial não é elegível à opção pela folha de pagamento: recolhe "
-            f"exclusivamente sobre a comercialização ({aliq_jan_fev.total}% fixo — "
+            f"exclusivamente sobre a comercialização ({_fmt_pct_br(aliq_jan_fev.total)}% fixo — "
             "LC nº 224/2025 e LC nº 239/2026 não alteraram a alíquota do segurado especial)."
         )
         if payload.folha_salarial_anual_brl > ZERO:
             alertas.append(
                 "Foi informada folha salarial anual > R$ 0,00 para segurado especial. "
-                "Confirme com contador rural ou EMATER se a contratação de mão de obra "
-                "permanente acima do limite legal descaracteriza o enquadramento "
-                "(Lei nº 8.212/1991, art. 12, § 8º, III)."
+                "A contratação de empregados permanentes descaracteriza imediatamente o "
+                "enquadramento; apenas a contratação de mão de obra temporária ou eventual "
+                "é tolerada até o limite de 120 pessoas-dia no ano civil "
+                "(Lei nº 8.212/1991, art. 12, § 8º, III). Confirme com contador rural ou EMATER."
             )
         return FunruralResult(
             versao_parametros=resolved_params.meta.version,
@@ -302,15 +371,21 @@ def calcular_funrural(
     taxa_folha_comparada = folha_pct_exact / CEM
     folha_prev_rat_brl = quantize_brl(folha_total_input * taxa_folha_comparada)
 
+    # Tanto na PF (Lei nº 9.528/1997, art. 6º) quanto na PJ rural (Lei nº 8.870/1994,
+    # art. 25, § 7º, incluído pela Lei nº 13.606/2018; IN RFB nº 2.110/2022), a opção anual
+    # pela folha substitui apenas Previdência + RAT, mantendo o SENAR sobre a comercialização.
+    folha_senar_sobre_comercializacao_brl = comercializacao_senar_brl
+    base_comparada_pe = comercializacao_prev_rat_brl
+
     senar_label = (
-        f"{aliq_jan_fev.senar}%"
+        f"{_fmt_pct_br(aliq_jan_fev.senar)}%"
         if aliq_jan_fev.senar == aliq_mar_dez.senar
-        else f"{aliq_jan_fev.senar}% em jan-fev e {aliq_mar_dez.senar}% em mar-dez"
+        else (
+            f"{_fmt_pct_br(aliq_jan_fev.senar)}% em jan-fev e "
+            f"{_fmt_pct_br(aliq_mar_dez.senar)}% em mar-dez"
+        )
     )
     if payload.perfil == "pf_contribuinte_individual":
-        # Na PF, o SENAR sobre a comercialização permanece devido mesmo na opção pela folha.
-        folha_senar_sobre_comercializacao_brl = comercializacao_senar_brl
-        base_comparada_pe = comercializacao_prev_rat_brl
         alertas.append(
             f"Para produtor rural pessoa física (PF), o SENAR ({senar_label} sobre a "
             "receita bruta) permanece devido mesmo na opção pela folha de pagamento "
@@ -318,17 +393,14 @@ def calcular_funrural(
             "Previdência + RAT."
         )
     else:
-        # Na PJ rural (Lei nº 8.870/1994, art. 25, § 7º / IN RFB nº 2.110/2022), a opção pela
-        # folha substitui a contribuição sobre a comercialização neste comparador.
-        folha_senar_sobre_comercializacao_brl = ZERO
-        base_comparada_pe = comercializacao_total_brl
         alertas.append(
-            "Para PJ rural, este comparador trata a contribuição sobre comercialização "
-            f"(incluindo SENAR PJ de {senar_label}) como substituída pela folha na "
-            "opção anual (comercializacao_total_brl vs. folha_prev_rat_brl). Contribuições "
-            "sobre a folha comuns aos dois regimes, FGTS, descontos de empregados e eventual "
-            "SENAR/Outras Entidades (terceiros) sobre folha em atividades autônomas devem ser "
-            "conferidos com o contador rural."
+            f"Para PJ rural, o SENAR sobre a comercialização ({senar_label} sobre a receita "
+            "bruta) permanece devido mesmo na opção pela folha de pagamento, pois a opção "
+            "substitui apenas os incisos I e II do art. 25 da Lei nº 8.870/1994 (Previdência + "
+            "RAT), e não o § 1º (Lei nº 8.870/1994, art. 25, § 7º, incluído pela "
+            "Lei nº 13.606/2018; IN RFB nº 2.110/2022). Encargos comuns sobre a folha "
+            "(FGTS/empregados/terceiros) e eventuais exceções de agroindústria/art. 22-A "
+            "devem ser conferidos com contador rural."
         )
 
     folha_total_brl = folha_prev_rat_brl + folha_senar_sobre_comercializacao_brl
@@ -367,18 +439,23 @@ def calcular_funrural(
     prazo_opcao: StatutoryDeadline | None = None
     if ano_referencia == 2027:
         prazo_str = fp.prazo_opcao_janeiro_2027.strftime("%d/%m/%Y")
+        base_opcao = (
+            'Lei nº 8.212/1991, art. 25, § 13, e art. 30, I, "b"; '
+            "Lei nº 13.606/2018; IN RFB nº 2.110/2022"
+            if payload.perfil == "pf_contribuinte_individual"
+            else 'Lei nº 8.870/1994, art. 25, § 7º; Lei nº 8.212/1991, art. 30, I, "b"; '
+            "Lei nº 13.606/2018; IN RFB nº 2.110/2022"
+        )
         prazo_opcao = StatutoryDeadline(
             descricao=(
                 "Opção anual irretratável na competência janeiro/2027 (via eSocial/DCTFWeb) "
-                "entre comercialização e folha de pagamento, válida para todo o ano de 2027."
+                "entre comercialização e folha de pagamento, válida para todo o ano de 2027. "
+                f"Como 20/02/2027 cai em sábado, o vencimento antecipa para {prazo_str}."
             ),
             prazo_quantidade=0,
             unidade="dias_corridos",
             data_limite=fp.prazo_opcao_janeiro_2027,
-            base_legal=(
-                "Lei nº 8.212/1991, art. 25, § 13; Lei nº 8.870/1994, art. 25, § 7º; "
-                "IN RFB nº 2.110/2022"
-            ),
+            base_legal=base_opcao,
             provisional=False,
         )
         alertas.append(
@@ -394,9 +471,9 @@ def calcular_funrural(
     if aliquota_mar_dez_provisoria:
         vigencia_str = fp.data_vigencia_lc239.strftime("%d/%m/%Y")
         alertas.append(
-            f"ATENÇÃO: A alíquota projetada de mar-dez/2027 ({aliq_mar_dez.total}%, vigência "
-            f"prevista em {vigencia_str}) é PROVISÓRIA e aguarda regulamentação por IN RFB "
-            "da LC nº 239/2026."
+            "ATENÇÃO: A alíquota projetada de mar-dez/2027 "
+            f"({_fmt_pct_br(aliq_mar_dez.total)}%, vigência prevista em {vigencia_str}) "
+            "é PROVISÓRIA e aguarda regulamentação por IN RFB da LC nº 239/2026."
         )
 
     return FunruralResult(
