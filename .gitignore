@@ -1,0 +1,31 @@
+# Python / uv
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+dist/
+build/
+*.egg-info/
+
+# Tool caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Build / ETL outputs
+_site/
+etl_out/
+tmp/
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.part
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/
