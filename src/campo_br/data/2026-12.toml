@@ -85,6 +85,7 @@ vigencia_fim = "2027-06-30"
 pronaf_max_modulos_fiscais = "4.0"
 pronaf_min_pct_renda_rural = "50.0"
 pronaf_limite_renda_bruta_anual = "500000.00"
+pronaf_b_limite_renda_bruta_anual = "60000.00"
 pronamp_limite_renda_bruta_anual = "3500000.00"
 pronamp_min_pct_renda_rural = "80.0"
 desconto_car_regular_pp = "0.50"
@@ -212,7 +213,7 @@ pequena_gleba_amazonia_oriental_poligono_secas_ha = "50.00"
 pequena_gleba_demais_regioes_ha = "30.00"
 imposto_minimo = "10.00"
 provisional = false
-legal_basis = "Lei nº 9.393/1996 (arts. 2º, 7º, 10, 11 e Anexo — tabela progressiva oficial de alíquotas)"
+legal_basis = "Lei nº 9.393/1996 (arts. 2º, 10, 11 e Anexo — tabela progressiva oficial de alíquotas)"
 
 [[itr.faixas_aliquota]]
 area_min_exclusiva_ha = "0.00"

@@ -16,6 +16,7 @@ from campo_br.params import (
     FunruralAliquota,
     ItrFaixaAliquota,
     ItrParams,
+    ReformaRuralParams,
     SalarioMinimoParams,
     StatutoryParams,
     list_param_versions,
@@ -294,10 +295,15 @@ def test_ecosystem_consistency_and_domain_values() -> None:
     ps = p27.plano_safra
     assert ps.safra == "2026/2027"
     assert ps.pronaf_limite_renda_bruta_anual == Decimal("500000.00")
+    assert ps.pronaf_b_limite_renda_bruta_anual == Decimal("60000.00")
     assert ps.pronaf_max_modulos_fiscais == Decimal("4.0")
     assert ps.pronaf_min_pct_renda_rural == Decimal("50.0")
     assert ps.pronamp_limite_renda_bruta_anual == Decimal("3500000.00")
     assert ps.pronamp_min_pct_renda_rural == Decimal("80.0")
+    assert "7º" not in p26.itr.legal_basis
+    assert "7º" not in p27.itr.legal_basis
+    assert "11" in p26.itr.legal_basis
+    assert "11" in p27.itr.legal_basis
     assert ps.desconto_car_regular_pp == Decimal("0.50")
     assert ps.desconto_praticas_sustentaveis_pp == Decimal("0.50")
 
@@ -371,6 +377,11 @@ def test_strict_decimal_and_immutability() -> None:
     params = load_params("2027-01")
     with pytest.raises(ValidationError):
         params.salario_minimo.valor = Decimal("1.00")
+
+    bad_reforma = params.reforma_rural.model_dump()
+    bad_reforma["credito_presumido_c_default_pct"] = Decimal("100.01")
+    with pytest.raises(ValidationError):
+        ReformaRuralParams.model_validate(bad_reforma)
 
 
 def _assert_no_floats(node: object) -> None:
