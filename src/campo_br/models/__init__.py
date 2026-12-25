@@ -11,6 +11,14 @@ from campo_br.models.funrural import (
     PerfilFunrural,
 )
 from campo_br.models.municipio import MunicipioAgro
+from campo_br.models.reforma_rural import (
+    EnquadramentoReforma,
+    RecomendacaoRegime,
+    ReformaRuralInput,
+    ReformaRuralResult,
+    RegimeTributarioProduto,
+    TipoPessoaRural,
+)
 from campo_br.models.terra_itr import (
     CodeMuniInput,
     PorteFundiario,
@@ -23,17 +31,23 @@ from campo_br.models.terra_itr import (
 __all__ = [
     "AnoReferenciaFunrural",
     "CodeMuniInput",
+    "EnquadramentoReforma",
     "FunruralInput",
     "FunruralResult",
     "MunicipioAgro",
     "OpcaoFunrural",
     "PerfilFunrural",
     "PorteFundiario",
+    "RecomendacaoRegime",
+    "ReformaRuralInput",
+    "ReformaRuralResult",
     "RegiaoPequenaGleba",
+    "RegimeTributarioProduto",
     "StrictDecimalInput",
     "StrictInputModel",
     "StrictOutputModel",
     "TerraItrInput",
     "TerraItrResult",
+    "TipoPessoaRural",
     "UfBrasil",
 ]
