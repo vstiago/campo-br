@@ -49,10 +49,17 @@ export async function sha256Hex(arrayBuffer) {
  * Verifica integridade (tamanho e SHA-256) ANTES de descomprimir com DecompressionStream('gzip').
  */
 export async function verifyAndGunzipJson(gzBytes, { expectedSha256, expectedSizeBytes, label }) {
-  const raw = gzBytes instanceof ArrayBuffer ? new Uint8Array(gzBytes) : new Uint8Array(gzBytes.buffer, gzBytes.byteOffset, gzBytes.byteLength);
-  if (expectedSizeBytes !== undefined && expectedSizeBytes !== null && raw.byteLength !== Number(expectedSizeBytes)) {
+  const raw =
+    gzBytes instanceof ArrayBuffer
+      ? new Uint8Array(gzBytes)
+      : new Uint8Array(gzBytes.buffer, gzBytes.byteOffset, gzBytes.byteLength);
+  const expSize = Number(expectedSizeBytes);
+  if (!Number.isInteger(expSize) || expSize <= 0) {
+    throw new Error(`Manifesto sem tamanho esperado válido para ${label}.`);
+  }
+  if (raw.byteLength !== expSize) {
     throw new Error(
-      `Integridade rejeitada para ${label}: tamanho esperado ${expectedSizeBytes} bytes, obtido ${raw.byteLength} bytes.`,
+      `Integridade rejeitada para ${label}: tamanho esperado ${expSize} bytes, obtido ${raw.byteLength} bytes.`,
     );
   }
   if (!expectedSha256) {
@@ -73,39 +80,48 @@ export async function verifyAndGunzipJson(gzBytes, { expectedSha256, expectedSiz
   return JSON.parse(text);
 }
 
-async function fetchBytesWithOptionalCache(url, cacheName = null) {
-  const hasCaches = typeof globalThis.caches !== "undefined" && cacheName;
-  if (hasCaches) {
-    try {
-      const cache = await globalThis.caches.open(cacheName);
-      const cached = await cache.match(url);
-      if (cached && cached.ok) {
-        return await cached.arrayBuffer();
-      }
-    } catch {
-      // Cache API indisponível (ex.: aba anônima restrita) — segue para fetch.
+async function readCachedBytes(url, cacheName) {
+  if (typeof globalThis.caches === "undefined" || !cacheName) return null;
+  try {
+    const cache = await globalThis.caches.open(cacheName);
+    const cached = await cache.match(url);
+    if (cached && cached.ok) {
+      return await cached.arrayBuffer();
     }
+  } catch {
+    // Cache API indisponível (ex.: aba anônima restrita).
   }
+  return null;
+}
+
+async function writeVerifiedCacheBytes(url, cacheName, rawBytes) {
+  if (typeof globalThis.caches === "undefined" || !cacheName) return;
+  try {
+    const cache = await globalThis.caches.open(cacheName);
+    await cache.put(
+      url,
+      new Response(rawBytes.slice(0), {
+        status: 200,
+        headers: { "Content-Type": "application/gzip" },
+      }),
+    );
+  } catch {
+    // Ignora falha de cota no armazenamento local.
+  }
+}
+
+async function fetchBytes(url) {
   const resp = await fetch(url);
   if (!resp.ok) {
     throw new Error(`Falha ao baixar ${url} (HTTP ${resp.status}).`);
   }
-  const buf = await resp.arrayBuffer();
-  if (hasCaches) {
-    try {
-      const cache = await globalThis.caches.open(cacheName);
-      await cache.put(
-        url,
-        new Response(buf.slice(0), {
-          status: 200,
-          headers: { "Content-Type": "application/gzip" },
-        }),
-      );
-    } catch {
-      // Ignora falha de cota no armazenamento local.
-    }
-  }
-  return buf;
+  return await resp.arrayBuffer();
+}
+
+async function fetchBytesWithOptionalCache(url, cacheName = null) {
+  const cached = await readCachedBytes(url, cacheName);
+  if (cached) return { buf: cached, fromCache: true };
+  return { buf: await fetchBytes(url), fromCache: false };
 }
 
 export async function loadParamsPayload() {
@@ -194,7 +210,7 @@ export async function loadMunicipiosCatalog() {
   }
   const manifest = await manResp.json();
   const artifact = manifest.artifact;
-  const gzBuf = await fetchBytesWithOptionalCache(resolveDataUrl(`data/${artifact.filename}`));
+  const gzBuf = await fetchBytes(resolveDataUrl(`data/${artifact.filename}`));
   const payload = await verifyAndGunzipJson(gzBuf, {
     expectedSha256: artifact.sha256,
     expectedSizeBytes: artifact.size_bytes,
@@ -268,8 +284,11 @@ export async function loadZarcShardForUf(uf) {
   if (!entry) {
     throw new Error(`Shard ZARC não encontrado no manifesto para UF ${code}.`);
   }
+  if (!/^zarc-[A-Z]{2}\.json\.gz$/.test(String(entry.filename || ""))) {
+    throw new Error(`Nome de shard ZARC inválido no manifesto: '${entry.filename}'.`);
+  }
   const url = resolveDataUrl(`data/zarc/${entry.filename}`);
-  const gzBuf = await fetchBytesWithOptionalCache(url, ZARC_CACHE_NAME);
+  const { buf: gzBuf, fromCache } = await fetchBytesWithOptionalCache(url, ZARC_CACHE_NAME);
   const shard = await verifyAndGunzipJson(gzBuf, {
     expectedSha256: entry.sha256,
     expectedSizeBytes: entry.size_bytes,
@@ -277,6 +296,9 @@ export async function loadZarcShardForUf(uf) {
   });
   if (shard.uf !== code || Number(shard.row_count) !== Number(entry.row_count)) {
     throw new Error(`Metadados divergentes no shard ZARC ${code}.`);
+  }
+  if (!fromCache) {
+    await writeVerifiedCacheBytes(url, ZARC_CACHE_NAME, gzBuf);
   }
   memCache.zarcShards.set(code, shard);
   return shard;
@@ -287,13 +309,25 @@ export async function loadZarcShardForUf(uf) {
  * Só deve ser chamada após clique explícito do usuário.
  */
 export async function fetchOpenMeteoCentroid72h(muni) {
-  const lat = Number(muni.centroid_lat).toFixed(4);
-  const lon = Number(muni.centroid_lon).toFixed(4);
+  const latNum = Number(muni?.centroid_lat);
+  const lonNum = Number(muni?.centroid_lon);
+  if (
+    !Number.isFinite(latNum) ||
+    !Number.isFinite(lonNum) ||
+    latNum < -90 ||
+    latNum > 90 ||
+    lonNum < -180 ||
+    lonNum > 180
+  ) {
+    throw new Error("Coordenadas de centróide IBGE inválidas.");
+  }
+  const lat = latNum.toFixed(4);
+  const lon = lonNum.toFixed(4);
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&hourly=precipitation&past_days=3&forecast_days=0&timezone=UTC`;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 5000);
   try {
-    const resp = await fetch(url, { signal: ctrl.signal });
+    const resp = await fetch(url, { signal: ctrl.signal, redirect: "error" });
     if (!resp.ok) {
       throw new Error(`Open-Meteo retornou HTTP ${resp.status}.`);
     }

@@ -200,7 +200,7 @@ const EXACT_COORD_PAIR_RE =
 const LABELED_EXACT_COORD_RE =
   /\b(?:lat(?:itude)?|lon(?:gitude)?|lng)(?:\s*[:=]\s*|\s+)[-+]?\d{1,3}[.,]\d{4,}\b/i;
 const WKT_GEOM_RE =
-  /\b(?:POINT|MULTIPOINT|LINESTRING|MULTILINESTRING|POLYGON|MULTIPOLYGON)\s*(?:Z|M|ZM)?\s*\(\s*\(?\s*[-+]?\d{1,3}\.\d+\s+[-+]?\d{1,3}\.\d+/i;
+  /\b(?:POINT|MULTIPOINT|LINESTRING|MULTILINESTRING|POLYGON|MULTIPOLYGON)\s*(?:Z|M|ZM)?\s*(?:\(\s*){1,3}[-+]?\d{1,3}(?:\.\d+)?\s+[-+]?\d{1,3}(?:\.\d+)?/i;
 const DMS_COORD_RE =
   /\d{1,3}\s*°\s*\d{1,2}\s*['\u2032]\s*\d{1,2}(?:[.,]\d+)?\s*["\u2033]\s*[NSEWO]/i;
 const UTM_COORD_RE = /\b\d{1,2}[C-HJ-NP-X]\s+\d{6}(?:[.,]\d+)?\s+\d{7}(?:[.,]\d+)?\b/;
