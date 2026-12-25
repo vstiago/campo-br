@@ -44,7 +44,12 @@ from campo_br.core.citations import AVISO_LEGAL_CAMPO, LegalCitation, StatutoryD
 from campo_br.core.money import CEM, ZERO, format_brl, quantize_brl
 from campo_br.core.zero_pii import assert_no_pii_in_mapping
 from campo_br.models.credito_safra import CreditoSafraInput, CreditoSafraResult
-from campo_br.models.funrural import FunruralInput, FunruralResult, PerfilFunrural
+from campo_br.models.funrural import (
+    AnoReferenciaFunrural,
+    FunruralInput,
+    FunruralResult,
+    PerfilFunrural,
+)
 from campo_br.models.raio_x import (
     AlertaRaioX,
     ModuloRaioX,
@@ -140,18 +145,42 @@ def _resolve_params(
 
 
 def _normalize_base_url(base_url: str) -> str:
-    cleaned = base_url.strip().rstrip("/")
+    if not base_url:
+        return ""
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F or ch.isspace() for ch in base_url):
+        raise ValueError(
+            f"base_url inválida: {base_url!r} (espaços e caracteres de controle não permitidos)."
+        )
+    if "\\" in base_url:
+        raise ValueError(f"base_url inválida: {base_url!r} (barra invertida não permitida).")
+    cleaned = base_url.rstrip("/")
     if not cleaned:
         return ""
     if cleaned.startswith("/"):
         if cleaned.startswith("//") or "?" in cleaned or "#" in cleaned:
             raise ValueError(f"base_url relativa inválida: {base_url!r}.")
+        segments = cleaned.split("/")
+        if any(seg in {".", ".."} for seg in segments):
+            raise ValueError(f"base_url relativa inválida (segmento '.' ou '..'): {base_url!r}.")
         return cleaned
     parsed = urlsplit(cleaned)
-    if parsed.scheme.lower() != "https" or not parsed.netloc or parsed.query or parsed.fragment:
+    try:
+        _ = parsed.port
+    except ValueError as exc:
+        raise ValueError(f"base_url inválida (porta inválida): {base_url!r}.") from exc
+    if (
+        parsed.scheme.lower() != "https"
+        or not parsed.netloc
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+    ):
         raise ValueError(
             f"base_url inválida: {base_url!r}. Informe '', caminho relativo '/...' ou URL https://."
         )
+    if any(seg in {".", ".."} for seg in parsed.path.split("/")):
+        raise ValueError(f"base_url inválida (segmento '.' ou '..'): {base_url!r}.")
     return cleaned
 
 
@@ -180,6 +209,7 @@ def _build_deeplinks(
     perfil_funrural: PerfilFunrural,
     tipo_pessoa: TipoPessoaRural,
     possui_caf_ativo: bool,
+    ano_referencia: AnoReferenciaFunrural,
     trilha: TrilhaRaioX,
     versao_parametros: str,
 ) -> dict[str, str]:
@@ -187,7 +217,7 @@ def _build_deeplinks(
     a_val = _fmt_dec_ascii(payload.area_total_ha)
     r_val = _fmt_dec_ascii(quantize_brl(payload.receita_bruta_anual_brl))
     pr_val = _fmt_dec_ascii(payload.percentual_renda_agropecuaria_pct)
-    yr_val = str(payload.ano_referencia)
+    yr_val = str(ano_referencia)
 
     terra_state: dict[str, str] = {
         "m": m_val,
@@ -355,7 +385,7 @@ def _build_alerts(
             "critico" if muni.mf_source == _MF_SOURCE_AREA_OPERACIONAL else "alto"
         )
         matching_msg = next(
-            (msg for msg in terra.alertas if muni.mf_source in msg or msg.startswith("ATENÇÃO:")),
+            (msg for msg in terra.alertas if muni.mf_source in msg),
             (
                 f"Município '{muni.name}/{muni.uf}' (IBGE {muni.code_muni}) utiliza fallback "
                 f"de módulo fiscal ({muni.mf_source}: {_fmt_pct_br(muni.mf_ha)} ha)."
@@ -371,7 +401,29 @@ def _build_alerts(
             )
         )
 
-    # 2) FUNRURAL — prazo irretratável e alíquota provisória mar-dez/2027
+    # 2) FUNRURAL - prazo irretratável, alíquota provisória mar-dez/2027 e coerência cruzada
+    if (
+        payload.ano_referencia is not None
+        and payload.ano_referencia != params.meta.effective_from.year
+    ):
+        alertas.append(
+            AlertaRaioX(
+                severidade="alto",
+                modulo="raio-x",
+                titulo=(
+                    f"Combinação cruzada: ano_referencia={payload.ano_referencia} "
+                    f"com parâmetros '{params.meta.version}'"
+                ),
+                detalhe=(
+                    f"O ano de referência informado ({payload.ano_referencia}) diverge do ano da "
+                    f"tabela normativa selecionada ('{params.meta.version}', vigente desde "
+                    f"{params.meta.effective_from.strftime('%d/%m/%Y')}). Isso pode omitir ou "
+                    "misturar projeções da LC nº 239/2026 e do adiamento STF da Reforma 2027."
+                ),
+                deeplink=deeplinks["funrural"],
+            )
+        )
+
     if funrural.prazo_opcao is not None:
         prazo_data = funrural.prazo_opcao.data_limite
         data_txt = prazo_data.strftime("%d/%m/%Y") if prazo_data is not None else "competência jan"
@@ -410,17 +462,66 @@ def _build_alerts(
         )
 
     if payload.perfil_produtor == "pf_familiar_caf":
-        if terra.modulos_fiscais > params.plano_safra.pronaf_max_modulos_fiscais:
+        max_mf = params.plano_safra.pronaf_max_modulos_fiscais
+        limite_area_mf_ha = max_mf * muni.mf_ha
+        prazo_jan = params.funrural.prazo_opcao_janeiro_2027.strftime("%d/%m/%Y")
+        if payload.area_total_ha > limite_area_mf_ha:
             alertas.append(
                 AlertaRaioX(
                     severidade="alto",
                     modulo="funrural",
                     titulo="Revisar enquadramento de Segurado Especial (> limite MF)",
                     detalhe=(
-                        f"O imóvel possui {_fmt_pct_br(terra.modulos_fiscais)} módulos fiscais, "
-                        "acima do teto de "
-                        f"{_fmt_pct_br(params.plano_safra.pronaf_max_modulos_fiscais)} MF. "
-                        "Confirme com contador rural ou EMATER se o correto é 'pf_produtor'."
+                        f"A área informada ({_fmt_pct_br(payload.area_total_ha)} ha) excede o "
+                        f"limite exato de {_fmt_pct_br(max_mf)} módulos fiscais "
+                        f"({_fmt_pct_br(limite_area_mf_ha)} ha em {muni.name}/{muni.uf}, "
+                        "Lei nº 11.326/2006 e Lei nº 8.212/1991, art. 12, VII). Confirme com "
+                        "contador rural ou EMATER se é necessário migrar para 'pf_produtor' "
+                        f"(prazo irretratável de opção FUNRURAL 2027: {prazo_jan})."
+                    ),
+                    deeplink=deeplinks["funrural"],
+                )
+            )
+        rba_val = payload.receita_bruta_anual_brl
+        limite_pronaf = params.plano_safra.pronaf_limite_renda_bruta_anual
+        limite_reforma = params.reforma_rural.limite_nao_contribuinte_anual
+        if rba_val > limite_pronaf or rba_val >= limite_reforma:
+            alertas.append(
+                AlertaRaioX(
+                    severidade="alto",
+                    modulo="funrural",
+                    titulo="Revisar perfil pf_familiar_caf / CAF (RBA acima do limite PRONAF)",
+                    detalhe=(
+                        f"A RBA informada ({format_brl(rba_val)}) ultrapassa o teto do PRONAF "
+                        f"({format_brl(limite_pronaf)}, Lei nº 11.326/2006 / MCR)"
+                        + (
+                            f" e atinge/excede o corte da Reforma ({format_brl(limite_reforma)})"
+                            if rba_val >= limite_reforma
+                            else ""
+                        )
+                        + ". Observação legal: esses tetos monetários regem CAF/PRONAF e IBS/CBS; "
+                        "a Lei nº 8.212/1991, art. 12, VII, não fixa teto monetário idêntico "
+                        "para Segurado Especial. Confirme com contador rural ou EMATER eventual "
+                        f"migração para 'pf_produtor' (prazo FUNRURAL 2027: {prazo_jan})."
+                    ),
+                    deeplink=deeplinks["funrural"],
+                )
+            )
+        min_pct_rural = params.plano_safra.pronaf_min_pct_renda_rural
+        if payload.percentual_renda_agropecuaria_pct < min_pct_rural:
+            alertas.append(
+                AlertaRaioX(
+                    severidade="alto",
+                    modulo="funrural",
+                    titulo="Revisar perfil pf_familiar_caf / CAF (renda rural < mínimo PRONAF)",
+                    detalhe=(
+                        "O percentual de renda agropecuária "
+                        f"({_fmt_pct_br(payload.percentual_renda_agropecuaria_pct)}%) está abaixo "
+                        f"do mínimo de {_fmt_pct_br(min_pct_rural)}% do PRONAF/CAF "
+                        "(Lei nº 11.326/2006 / MCR). A Lei nº 8.212/1991, art. 12, VII, não "
+                        "impõe percentual idêntico para Segurado Especial; confirme com contador "
+                        f"rural ou EMATER se cabe migração para 'pf_produtor' "
+                        f"(prazo FUNRURAL 2027: {prazo_jan})."
                     ),
                     deeplink=deeplinks["funrural"],
                 )
@@ -454,20 +555,30 @@ def _build_alerts(
             )
         )
 
-    # 3) Reforma Tributária (LC 214/2025) — prazos diretamente de reforma.prazos
+    # 3) Reforma Tributária (LC 214/2025) - prazos diretamente de reforma.prazos
     for prazo in reforma.prazos:
         if prazo.data_limite == reforma.inicio_cobranca_efetiva:
             if reforma.exige_cnpj_tecnico or reforma.enquadramento == "contribuinte_obrigatorio":
                 sev_ref: SeveridadeAlertaRaioX = "critico"
-            elif prazo.provisional:
-                sev_ref = "alto"
+                titulo_ref = (
+                    "Início provisório CBS/IBS e CNPJ técnico (Reforma 2027)"
+                    if prazo.provisional
+                    else "Início efetivo CBS/IBS e CNPJ técnico (LC nº 214/2025)"
+                )
+            elif not reforma.exige_cnpj_tecnico and reforma.enquadramento == "nao_contribuinte":
+                sev_ref = "info"
+                titulo_ref = (
+                    "Cronograma provisório CBS/IBS (Reforma 2027)"
+                    if prazo.provisional
+                    else "Início efetivo CBS/IBS (LC nº 214/2025)"
+                )
             else:
-                sev_ref = "medio"
-            titulo_ref = (
-                "Início provisório CBS/IBS e CNPJ técnico (Reforma 2027)"
-                if prazo.provisional
-                else "Início efetivo CBS/IBS (LC nº 214/2025)"
-            )
+                sev_ref = "alto" if prazo.provisional else "medio"
+                titulo_ref = (
+                    "Início provisório CBS/IBS (Reforma 2027)"
+                    if prazo.provisional
+                    else "Início efetivo CBS/IBS (LC nº 214/2025)"
+                )
             alertas.append(
                 AlertaRaioX(
                     severidade=sev_ref,
@@ -563,9 +674,11 @@ def _build_alerts(
         )
         complemento = ""
         if gs.criterios_pendentes:
-            complemento = f" Pendências: {'; '.join(gs.criterios_pendentes)}"
+            pend = "; ".join(item.rstrip(".") for item in gs.criterios_pendentes)
+            complemento = f" Pendências: {pend}."
         elif gs.motivos_inelegibilidade:
-            complemento = f" Restrições: {'; '.join(gs.motivos_inelegibilidade)}"
+            mot = "; ".join(item.rstrip(".") for item in gs.motivos_inelegibilidade)
+            complemento = f" Restrições: {mot}."
         alertas.append(
             AlertaRaioX(
                 severidade=sev_gs,
@@ -714,6 +827,26 @@ def _build_alerts(
             )
         )
 
+    if zarc is None and (payload.incluir_clima_online or payload.incluir_atlas_live):
+        flags_omitidas = []
+        if payload.incluir_clima_online:
+            flags_omitidas.append("incluir_clima_online=True")
+        if payload.incluir_atlas_live:
+            flags_omitidas.append("incluir_atlas_live=True")
+        alertas.append(
+            AlertaRaioX(
+                severidade="medio",
+                modulo="zarc",
+                titulo="Enriquecimento climático/Atlas ao vivo ignorado (cultura não informada)",
+                detalhe=(
+                    f"As flags {', '.join(flags_omitidas)} não foram executadas porque "
+                    "cultura_principal não foi informada. Informe cultura_principal para "
+                    "acionar a consulta ZARC com enriquecimento opcional."
+                ),
+                deeplink=deeplinks["zarc"],
+            )
+        )
+
     if historico.alerta_historico_seca:
         ultimo_txt = (
             f" (último registro em {historico.s2id_seca_ultimo_ano})"
@@ -822,8 +955,10 @@ def calcular_raio_x(
 ) -> RaioXResult:
     """Executa o diagnóstico unificado Raio-X orquestrando os 5 motores de domínio.
 
-    100% determinístico, offline-first por padrão (``offline=True`` no ZARC),
-    Zero-PII e livre de ``float`` em todo o resultado retornado.
+    100% determinístico, offline-first por padrão e livre de ``float`` em todo o
+    resultado retornado. O parâmetro ``offline=True`` passado ao ``consultar_zarc``
+    restringe apenas downloads de shards ZARC (não bloqueia chamadas explícitas de
+    ``incluir_clima_online=True``, salvo quando ``CAMPO_BR_OFFLINE=1``).
     """
     resolved_params = _resolve_params(payload, params, version_or_date)
     base_prefix = _normalize_base_url(base_url)
@@ -881,7 +1016,8 @@ def calcular_raio_x(
         params=resolved_params,
     )
 
-    # 5) ZARC & Risco Climático Municipal (sempre offline=True)
+    # 5) ZARC & Risco Climático Municipal (offline=True restringe download de shards ZARC)
+    # Nota: consultar_zarc não aceita params= diretamente; propaga-se effective_from.
     zarc_res: ZarcResult | None
     culturas_disp: tuple[str, ...]
     historico: HistoricoClimaticoMunicipal
@@ -927,6 +1063,7 @@ def calcular_raio_x(
         perfil_funrural=perfil_funrural,
         tipo_pessoa=tipo_pessoa,
         possui_caf_ativo=possui_caf_ativo,
+        ano_referencia=funrural_res.ano_referencia,
         trilha=trilha,
         versao_parametros=resolved_params.meta.version,
     )
@@ -961,7 +1098,7 @@ def calcular_raio_x(
     return RaioXResult(
         versao_parametros=resolved_params.meta.version,
         provisional=overall_provisional,
-        ano_referencia=payload.ano_referencia,
+        ano_referencia=funrural_res.ano_referencia,
         perfil_produtor=payload.perfil_produtor,
         modo_visao_solicitado=payload.modo_visao,
         trilha_recomendada=trilha,
