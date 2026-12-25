@@ -14,13 +14,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install uv and Python 3.12
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
           enable-cache: true
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
 
       - name: Install dependencies
         run: uv sync --frozen --group dev
@@ -32,27 +37,31 @@ jobs:
         run: uv run ruff format --check .
 
       - name: Mypy strict type check
-        run: uv run mypy src tests
+        run: uv run mypy src tests scripts
 
-      - name: Pytest suite
+      - name: Verify web/data/params.json matches TOML sources
+        run: uv run python scripts/export_params_json.py --check
+
+      - name: Check JS syntax with Node
+        run: find web -name '*.js' -print0 | xargs -0 -n1 node --check
+
+      - name: Pytest suite (unit, Zero-PII audit, JS parity via Node v22, CLI and MCP)
         run: uv run pytest -v
 
-      - name: Audit Zero-CDN / CSP / SW (when web/ exists)
-        if: hashFiles('web/index.html') != ''
-        run: uv run ecobr-kit audit --web-dir web --cache-prefix campo-br-
+      - name: Build static SEO/OG/llms web assets
+        run: uv run python scripts/build_web.py
 
-      - name: Check version parity (when server.json exists)
-        if: hashFiles('server.json') != ''
-        run: |
-          ARGS=(
-            --root .
-            --init-file src/campo_br/__init__.py
-            --expected-mcp-name io.github.vstiago/campo-br
-          )
-          if [ -f web/sw.js ]; then
-            ARGS+=(--sw-js web/sw.js --sw-cache-prefix campo-br-)
-          fi
-          if [ -f web/index.html ]; then
-            ARGS+=(--index-html web/index.html)
-          fi
-          uv run ecobr-kit check-versions "${ARGS[@]}"
+      - name: Audit Zero-CDN / CSP / SW
+        run: >-
+          uv run ecobr-kit audit
+          --web-dir web
+          --cache-prefix campo-br-
+          --allow-host api.open-meteo.com
+          --require-all-js-precached
+
+      - name: Check version parity
+        run: >-
+          uv run ecobr-kit check-versions
+          --root .
+          --init-file src/campo_br/__init__.py
+          --expected-mcp-name io.github.vstiago/campo-br
