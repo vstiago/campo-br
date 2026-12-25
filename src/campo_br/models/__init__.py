@@ -25,6 +25,17 @@ from campo_br.models.funrural import (
     PerfilFunrural,
 )
 from campo_br.models.municipio import MunicipioAgro
+from campo_br.models.raio_x import (
+    AlertaRaioX,
+    ModoVisaoRaioX,
+    ModuloRaioX,
+    PerfilProdutorRaioX,
+    RaioXProdutorInput,
+    RaioXResult,
+    SeveridadeAlertaRaioX,
+    TerraItrResumo,
+    TrilhaRaioX,
+)
 from campo_br.models.reforma_rural import (
     EnquadramentoReforma,
     RecomendacaoRegime,
@@ -58,6 +69,7 @@ from campo_br.models.zarc import (
 )
 
 __all__ = [
+    "AlertaRaioX",
     "AnoReferenciaFunrural",
     "AtlasAlertaLive",
     "AtlasLiveResumo",
@@ -73,18 +85,24 @@ __all__ = [
     "HistoricoClimaticoMunicipal",
     "JurosCarencia",
     "LinhaPlanoSafraAvaliada",
+    "ModoVisaoRaioX",
+    "ModuloRaioX",
     "MunicipioAgro",
     "OpcaoFunrural",
     "ParcelaAmortizacao",
     "PerfilFunrural",
+    "PerfilProdutorRaioX",
     "PorteFundiario",
     "ProagroAvaliacao",
+    "RaioXProdutorInput",
+    "RaioXResult",
     "RecomendacaoRegime",
     "ReformaRuralInput",
     "ReformaRuralResult",
     "RegiaoPequenaGleba",
     "RegimeHidrico",
     "RegimeTributarioProduto",
+    "SeveridadeAlertaRaioX",
     "SimulacaoFinanciamento",
     "SistemaAmortizacao",
     "StatusAtlasLive",
@@ -96,7 +114,9 @@ __all__ = [
     "StrictOutputModel",
     "TerraItrInput",
     "TerraItrResult",
+    "TerraItrResumo",
     "TipoPessoaRural",
+    "TrilhaRaioX",
     "UfBrasil",
     "ZarcDecendioCalendario",
     "ZarcInput",
