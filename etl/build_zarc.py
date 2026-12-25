@@ -96,6 +96,36 @@ VALID_UFS: frozenset[str] = frozenset(
     }
 )
 
+IBGE_PREFIX_TO_UF: dict[int, str] = {
+    11: "RO",
+    12: "AC",
+    13: "AM",
+    14: "RR",
+    15: "PA",
+    16: "AP",
+    17: "TO",
+    21: "MA",
+    22: "PI",
+    23: "CE",
+    24: "RN",
+    25: "PB",
+    26: "PE",
+    27: "AL",
+    28: "SE",
+    29: "BA",
+    31: "MG",
+    32: "ES",
+    33: "RJ",
+    35: "SP",
+    41: "PR",
+    42: "SC",
+    43: "RS",
+    50: "MS",
+    51: "MT",
+    52: "GO",
+    53: "DF",
+}
+
 DEC_VALUE_MAP: dict[str, str] = {
     "0": "0",
     "20": "2",
@@ -325,6 +355,7 @@ def ingest_csv(
     ingested_rows = 0
     skipped_all_zero = 0
     skipped_shadowed = 0
+    skipped_uf_mismatch = 0
     empty_dec_cells = 0
 
     with csv_path.open("r", encoding="utf-8-sig", newline="") as fh:
@@ -370,6 +401,10 @@ def ingest_csv(
             uf = row[i_uf].strip().upper()
             if uf not in VALID_UFS:
                 raise ValueError(f"UF inválida em {csv_path} linha {raw_rows + 1}: {uf!r}")
+            expected_uf = IBGE_PREFIX_TO_UF.get(geo // 100000)
+            if expected_uf != uf:
+                skipped_uf_mismatch += 1
+                continue
 
             cult = normalize_spaces(row[i_cult])
             if not cult:
@@ -411,7 +446,7 @@ def ingest_csv(
     print(
         f"[{role}] raw={raw_rows:,} ingested={ingested_rows:,} "
         f"all_zero={skipped_all_zero:,} shadowed={skipped_shadowed:,} "
-        f"empty_dec_cells={empty_dec_cells:,}",
+        f"uf_mismatch={skipped_uf_mismatch:,} empty_dec_cells={empty_dec_cells:,}",
         flush=True,
     )
     return {
@@ -419,6 +454,7 @@ def ingest_csv(
         "ingested_rows": ingested_rows,
         "skipped_all_zero_rows": skipped_all_zero,
         "skipped_shadowed_rows": skipped_shadowed,
+        "skipped_uf_mismatch_rows": skipped_uf_mismatch,
         "empty_dec_cells": empty_dec_cells,
     }
 
@@ -721,6 +757,16 @@ def run_etl(
             ),
             "Cod_Solo suporta classes legadas (1/2/3) e AD1..AD6 (11..16, IN SPA/MAPA nº 1/2022).",
             "Cod_NM (1..4) e Produtividade são preservados quando informados pelo MAPA.",
+            (
+                "Linhas com divergência entre a coluna UF e o prefixo IBGE de 2 dígitos de "
+                "geocodigo são descartadas e contabilizadas em sources[].skipped_uf_mismatch_rows."
+            ),
+            (
+                "Linhas exatamente duplicadas (mesmo município, cultura, safra, portaria, manejo, "
+                "clima, ciclo, solo, NM, produtividade e 36 decêndios) em "
+                "perene_olericola_sem_safra são deduplicadas preservando conflitos legítimos "
+                "de janela."
+            ),
             "CSV cartesiano de cultivares SISZARC (1,42 GB) é intencionalmente excluído na v0.1.",
         ],
     }

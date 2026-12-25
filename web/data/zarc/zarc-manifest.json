@@ -1,7 +1,7 @@
 {
   "ckan_api_url": "https://dados.agricultura.gov.br/api/3/action/package_show?id=tabua-de-risco-zoneamento-agricola-de-risco-climatico",
   "encoding": "morton-delta-json-gzip",
-  "generated_at": "2026-12-25T17:46:14.404958Z",
+  "generated_at": "2026-12-25T18:03:52.120293Z",
   "license": "CC-BY (MAPA — Dados Abertos)",
   "notes": [
     "36 decêndios codificados em string fixa de 36 dígitos ('0'=não indicado, '2'=20%, '3'=30%, '4'=40%).",
@@ -9,6 +9,8 @@
     "Safra 2025/2026 usada exclusivamente como fallback para pares (geocodigo, Nome_cultura) ainda sem portaria 2026/2027, preservando safra='2025/2026'.",
     "Cod_Solo suporta classes legadas (1/2/3) e AD1..AD6 (11..16, IN SPA/MAPA nº 1/2022).",
     "Cod_NM (1..4) e Produtividade são preservados quando informados pelo MAPA.",
+    "Linhas com divergência entre a coluna UF e o prefixo IBGE de 2 dígitos de geocodigo são descartadas e contabilizadas em sources[].skipped_uf_mismatch_rows.",
+    "Linhas exatamente duplicadas (mesmo município, cultura, safra, portaria, manejo, clima, ciclo, solo, NM, produtividade e 36 decêndios) em perene_olericola_sem_safra são deduplicadas preservando conflitos legítimos de janela.",
     "CSV cartesiano de cultivares SISZARC (1,42 GB) é intencionalmente excluído na v0.1."
   ],
   "release_tag": "data-zarc-2026.12",
@@ -16,7 +18,7 @@
     "2025/2026": 6340,
     "2026/2027": 1204031,
     "OLERICOLA": 499098,
-    "PERENE": 1264931,
+    "PERENE": 1264928,
     "SEM_SAFRA": 650799
   },
   "schema_version": "1.0.0",
@@ -33,6 +35,7 @@
       "size_bytes": 264349313,
       "skipped_all_zero_rows": 2836,
       "skipped_shadowed_rows": 0,
+      "skipped_uf_mismatch_rows": 0,
       "url": "https://dados.agricultura.gov.br/dataset/6d3d141c-885e-41a4-ab7f-dc8ff323b96f/resource/6cc35512-14cf-4082-8ed1-1bfcbbd11653/download/dados-abertos-tabua-de-risco-safra-2026-2027.csv"
     },
     {
@@ -46,11 +49,12 @@
       "size_bytes": 223474002,
       "skipped_all_zero_rows": 1971,
       "skipped_shadowed_rows": 1018662,
+      "skipped_uf_mismatch_rows": 0,
       "url": "https://dados.agricultura.gov.br/dataset/6d3d141c-885e-41a4-ab7f-dc8ff323b96f/resource/d70e588b-2bd8-4042-91da-c2502f44e2d5/download/dados-abertos-tabua-de-risco-safra-2025-2026.csv"
     },
     {
       "empty_dec_cells": 0,
-      "ingested_rows": 2421692,
+      "ingested_rows": 2421689,
       "last_modified": "2026-12-25T07:12:10.184434",
       "name": "Tábua de risco - Perene, Olerícola e Sem Safra",
       "raw_rows": 2493803,
@@ -59,13 +63,14 @@
       "size_bytes": 580796646,
       "skipped_all_zero_rows": 72111,
       "skipped_shadowed_rows": 0,
+      "skipped_uf_mismatch_rows": 3,
       "url": "https://dados.agricultura.gov.br/dataset/6d3d141c-885e-41a4-ab7f-dc8ff323b96f/resource/a5ab3a47-4acc-430b-b5cb-e2973e80d776/download/dados-abertos-tabua-de-risco-safra-perene-olericola-sem-safra.csv"
     }
   ],
-  "total_rows": 3625199,
-  "total_size_bytes": 2688319,
+  "total_rows": 3625196,
+  "total_size_bytes": 2688311,
   "total_ufs": 27,
-  "total_uncompressed_size_bytes": 18568592,
+  "total_uncompressed_size_bytes": 18568202,
   "ufs": {
     "AC": {
       "culturas_count": 61,
@@ -409,19 +414,19 @@
       "culturas_count": 67,
       "filename": "zarc-RN.json.gz",
       "janelas_count": 4992,
-      "municipios_count": 168,
-      "row_count": 63215,
+      "municipios_count": 167,
+      "row_count": 63212,
       "safra_counts": {
         "2025/2026": 468,
         "2026/2027": 18804,
         "OLERICOLA": 11904,
-        "PERENE": 23126,
+        "PERENE": 23123,
         "SEM_SAFRA": 8913
       },
-      "sha256": "830a1851d94b0f2cb6ad34a2b33fbfab13c3d3c2576dd62e268e0091b6982ada",
-      "size_bytes": 55086,
+      "sha256": "31a6e225fad15ecee36a0e81f8579821eb7a4c6dd138763f10abc03531197c22",
+      "size_bytes": 55078,
       "uf": "RN",
-      "uncompressed_size_bytes": 369687
+      "uncompressed_size_bytes": 369297
     },
     "RO": {
       "culturas_count": 65,
