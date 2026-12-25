@@ -12,6 +12,7 @@ from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
 from campo_br.rules.raio_x import SAFE_DEEPLINK_KEYS, calcular_raio_x
 from campo_br.rules.reforma_rural import calcular_reforma_rural
+from campo_br.rules.segurado_especial import avaliar_segurado_especial
 from campo_br.rules.terra_itr import calcular_terra_itr
 from campo_br.rules.zarc import (
     consultar_zarc,
@@ -25,6 +26,7 @@ from campo_br.rules.zarc import (
 __all__ = [
     "DTSTAMP_FIXO",
     "SAFE_DEEPLINK_KEYS",
+    "avaliar_segurado_especial",
     "build_ics_content",
     "calcular_credito_safra",
     "calcular_funrural",

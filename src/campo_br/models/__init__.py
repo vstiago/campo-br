@@ -60,6 +60,15 @@ from campo_br.models.reforma_rural import (
     RegimeTributarioProduto,
     TipoPessoaRural,
 )
+from campo_br.models.segurado_especial import (
+    CROSS_LINK_DIREITOS_BR_INSS,
+    CodigoIbgeStr,
+    SeguradoEspecialInput,
+    SeguradoEspecialResult,
+    SexoPrevidenciario,
+    StatusSeguradoEspecial,
+    VersaoNormativaSeguradoEspecial,
+)
 from campo_br.models.terra_itr import (
     CodeMuniInput,
     PorteFundiario,
@@ -85,6 +94,7 @@ from campo_br.models.zarc import (
 )
 
 __all__ = [
+    "CROSS_LINK_DIREITOS_BR_INSS",
     "AlertaRaioX",
     "AnoReferenciaFunrural",
     "AtlasAlertaLive",
@@ -95,6 +105,7 @@ __all__ = [
     "ChecklistDespesaItem",
     "ClimaOnlineResumo",
     "CodeMuniInput",
+    "CodigoIbgeStr",
     "CreditoSafraInput",
     "CreditoSafraResult",
     "CriticidadeEventoRural",
@@ -129,13 +140,17 @@ __all__ = [
     "RegiaoPequenaGleba",
     "RegimeHidrico",
     "RegimeTributarioProduto",
+    "SeguradoEspecialInput",
+    "SeguradoEspecialResult",
     "SeveridadeAlertaRaioX",
+    "SexoPrevidenciario",
     "SimulacaoFinanciamento",
     "SistemaAmortizacao",
     "StatusAtlasLive",
     "StatusClimaOnline",
     "StatusConsultaZarc",
     "StatusGarantiaSafra",
+    "StatusSeguradoEspecial",
     "StrictDecimalInput",
     "StrictInputModel",
     "StrictOutputModel",
@@ -146,6 +161,7 @@ __all__ = [
     "TrilhaRaioX",
     "UfBrasil",
     "VersaoNormativaIrpf",
+    "VersaoNormativaSeguradoEspecial",
     "ZarcDecendioCalendario",
     "ZarcInput",
     "ZarcJanela",
