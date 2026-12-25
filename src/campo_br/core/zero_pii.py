@@ -208,6 +208,12 @@ _ALLOWED_COMPOSITE_KEYS: frozenset[str] = frozenset(
         "lon_centroide",
         "centroide_lat",
         "centroide_lon",
+        # Flag booleana da macrorregião legal "Polígono das Secas" (Lei nº 9.393/1996, art. 2º),
+        # não representa geometria/polígono de propriedade privada.
+        "imovel_em_poligono_secas",
+        # Flag booleana de requisito legal da imunidade do ITR (CF art. 153, § 4º, II),
+        # não contém nome nem identificador pessoal do proprietário.
+        "exploracao_proprietario_ou_familia",
     }
 )
 
