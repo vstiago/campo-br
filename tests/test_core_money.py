@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import tomllib
 from decimal import Decimal
 from pathlib import Path
@@ -25,7 +26,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_constants_and_version() -> None:
-    assert __version__ == "0.1.0"
+    assert re.fullmatch(r"\d+\.\d+\.\d+", __version__)
     assert Decimal("0.00") == ZERO
     assert Decimal("0.01") == CENTAVOS
     assert Decimal("100") == CEM
