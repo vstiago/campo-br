@@ -1,0 +1,951 @@
+"""Interface de linha de comando (Click) determinística, offline-first e Zero-PII."""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import sys
+from collections.abc import Callable
+from datetime import date
+from importlib.resources import files
+from pathlib import Path
+from typing import Any, NoReturn
+
+import click
+from pydantic import ValidationError
+
+from campo_br import __version__
+from campo_br.catalog.municipios import get_municipios_manifest
+from campo_br.catalog.zarc import (
+    _default_cache_dir,
+    _resolve_local_dir,
+    download_zarc_ufs,
+    get_zarc_manifest,
+)
+from campo_br.core.citations import AVISO_LEGAL_CAMPO
+from campo_br.core.money import format_brl
+from campo_br.core.zero_pii import detect_pii_in_string
+from campo_br.mcp_server import run_stdio
+from campo_br.models.credito_safra import CreditoSafraInput, CreditoSafraResult
+from campo_br.models.funrural import FunruralInput, FunruralResult
+from campo_br.models.raio_x import RaioXProdutorInput, RaioXResult
+from campo_br.models.reforma_rural import ReformaRuralInput, ReformaRuralResult
+from campo_br.models.terra_itr import TerraItrInput, TerraItrResult
+from campo_br.models.zarc import ZarcInput, ZarcResult
+from campo_br.params import load_all_parameter_versions
+from campo_br.rules.credito_safra import calcular_credito_safra
+from campo_br.rules.funrural import calcular_funrural
+from campo_br.rules.raio_x import calcular_raio_x
+from campo_br.rules.reforma_rural import calcular_reforma_rural
+from campo_br.rules.terra_itr import calcular_terra_itr
+from campo_br.rules.zarc import consultar_zarc
+
+
+def _sanitize_error_text(message: str) -> str:
+    """Impede eco de padrões detectáveis de PII em mensagens de erro."""
+    reason = detect_pii_in_string(message)
+    if reason is not None:
+        return f"Entrada rejeitada pela política Zero-PII: {reason}"
+    return message
+
+
+def _format_validation_error(exc: ValidationError) -> str:
+    parts: list[str] = []
+    for err in exc.errors(include_input=False, include_url=False):
+        loc = ".".join(str(item) for item in err.get("loc", ()))
+        msg = _sanitize_error_text(str(err.get("msg", "Valor inválido.")))
+        parts.append(f"{loc}: {msg}" if loc else msg)
+    return "; ".join(parts) if parts else "Entrada inválida."
+
+
+def _fail(message: str, exit_code: int = 2) -> NoReturn:
+    click.echo(f"Erro: {_sanitize_error_text(message)}", err=True)
+    raise SystemExit(exit_code)
+
+
+def _run_safe(fn: Callable[[], None]) -> None:
+    try:
+        fn()
+    except ValidationError as exc:
+        _fail(_format_validation_error(exc))
+    except KeyError as exc:
+        raw = str(exc.args[0]) if exc.args else "Registro não encontrado."
+        _fail(raw)
+    except (ValueError, FileNotFoundError, RuntimeError) as exc:
+        _fail(str(exc))
+
+
+def _parse_tri_bool(value: str | None) -> bool | None:
+    if value is None:
+        return None
+    return value == "sim"
+
+
+def _emit_json(payload: Any) -> None:
+    if hasattr(payload, "model_dump_json"):
+        click.echo(payload.model_dump_json(indent=2))
+    else:
+        click.echo(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+
+
+def _parse_iso_date(value: str | None) -> date | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    return date.fromisoformat(cleaned)
+
+
+def _format_provisional_tag(is_provisional: bool) -> str:
+    return " [PROVISÓRIO]" if is_provisional else ""
+
+
+def _render_terra_itr(res: TerraItrResult) -> None:
+    click.echo(
+        f"Terra, ITR & Reserva Legal — {res.municipio.name}/{res.municipio.uf} "
+        f"(IBGE {res.municipio.code_muni})"
+    )
+    click.echo(
+        f"Parâmetros: {res.versao_parametros}{_format_provisional_tag(res.provisional)} | "
+        f"Bioma: {res.municipio.bioma}"
+    )
+    click.echo(
+        f"Módulo Fiscal: {res.mf_ha} ha ({res.mf_source}) | "
+        f"Imóvel: {res.modulos_fiscais} MF | Porte: {res.porte_fundiario}"
+    )
+    click.echo(
+        f"Reserva Legal obrigatória: {res.rl_percentual_obrigatorio}% "
+        f"({res.rl_area_obrigatoria_ha} ha) | Art. 67 (≤4 MF): "
+        f"{'elegível' if res.rl_art67_elegivel else 'não elegível'}"
+    )
+    if res.rl_deficit_ha is not None or res.rl_excedente_ha is not None:
+        click.echo(
+            f"RL déficit: {res.rl_deficit_ha or 0} ha | excedente: {res.rl_excedente_ha or 0} ha"
+        )
+    click.echo(
+        f"Pequena Gleba ({res.pequena_gleba_regiao}, limite {res.pequena_gleba_limite_ha} ha): "
+        f"{'IMUNE' if res.pequena_gleba_imune else 'não imune'}"
+    )
+    click.echo(
+        f"Área tributável: {res.area_tributavel_ha} ha | "
+        f"Aproveitável: {res.area_aproveitavel_ha} ha | GU: {res.grau_utilizacao_pct}%"
+    )
+    if res.itr_devido_brl is not None and res.vtnt_brl is not None:
+        click.echo(
+            f"VTNt: {format_brl(res.vtnt_brl)} | Alíquota ITR: {res.aliquota_itr_pct}% | "
+            f"ITR devido: {format_brl(res.itr_devido_brl)}"
+            + (" (mínimo legal)" if res.itr_minimo_aplicado else "")
+        )
+    else:
+        click.echo(
+            f"Alíquota ITR estimada (por GU/área): {res.aliquota_itr_pct}% "
+            "(informe --vtn-total para apurar valor em R$)."
+        )
+    for alerta in res.alertas:
+        click.echo(f"  ! {alerta}")
+    click.echo(f"\nAviso: {res.aviso_legal}")
+
+
+def _render_funrural(res: FunruralResult) -> None:
+    click.echo(f"FUNRURAL {res.ano_referencia} — Perfil: {res.perfil}")
+    click.echo(
+        f"Parâmetros: {res.versao_parametros}{_format_provisional_tag(res.provisional)}"
+        + (" | Alíquota mar-dez provisória" if res.aliquota_mar_dez_provisoria else "")
+    )
+    click.echo(
+        f"Receita jan-fev: {format_brl(res.receita_jan_fev_brl)} ({res.aliquota_jan_fev_pct}%) | "
+        f"mar-dez: {format_brl(res.receita_mar_dez_brl)} ({res.aliquota_mar_dez_pct}%)"
+    )
+    click.echo(
+        f"Comercialização total: {format_brl(res.comercializacao_total_brl)} "
+        f"(alíquota efetiva {res.aliquota_efetiva_comercializacao_pct}% | "
+        f"SENAR {format_brl(res.comercializacao_senar_brl)})"
+    )
+    if res.folha_elegivel_opcao:
+        click.echo(
+            f"Folha patronal total: {format_brl(res.folha_total_brl)} "
+            f"(alíquota {res.folha_aliquota_patronal_rat_fap_pct}% + "
+            f"SENAR {format_brl(res.folha_senar_sobre_comercializacao_brl)})"
+        )
+        if res.ponto_equilibrio_folha_brl is not None:
+            click.echo(
+                f"Ponto de equilíbrio da folha: {format_brl(res.ponto_equilibrio_folha_brl)} "
+                f"({res.ponto_equilibrio_folha_pct_receita}% da receita)"
+            )
+    else:
+        click.echo("Folha patronal: não aplicável ao Segurado Especial.")
+    click.echo(
+        f"Opção mais econômica: {res.opcao_mais_economica} | "
+        f"Economia anual: {format_brl(res.economia_anual_brl)}"
+    )
+    if res.prazo_opcao is not None:
+        limite = res.prazo_opcao.data_limite.isoformat() if res.prazo_opcao.data_limite else "-"
+        click.echo(f"Prazo irretratável: {res.prazo_opcao.descricao} (limite: {limite})")
+    for alerta in res.alertas:
+        click.echo(f"  ! {alerta}")
+    click.echo(f"\nAviso: {res.aviso_legal}")
+
+
+def _render_reforma_rural(res: ReformaRuralResult) -> None:
+    click.echo(f"Reforma Tributária no Campo (LC 214/2025) — Pessoa: {res.tipo_pessoa.upper()}")
+    click.echo(
+        f"Parâmetros: {res.versao_parametros}{_format_provisional_tag(res.provisional)} | "
+        f"Início cobrança efetiva: {res.inicio_cobranca_efetiva.isoformat()}"
+    )
+    click.echo(
+        f"Enquadramento: {res.enquadramento} | Recomendação: {res.recomendacao_regime} | "
+        f"Receita: {format_brl(res.receita_bruta_anual_brl)} "
+        f"({res.percentual_limite_utilizado_pct}% do corte de "
+        f"{format_brl(res.limite_nao_contribuinte_brl)})"
+    )
+    if res.dispensa_cnpj_aplicavel and res.dispensa_cnpj_ate is not None:
+        click.echo(f"Dispensa de CNPJ aplicável até {res.dispensa_cnpj_ate.isoformat()}.")
+    elif res.exige_cnpj_tecnico:
+        click.echo("Exige CNPJ técnico no regime regular (conforme cronograma de transição).")
+    click.echo(
+        f"Alíquota saída efetiva ({res.regime_produto}): {res.aliquota_efetiva_saida_pct}% | "
+        f"Crédito presumido C: {res.credito_presumido_c_pct}%"
+        + (" (provisório)" if res.credito_presumido_c_provisorio else "")
+    )
+    if (
+        res.valor_operacao_credito_presumido_brl is not None
+        and res.credito_presumido_operacao_brl is not None
+    ):
+        click.echo(
+            f"Crédito presumido sobre VO {format_brl(res.valor_operacao_credito_presumido_brl)}: "
+            f"{format_brl(res.credito_presumido_operacao_brl)}"
+        )
+    click.echo(
+        f"Regime regular estimado — débitos: {format_brl(res.debito_saida_total_brl)} | "
+        f"créditos insumos: {format_brl(res.credito_insumos_estimado_brl)} | "
+        f"a recolher: {format_brl(res.imposto_liquido_a_recolher_regular_brl)}"
+    )
+    click.echo(
+        f"Impacto líquido estimado da opção regular: {format_brl(res.impacto_liquido_opcao_brl)}"
+    )
+    for alerta in res.alertas:
+        click.echo(f"  ! {alerta}")
+    click.echo(f"\nAviso: {res.aviso_legal}")
+
+
+def _render_credito_safra(res: CreditoSafraResult) -> None:
+    click.echo(
+        f"Plano Safra {res.safra} — {res.municipio_nome}/{res.municipio_uf} "
+        f"({res.modulos_fiscais} MF)"
+    )
+    click.echo(
+        f"Parâmetros: {res.versao_parametros}{_format_provisional_tag(res.provisional)} | "
+        f"Enquadramento: {res.enquadramento_plano_safra.upper()}"
+        + (" (PRONAF Grupo B)" if res.elegivel_pronaf_grupo_b else "")
+    )
+    sim = res.simulacao
+    click.echo(
+        f"Linha: {sim.linha_codigo} ({sim.linha_nome}) | "
+        f"Taxa efetiva: {sim.taxa_efetiva_anual_pct}% a.a. "
+        f"(desconto -{sim.desconto_total_aplicado_pp} p.p.)"
+    )
+    click.echo(
+        f"Simulação {sim.sistema_amortizacao.upper()} ({sim.prazo_total_meses}m, "
+        f"carência {sim.carencia_meses}m): principal {format_brl(sim.valor_financiado_brl)} | "
+        f"1ª amort.: {format_brl(sim.primeira_prestacao_amortizacao_brl)} | "
+        f"juros: {format_brl(sim.total_juros_brl)} | total: {format_brl(sim.total_pago_brl)}"
+    )
+    pa = res.proagro
+    click.echo(
+        f"PROAGRO ({pa.resolucao}): exige ZARC={pa.exige_zarc} | "
+        f"faixa referencial {pa.aliquota_ref_min_pct}%-{pa.aliquota_ref_max_pct}% "
+        f"({format_brl(pa.adicional_estimado_min_brl)} a "
+        f"{format_brl(pa.adicional_estimado_max_brl)})"
+    )
+    gs = res.garantia_safra
+    click.echo(
+        f"Garantia-Safra {gs.safra}: {gs.status_elegibilidade} | "
+        f"benefício {format_brl(gs.beneficio_valor_brl)} | "
+        f"cota agricultor {format_brl(gs.contribuicao_agricultor_brl)} | "
+        f"gatilho perda {gs.gatilho_perda_pct}%"
+    )
+    for alerta in res.alertas:
+        click.echo(f"  ! {alerta}")
+    click.echo(f"\nAviso: {res.aviso_legal}")
+
+
+def _render_zarc(res: ZarcResult) -> None:
+    click.echo(
+        f"ZARC — {res.municipio_nome}/{res.uf} (IBGE {res.code_muni}) | "
+        f"Status: {res.status} | Bioma: {res.bioma}"
+    )
+    click.echo(
+        f"Janelas encontradas: {res.total_janelas} | "
+        f"Safras: {', '.join(res.safras_encontradas) or '-'}"
+    )
+    for janela in res.janelas[:10]:
+        click.echo(
+            f"  - {janela.cultura} ({janela.safra}) | Solo: {janela.solo_label} | "
+            f"Ciclo: {janela.ciclo} | Manejo: {janela.manejo_label} | "
+            f"Decêndios indicados: {janela.total_decendios_indicados} "
+            f"(melhor risco: {janela.melhor_risco_pct}%)"
+        )
+    if res.total_janelas > 10:
+        click.echo(
+            f"  ... (+{res.total_janelas - 10} janelas; use --json para ver todas as linhas)."
+        )
+    hist = res.historico_climatico
+    click.echo(
+        f"Histórico S2iD/DOU: seca={hist.s2id_seca_count}, "
+        f"excesso hídrico={hist.s2id_excesso_hidrico_count} | "
+        f"AdaptaBrasil seca: {hist.adapta_drought_class or 'n/d'}"
+    )
+    click.echo(f"Clima online: {res.clima_online.status} | Atlas live: {res.atlas_live.status}")
+    for alerta in res.alertas:
+        click.echo(f"  ! {alerta}")
+    click.echo(f"\nAviso: {res.aviso_legal}")
+
+
+def _render_raio_x(res: RaioXResult) -> None:
+    click.echo(
+        f"Raio-X do Produtor Rural — {res.municipio_nome}/{res.municipio_uf} (IBGE {res.code_muni})"
+    )
+    click.echo(
+        f"Parâmetros: {res.versao_parametros}{_format_provisional_tag(res.provisional)} | "
+        f"Ano ref.: {res.ano_referencia} | Trilha: {res.trilha_recomendada.upper()}"
+    )
+    click.echo(
+        f"Imóvel: {res.terra_itr.modulos_fiscais} MF ({res.terra_itr.porte_fundiario}) | "
+        f"RL: {res.terra_itr.rl_percentual_obrigatorio}% | "
+        f"Pequena Gleba imune: {'sim' if res.terra_itr.pequena_gleba_imune else 'não'}"
+    )
+    click.echo(
+        f"FUNRURAL: melhor={res.funrural.opcao_mais_economica} "
+        f"(comercialização {format_brl(res.funrural.comercializacao_total_brl)} | "
+        f"economia {format_brl(res.funrural.economia_anual_brl)})"
+    )
+    click.echo(
+        f"LC 214/2025: {res.reforma_rural.enquadramento} | "
+        f"recomendação={res.reforma_rural.recomendacao_regime}"
+    )
+    click.echo(
+        f"Plano Safra: {res.credito_safra.enquadramento_plano_safra.upper()} | "
+        f"Garantia-Safra: {res.credito_safra.garantia_safra.status_elegibilidade}"
+    )
+    if res.zarc is not None:
+        click.echo(f"ZARC: {res.zarc.status} ({res.zarc.total_janelas} janelas)")
+    if res.alertas_priorizados:
+        click.echo("Alertas priorizados:")
+        for alerta in res.alertas_priorizados[:8]:
+            prazo = f" [até {alerta.data_limite.isoformat()}]" if alerta.data_limite else ""
+            click.echo(f"  [{alerta.severidade.upper()}] {alerta.modulo}: {alerta.titulo}{prazo}")
+    click.echo(f"\nAviso: {res.aviso_legal}")
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest().lower()
+
+
+def _collect_dados_status(
+    *,
+    cache_dir: Path | None,
+    local_dir: Path | None,
+) -> dict[str, Any]:
+    muni_manifest = get_municipios_manifest()
+    muni_artifact = muni_manifest.get("artifact", {})
+    muni_bytes = files("campo_br.data").joinpath("municipios-agro.json.gz").read_bytes()
+    muni_sha = hashlib.sha256(muni_bytes).hexdigest().lower()
+    muni_expected_sha = str(muni_artifact.get("sha256", "")).lower()
+
+    param_versions = [
+        {
+            "version": item.meta.version,
+            "effective_from": item.meta.effective_from.isoformat(),
+            "provisional": item.meta.provisional,
+            "description": item.meta.description,
+        }
+        for item in load_all_parameter_versions()
+    ]
+
+    zarc_manifest = get_zarc_manifest(cache_dir=cache_dir, local_dir=local_dir)
+    resolved_local = _resolve_local_dir(local_dir)
+    resolved_cache = cache_dir if cache_dir is not None else _default_cache_dir()
+
+    uf_statuses: list[dict[str, Any]] = []
+    cached_count = 0
+    valid_count = 0
+    for uf_code in sorted(zarc_manifest.ufs):
+        entry = zarc_manifest.ufs[uf_code]
+        found_path: Path | None = None
+        origin: str | None = None
+        if resolved_local is not None:
+            candidate = resolved_local / entry.filename
+            if candidate.is_file():
+                found_path = candidate
+                origin = "local"
+        if found_path is None:
+            candidate = resolved_cache / entry.filename
+            if candidate.is_file():
+                found_path = candidate
+                origin = "cache"
+
+        if found_path is None:
+            uf_statuses.append(
+                {
+                    "uf": uf_code,
+                    "filename": entry.filename,
+                    "cached": False,
+                    "origin": None,
+                    "expected_size_bytes": entry.size_bytes,
+                    "actual_size_bytes": None,
+                    "sha256_ok": None,
+                }
+            )
+        else:
+            cached_count += 1
+            actual_size = found_path.stat().st_size
+            actual_sha = _sha256_file(found_path)
+            sha_ok = actual_size == entry.size_bytes and hmac.compare_digest(
+                actual_sha, entry.sha256.lower()
+            )
+            if sha_ok:
+                valid_count += 1
+            uf_statuses.append(
+                {
+                    "uf": uf_code,
+                    "filename": entry.filename,
+                    "cached": True,
+                    "origin": origin,
+                    "expected_size_bytes": entry.size_bytes,
+                    "actual_size_bytes": actual_size,
+                    "sha256_ok": sha_ok,
+                }
+            )
+
+    return {
+        "municipios_agro": {
+            "filename": "municipios-agro.json.gz",
+            "row_count": muni_manifest.get("row_count"),
+            "size_bytes": len(muni_bytes),
+            "sha256_ok": hmac.compare_digest(muni_sha, muni_expected_sha),
+        },
+        "parametros_toml": param_versions,
+        "zarc": {
+            "release_tag": zarc_manifest.release_tag,
+            "license": zarc_manifest.license,
+            "total_ufs": zarc_manifest.total_ufs,
+            "total_rows": zarc_manifest.total_rows,
+            "cache_dir": str(resolved_cache),
+            "local_dir": str(resolved_local) if resolved_local is not None else None,
+            "cached_ufs": cached_count,
+            "valid_ufs": valid_count,
+            "ufs": uf_statuses,
+        },
+        "aviso_legal": AVISO_LEGAL_CAMPO,
+    }
+
+
+@click.group(
+    context_settings={"help_option_names": ["-h", "--help"]},
+    help="Ferramentas determinísticas, offline-first e Zero-PII para o produtor rural brasileiro.",
+)
+@click.version_option(version=__version__, prog_name="campo-br")
+def main() -> None:
+    """Grupo raiz da CLI ``campo-br``."""
+
+
+@main.command("raio-x", help="Diagnóstico unificado Raio-X (5 motores) em 1 execução.")
+@click.option("--code-muni", required=True, type=str, help="Código IBGE municipal (7 dígitos).")
+@click.option("--area-ha", required=True, type=str, help="Área total do imóvel em hectares.")
+@click.option("--receita-anual", required=True, type=str, help="Receita bruta anual em R$.")
+@click.option(
+    "--perfil",
+    required=True,
+    type=click.Choice(["pf_familiar_caf", "pf_produtor", "pj_rural"]),
+    help="Perfil jurídico/previdenciário do produtor.",
+)
+@click.option(
+    "--modo-visao",
+    default="auto",
+    type=click.Choice(["auto", "familiar", "medio_empresarial", "tecnico"]),
+    show_default=True,
+)
+@click.option("--folha-anual", default=None, type=str, help="Folha salarial anual em R$.")
+@click.option("--cultura", default=None, type=str, help="Cultura principal para ZARC/GS.")
+@click.option("--solo", default=None, type=str, help="Classe de solo (AD1-AD6 ou Tipo 1-3).")
+@click.option("--pct-renda-agro", default="100", type=str, show_default=True)
+@click.option("--car-validado", is_flag=True, help="Indica CAR validado (nunca informe o código).")
+@click.option("--incluir-clima-online", is_flag=True, help="Consulta chuva 72h no centróide IBGE.")
+@click.option("--incluir-atlas-live", is_flag=True, help="Lê live_national.json local.")
+@click.option("--ano-referencia", default=None, type=click.Choice(["2026", "2027"]))
+@click.option("--params-version", default=None, type=str, help="Versão TOML ou data ISO.")
+@click.option("--zarc-dir", default=None, type=click.Path(path_type=Path))
+@click.option("--json", "as_json", is_flag=True, help="Emite saída JSON exata.")
+def cmd_raio_x(
+    code_muni: str,
+    area_ha: str,
+    receita_anual: str,
+    perfil: str,
+    modo_visao: str,
+    folha_anual: str | None,
+    cultura: str | None,
+    solo: str | None,
+    pct_renda_agro: str,
+    car_validado: bool,
+    incluir_clima_online: bool,
+    incluir_atlas_live: bool,
+    ano_referencia: str | None,
+    params_version: str | None,
+    zarc_dir: Path | None,
+    as_json: bool,
+) -> None:
+    def _exec() -> None:
+        payload = RaioXProdutorInput.model_validate(
+            {
+                "code_muni": code_muni,
+                "area_total_ha": area_ha,
+                "receita_bruta_anual_brl": receita_anual,
+                "perfil_produtor": perfil,
+                "modo_visao": modo_visao,
+                "folha_salarial_anual_brl": folha_anual,
+                "cultura_principal": cultura,
+                "solo": solo,
+                "percentual_renda_agropecuaria_pct": pct_renda_agro,
+                "possui_car_validado": car_validado,
+                "incluir_clima_online": incluir_clima_online,
+                "incluir_atlas_live": incluir_atlas_live,
+                "ano_referencia": int(ano_referencia) if ano_referencia is not None else None,
+                "params_version": params_version,
+            }
+        )
+        res = calcular_raio_x(payload, zarc_local_dir=zarc_dir)
+        if as_json:
+            _emit_json(res)
+        else:
+            _render_raio_x(res)
+
+    _run_safe(_exec)
+
+
+@main.command("zarc", help="Consulta janelas ZARC 2026/2027 e risco climático municipal.")
+@click.option("--code-muni", required=True, type=str, help="Código IBGE municipal (7 dígitos).")
+@click.option("--cultura", default=None, type=str)
+@click.option("--solo", default=None, type=str, help="AD1-AD6 ou Tipo 1-3.")
+@click.option("--ciclo", default=None, type=str)
+@click.option("--manejo", default=None, type=str)
+@click.option("--safra", default=None, type=str)
+@click.option("--nivel-manejo", default=None, type=str)
+@click.option("--incluir-clima-online", is_flag=True)
+@click.option("--incluir-atlas-live", is_flag=True)
+@click.option("--data-referencia", default=None, type=str, help="Data ISO (YYYY-MM-DD).")
+@click.option("--zarc-dir", default=None, type=click.Path(path_type=Path))
+@click.option("--json", "as_json", is_flag=True, help="Emite saída JSON exata.")
+def cmd_zarc(
+    code_muni: str,
+    cultura: str | None,
+    solo: str | None,
+    ciclo: str | None,
+    manejo: str | None,
+    safra: str | None,
+    nivel_manejo: str | None,
+    incluir_clima_online: bool,
+    incluir_atlas_live: bool,
+    data_referencia: str | None,
+    zarc_dir: Path | None,
+    as_json: bool,
+) -> None:
+    def _exec() -> None:
+        payload = ZarcInput.model_validate(
+            {
+                "code_muni": code_muni,
+                "cultura": cultura,
+                "solo": solo,
+                "ciclo": ciclo,
+                "manejo": manejo,
+                "safra": safra,
+                "nivel_manejo": nivel_manejo,
+                "incluir_clima_online": incluir_clima_online,
+                "incluir_atlas_live": incluir_atlas_live,
+                "data_referencia": _parse_iso_date(data_referencia),
+            }
+        )
+        res = consultar_zarc(payload, local_dir=zarc_dir, offline=True)
+        if as_json:
+            _emit_json(res)
+        else:
+            _render_zarc(res)
+
+    _run_safe(_exec)
+
+
+@main.command("funrural", help="Comparador FUNRURAL 2026/2027 (comercialização vs. folha).")
+@click.option(
+    "--perfil",
+    required=True,
+    type=click.Choice(["pf_contribuinte_individual", "pj_rural", "segurado_especial"]),
+)
+@click.option("--receita-anual", required=True, type=str, help="Receita bruta anual em R$.")
+@click.option("--pct-jan-fev", default=None, type=str, help="% da receita em jan-fev (0 a 100).")
+@click.option("--folha-anual", default="0", type=str, show_default=True)
+@click.option("--rat-folha", default=None, type=str, help="Alíquota RAT/GILRAT (0 a 3%).")
+@click.option("--fap", default=None, type=str, help="FAP entre 0.5 e 2.0.")
+@click.option("--ano-referencia", default=None, type=click.Choice(["2026", "2027"]))
+@click.option("--params-version", default=None, type=str, help="Versão TOML ou data ISO.")
+@click.option("--json", "as_json", is_flag=True, help="Emite saída JSON exata.")
+def cmd_funrural(
+    perfil: str,
+    receita_anual: str,
+    pct_jan_fev: str | None,
+    folha_anual: str,
+    rat_folha: str | None,
+    fap: str | None,
+    ano_referencia: str | None,
+    params_version: str | None,
+    as_json: bool,
+) -> None:
+    def _exec() -> None:
+        payload = FunruralInput.model_validate(
+            {
+                "perfil": perfil,
+                "receita_bruta_anual_brl": receita_anual,
+                "percentual_receita_jan_fev_pct": pct_jan_fev,
+                "folha_salarial_anual_brl": folha_anual,
+                "rat_folha_pct": rat_folha,
+                "fap": fap,
+                "ano_referencia": int(ano_referencia) if ano_referencia is not None else None,
+            }
+        )
+        res = calcular_funrural(payload, version_or_date=params_version)
+        if as_json:
+            _emit_json(res)
+        else:
+            _render_funrural(res)
+
+    _run_safe(_exec)
+
+
+@main.command("reforma-rural", help="Simulador da Reforma Tributária no campo (LC 214/2025).")
+@click.option("--receita-anual", required=True, type=str, help="Receita bruta anual em R$.")
+@click.option(
+    "--tipo-pessoa",
+    default="pf",
+    type=click.Choice(["pf", "pj"]),
+    show_default=True,
+)
+@click.option("--produtor-integrado", is_flag=True)
+@click.option("--optar-regime-regular", is_flag=True)
+@click.option(
+    "--regime-produto",
+    default="redutor_60",
+    type=click.Choice(["redutor_60", "cesta_basica_zero", "aliquota_padrao"]),
+    show_default=True,
+)
+@click.option("--pct-b2b", default="100", type=str, show_default=True)
+@click.option("--insumos-anual", default="0", type=str, show_default=True)
+@click.option("--aliquota-insumos", default=None, type=str)
+@click.option("--custo-conformidade", default="0", type=str, show_default=True)
+@click.option("--credito-presumido-c", default=None, type=str)
+@click.option("--valor-operacao-cp", default=None, type=str)
+@click.option("--params-version", default=None, type=str, help="Versão TOML ou data ISO.")
+@click.option("--json", "as_json", is_flag=True, help="Emite saída JSON exata.")
+def cmd_reforma_rural(
+    receita_anual: str,
+    tipo_pessoa: str,
+    produtor_integrado: bool,
+    optar_regime_regular: bool,
+    regime_produto: str,
+    pct_b2b: str,
+    insumos_anual: str,
+    aliquota_insumos: str | None,
+    custo_conformidade: str,
+    credito_presumido_c: str | None,
+    valor_operacao_cp: str | None,
+    params_version: str | None,
+    as_json: bool,
+) -> None:
+    def _exec() -> None:
+        payload = ReformaRuralInput.model_validate(
+            {
+                "tipo_pessoa": tipo_pessoa,
+                "receita_bruta_anual_brl": receita_anual,
+                "produtor_integrado": produtor_integrado,
+                "optar_regime_regular": optar_regime_regular,
+                "regime_produto": regime_produto,
+                "percentual_vendas_b2b_coop_pct": pct_b2b,
+                "insumos_tributados_anual_brl": insumos_anual,
+                "aliquota_media_insumos_pct": aliquota_insumos,
+                "custo_conformidade_anual_brl": custo_conformidade,
+                "credito_presumido_c_pct": credito_presumido_c,
+                "valor_operacao_credito_presumido_brl": valor_operacao_cp,
+            }
+        )
+        res = calcular_reforma_rural(payload, version_or_date=params_version)
+        if as_json:
+            _emit_json(res)
+        else:
+            _render_reforma_rural(res)
+
+    _run_safe(_exec)
+
+
+@main.command("credito-safra", help="Plano Safra 2026/27, SAC/Price, PROAGRO e Garantia-Safra.")
+@click.option("--code-muni", required=True, type=str, help="Código IBGE municipal (7 dígitos).")
+@click.option("--area-ha", required=True, type=str, help="Área total do imóvel em hectares.")
+@click.option("--renda-bruta-anual", required=True, type=str, help="RBA total em R$.")
+@click.option("--pct-renda-agro", required=True, type=str, help="% da renda agropecuária.")
+@click.option("--caf-ativo", is_flag=True, help="Possui CAF/DAP ativo (nunca informe o número).")
+@click.option("--car-validado", is_flag=True, help="CAR validado (nunca informe o código).")
+@click.option("--praticas-sustentaveis", is_flag=True)
+@click.option("--linha", default=None, type=str, help="Código da linha Plano Safra.")
+@click.option("--valor-financiado", default="0", type=str, show_default=True)
+@click.option("--sistema", default="sac", type=click.Choice(["sac", "price"]), show_default=True)
+@click.option("--prazo-meses", default=12, type=int, show_default=True)
+@click.option("--carencia-meses", default=0, type=int, show_default=True)
+@click.option(
+    "--juros-carencia",
+    default="pagar",
+    type=click.Choice(["pagar", "capitalizar"]),
+    show_default=True,
+)
+@click.option("--sem-descontos-sustentaveis", is_flag=True)
+@click.option("--taxa-anual-override", default=None, type=str)
+@click.option(
+    "--proagro-regime",
+    default="sequeiro",
+    type=click.Choice(["sequeiro", "irrigado"]),
+    show_default=True,
+)
+@click.option("--proagro-valor-custeio", default=None, type=str)
+@click.option("--proagro-aliquota", default=None, type=str)
+@click.option("--proagro-zarc", default=None, type=click.Choice(["sim", "nao"]))
+@click.option("--proagro-foto-geo", is_flag=True)
+@click.option("--proagro-prorrogacao", is_flag=True)
+@click.option("--gs-area-plantada-ha", default=None, type=str)
+@click.option("--gs-renda-mensal", default=None, type=str)
+@click.option("--gs-aposentadoria-rural", default="0", type=str, show_default=True)
+@click.option("--gs-cultura", default=None, type=str)
+@click.option("--gs-perda-pct", default=None, type=str)
+@click.option("--params-version", default=None, type=str, help="Versão TOML ou data ISO.")
+@click.option("--json", "as_json", is_flag=True, help="Emite saída JSON exata.")
+def cmd_credito_safra(
+    code_muni: str,
+    area_ha: str,
+    renda_bruta_anual: str,
+    pct_renda_agro: str,
+    caf_ativo: bool,
+    car_validado: bool,
+    praticas_sustentaveis: bool,
+    linha: str | None,
+    valor_financiado: str,
+    sistema: str,
+    prazo_meses: int,
+    carencia_meses: int,
+    juros_carencia: str,
+    sem_descontos_sustentaveis: bool,
+    taxa_anual_override: str | None,
+    proagro_regime: str,
+    proagro_valor_custeio: str | None,
+    proagro_aliquota: str | None,
+    proagro_zarc: str | None,
+    proagro_foto_geo: bool,
+    proagro_prorrogacao: bool,
+    gs_area_plantada_ha: str | None,
+    gs_renda_mensal: str | None,
+    gs_aposentadoria_rural: str,
+    gs_cultura: str | None,
+    gs_perda_pct: str | None,
+    params_version: str | None,
+    as_json: bool,
+) -> None:
+    def _exec() -> None:
+        payload = CreditoSafraInput.model_validate(
+            {
+                "code_muni": code_muni,
+                "area_total_ha": area_ha,
+                "renda_bruta_anual_brl": renda_bruta_anual,
+                "pct_renda_agropecuaria": pct_renda_agro,
+                "possui_caf_ativo": caf_ativo,
+                "possui_car_validado": car_validado,
+                "adota_praticas_sustentaveis": praticas_sustentaveis,
+                "linha_codigo": linha,
+                "valor_financiado_brl": valor_financiado,
+                "sistema_amortizacao": sistema,
+                "prazo_total_meses": prazo_meses,
+                "carencia_meses": carencia_meses,
+                "juros_na_carencia": juros_carencia,
+                "aplicar_descontos_sustentaveis": not sem_descontos_sustentaveis,
+                "taxa_anual_override_pct": taxa_anual_override,
+                "proagro_regime_hidrico": proagro_regime,
+                "proagro_valor_custeio_brl": proagro_valor_custeio,
+                "proagro_aliquota_pct": proagro_aliquota,
+                "proagro_enquadrado_zarc": _parse_tri_bool(proagro_zarc),
+                "proagro_foto_geoespacial_disponivel": proagro_foto_geo,
+                "proagro_solicitacao_prorrogacao": proagro_prorrogacao,
+                "area_plantada_garantia_safra_ha": gs_area_plantada_ha,
+                "renda_familiar_mensal_brl": gs_renda_mensal,
+                "aposentadoria_rural_mensal_brl": gs_aposentadoria_rural,
+                "cultura_garantia_safra": gs_cultura,
+                "perda_municipal_estimada_pct": gs_perda_pct,
+            }
+        )
+        res = calcular_credito_safra(payload, version_or_date=params_version)
+        if as_json:
+            _emit_json(res)
+        else:
+            _render_credito_safra(res)
+
+    _run_safe(_exec)
+
+
+@main.command("terra-itr", help="Módulos Fiscais, Reserva Legal, pequena gleba e ITR exato.")
+@click.option("--code-muni", required=True, type=str, help="Código IBGE municipal (7 dígitos).")
+@click.option("--area-ha", required=True, type=str, help="Área total do imóvel em hectares.")
+@click.option("--vtn-total", default=None, type=str, help="Valor da Terra Nua total em R$.")
+@click.option("--area-app-rl", default="0", type=str, show_default=True)
+@click.option("--area-outras-nao-trib", default="0", type=str, show_default=True)
+@click.option("--area-utilizada", default="0", type=str, show_default=True)
+@click.option("--possui-outro-imovel", is_flag=True)
+@click.option("--nao-familiar", is_flag=True, help="Define exploração não exclusiva pela família.")
+@click.option("--poligono-secas", default=None, type=click.Choice(["sim", "nao"]))
+@click.option("--pantanal", default=None, type=click.Choice(["sim", "nao"]))
+@click.option("--floresta-amazonia", default=None, type=click.Choice(["sim", "nao"]))
+@click.option("--area-rl-existente", default=None, type=str)
+@click.option("--params-version", default=None, type=str, help="Versão TOML ou data ISO.")
+@click.option("--json", "as_json", is_flag=True, help="Emite saída JSON exata.")
+def cmd_terra_itr(
+    code_muni: str,
+    area_ha: str,
+    vtn_total: str | None,
+    area_app_rl: str,
+    area_outras_nao_trib: str,
+    area_utilizada: str,
+    possui_outro_imovel: bool,
+    nao_familiar: bool,
+    poligono_secas: str | None,
+    pantanal: str | None,
+    floresta_amazonia: str | None,
+    area_rl_existente: str | None,
+    params_version: str | None,
+    as_json: bool,
+) -> None:
+    def _exec() -> None:
+        payload = TerraItrInput.model_validate(
+            {
+                "code_muni": code_muni,
+                "area_total_ha": area_ha,
+                "vtn_total_brl": vtn_total,
+                "area_app_rl_protegida_ha": area_app_rl,
+                "area_outras_nao_tributaveis_ha": area_outras_nao_trib,
+                "area_utilizada_ha": area_utilizada,
+                "possui_outro_imovel": possui_outro_imovel,
+                "exploracao_proprietario_ou_familia": not nao_familiar,
+                "imovel_em_poligono_secas": _parse_tri_bool(poligono_secas),
+                "imovel_no_pantanal": _parse_tri_bool(pantanal),
+                "vegetacao_floresta_amazonia": _parse_tri_bool(floresta_amazonia),
+                "area_rl_existente_ha": area_rl_existente,
+            }
+        )
+        res = calcular_terra_itr(payload, version_or_date=params_version)
+        if as_json:
+            _emit_json(res)
+        else:
+            _render_terra_itr(res)
+
+    _run_safe(_exec)
+
+
+@main.group("dados", help="Gestão e verificação SHA-256 dos dados locais e shards ZARC.")
+def grp_dados() -> None:
+    """Subcomandos para status e download dos shards estaduais do ZARC."""
+
+
+@grp_dados.command("status", help="Exibe status offline da base municipal, TOMLs e shards ZARC.")
+@click.option("--cache-dir", default=None, type=click.Path(path_type=Path))
+@click.option("--local-dir", default=None, type=click.Path(path_type=Path))
+@click.option("--json", "as_json", is_flag=True, help="Emite saída JSON exata.")
+def cmd_dados_status(
+    cache_dir: Path | None,
+    local_dir: Path | None,
+    as_json: bool,
+) -> None:
+    def _exec() -> None:
+        status = _collect_dados_status(cache_dir=cache_dir, local_dir=local_dir)
+        if as_json:
+            _emit_json(status)
+            return
+        muni = status["municipios_agro"]
+        zarc = status["zarc"]
+        click.echo(
+            f"Base municipal ({muni['filename']}): {muni['row_count']} municípios | "
+            f"{muni['size_bytes']} bytes | SHA-256: {'OK' if muni['sha256_ok'] else 'INVÁLIDO'}"
+        )
+        click.echo("Parâmetros normativos TOML:")
+        for item in status["parametros_toml"]:
+            flag = " [PROVISÓRIO]" if item["provisional"] else ""
+            click.echo(f"  - {item['version']} (vigência {item['effective_from']}){flag}")
+        click.echo(
+            f"ZARC ({zarc['release_tag']}, {zarc['license']}): "
+            f"{zarc['total_rows']} linhas em {zarc['total_ufs']} UFs | "
+            f"cache local: {zarc['cached_ufs']}/{zarc['total_ufs']} "
+            f"({zarc['valid_ufs']} com SHA-256 OK)"
+        )
+        click.echo(f"Diretório cache: {zarc['cache_dir']}")
+        if zarc["local_dir"]:
+            click.echo(f"Diretório local: {zarc['local_dir']}")
+        for uf_info in zarc["ufs"]:
+            if uf_info["cached"]:
+                sha_label = "SHA-256 OK" if uf_info["sha256_ok"] else "SHA-256 INVÁLIDO"
+                click.echo(
+                    f"  - {uf_info['uf']}: {uf_info['actual_size_bytes']} bytes "
+                    f"({uf_info['origin']}, {sha_label})"
+                )
+
+    _run_safe(_exec)
+
+
+@grp_dados.command("baixar", help="Baixa/verifica shards ZARC (respeita CAMPO_BR_OFFLINE).")
+@click.option("--uf", "ufs", multiple=True, type=str, help="UF para baixar (ex.: --uf SP --uf PR).")
+@click.option("--all", "download_all", is_flag=True, help="Baixa todos os 27 shards estaduais.")
+@click.option("--cache-dir", default=None, type=click.Path(path_type=Path))
+@click.option("--local-dir", default=None, type=click.Path(path_type=Path))
+@click.option("--json", "as_json", is_flag=True, help="Emite saída JSON exata.")
+def cmd_dados_baixar(
+    ufs: tuple[str, ...],
+    download_all: bool,
+    cache_dir: Path | None,
+    local_dir: Path | None,
+    as_json: bool,
+) -> None:
+    def _exec() -> None:
+        if not ufs and not download_all:
+            raise ValueError("Informe ao menos uma --uf ou use --all.")
+        manifest = get_zarc_manifest(cache_dir=cache_dir, local_dir=local_dir)
+        target_ufs = sorted(manifest.ufs) if download_all else list(ufs)
+        saved = download_zarc_ufs(target_ufs, cache_dir=cache_dir, local_dir=local_dir)
+        payload = {
+            "release_tag": manifest.release_tag,
+            "total": len(saved),
+            "shards": {uf_code: str(path) for uf_code, path in sorted(saved.items())},
+        }
+        if as_json:
+            _emit_json(payload)
+            return
+        click.echo(f"Shards ZARC garantidos ({manifest.release_tag}): {len(saved)}")
+        for uf_code, path in sorted(saved.items()):
+            click.echo(f"  - {uf_code}: {path}")
+
+    _run_safe(_exec)
+
+
+@main.command("serve", help="Inicia o servidor MCP v2 (stdio, read-only, Zero-PII).")
+def cmd_serve() -> None:
+    """Inicia o transporte ``stdio`` do servidor MCP v2."""
+    run_stdio()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+
+
+__all__ = ["main"]
