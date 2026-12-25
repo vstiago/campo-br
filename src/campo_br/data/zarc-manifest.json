@@ -1,0 +1,556 @@
+{
+  "ckan_api_url": "https://dados.agricultura.gov.br/api/3/action/package_show?id=tabua-de-risco-zoneamento-agricola-de-risco-climatico",
+  "encoding": "morton-delta-json-gzip",
+  "generated_at": "2026-12-25T18:03:52.120293Z",
+  "license": "CC-BY (MAPA — Dados Abertos)",
+  "notes": [
+    "36 decêndios codificados em string fixa de 36 dígitos ('0'=não indicado, '2'=20%, '3'=30%, '4'=40%).",
+    "Linhas 100% zero ('0'*36) são omitidas e contabilizadas em sources[].skipped_all_zero_rows.",
+    "Safra 2025/2026 usada exclusivamente como fallback para pares (geocodigo, Nome_cultura) ainda sem portaria 2026/2027, preservando safra='2025/2026'.",
+    "Cod_Solo suporta classes legadas (1/2/3) e AD1..AD6 (11..16, IN SPA/MAPA nº 1/2022).",
+    "Cod_NM (1..4) e Produtividade são preservados quando informados pelo MAPA.",
+    "Linhas com divergência entre a coluna UF e o prefixo IBGE de 2 dígitos de geocodigo são descartadas e contabilizadas em sources[].skipped_uf_mismatch_rows.",
+    "Linhas exatamente duplicadas (mesmo município, cultura, safra, portaria, manejo, clima, ciclo, solo, NM, produtividade e 36 decêndios) em perene_olericola_sem_safra são deduplicadas preservando conflitos legítimos de janela.",
+    "CSV cartesiano de cultivares SISZARC (1,42 GB) é intencionalmente excluído na v0.1."
+  ],
+  "release_tag": "data-zarc-2026.12",
+  "safra_counts": {
+    "2025/2026": 6340,
+    "2026/2027": 1204031,
+    "OLERICOLA": 499098,
+    "PERENE": 1264928,
+    "SEM_SAFRA": 650799
+  },
+  "schema_version": "1.0.0",
+  "source_package_id": "tabua-de-risco-zoneamento-agricola-de-risco-climatico",
+  "sources": [
+    {
+      "empty_dec_cells": 0,
+      "ingested_rows": 1204031,
+      "last_modified": "2026-12-25T07:11:41.322134",
+      "name": "Tábua de risco - Safra 2026/2027",
+      "raw_rows": 1206867,
+      "role": "safra_atual",
+      "sha256": "11bf8935fca3b2b14aa68f9c1e5a246a3de0651727fb0ad4389dbf7b47dbd38c",
+      "size_bytes": 264349313,
+      "skipped_all_zero_rows": 2836,
+      "skipped_shadowed_rows": 0,
+      "skipped_uf_mismatch_rows": 0,
+      "url": "https://dados.agricultura.gov.br/dataset/6d3d141c-885e-41a4-ab7f-dc8ff323b96f/resource/6cc35512-14cf-4082-8ed1-1bfcbbd11653/download/dados-abertos-tabua-de-risco-safra-2026-2027.csv"
+    },
+    {
+      "empty_dec_cells": 0,
+      "ingested_rows": 6340,
+      "last_modified": "2026-12-25T07:11:27.534034",
+      "name": "Tábua de risco - Safra 2025/2026",
+      "raw_rows": 1026973,
+      "role": "safra_fallback",
+      "sha256": "b6145f718c69d7b1c24e00ca044850e6f0965557427679ea14ec84c4ee86a602",
+      "size_bytes": 223474002,
+      "skipped_all_zero_rows": 1971,
+      "skipped_shadowed_rows": 1018662,
+      "skipped_uf_mismatch_rows": 0,
+      "url": "https://dados.agricultura.gov.br/dataset/6d3d141c-885e-41a4-ab7f-dc8ff323b96f/resource/d70e588b-2bd8-4042-91da-c2502f44e2d5/download/dados-abertos-tabua-de-risco-safra-2025-2026.csv"
+    },
+    {
+      "empty_dec_cells": 0,
+      "ingested_rows": 2421689,
+      "last_modified": "2026-12-25T07:12:10.184434",
+      "name": "Tábua de risco - Perene, Olerícola e Sem Safra",
+      "raw_rows": 2493803,
+      "role": "perene_olericola_sem_safra",
+      "sha256": "620db55bb755994644e9828c447c2340414352fbf867fb4c3b600ab291260ade",
+      "size_bytes": 580796646,
+      "skipped_all_zero_rows": 72111,
+      "skipped_shadowed_rows": 0,
+      "skipped_uf_mismatch_rows": 3,
+      "url": "https://dados.agricultura.gov.br/dataset/6d3d141c-885e-41a4-ab7f-dc8ff323b96f/resource/a5ab3a47-4acc-430b-b5cb-e2973e80d776/download/dados-abertos-tabua-de-risco-safra-perene-olericola-sem-safra.csv"
+    }
+  ],
+  "total_rows": 3625196,
+  "total_size_bytes": 2688311,
+  "total_ufs": 27,
+  "total_uncompressed_size_bytes": 18568202,
+  "ufs": {
+    "AC": {
+      "culturas_count": 61,
+      "filename": "zarc-AC.json.gz",
+      "janelas_count": 2130,
+      "municipios_count": 22,
+      "row_count": 12366,
+      "safra_counts": {
+        "2025/2026": 126,
+        "2026/2027": 3876,
+        "OLERICOLA": 1566,
+        "PERENE": 5403,
+        "SEM_SAFRA": 1395
+      },
+      "sha256": "4e8ca526540f1ef89105b5727098edaa894937207d1fd1bb30785dc9449adb20",
+      "size_bytes": 17757,
+      "uf": "AC",
+      "uncompressed_size_bytes": 133166
+    },
+    "AL": {
+      "culturas_count": 67,
+      "filename": "zarc-AL.json.gz",
+      "janelas_count": 4418,
+      "municipios_count": 102,
+      "row_count": 49968,
+      "safra_counts": {
+        "2025/2026": 15,
+        "2026/2027": 15898,
+        "OLERICOLA": 7344,
+        "PERENE": 18754,
+        "SEM_SAFRA": 7957
+      },
+      "sha256": "fa0293a40f300d81a095b03a3e161c2003b1bd0514fe5849e916d0ef56295ee1",
+      "size_bytes": 47505,
+      "uf": "AL",
+      "uncompressed_size_bytes": 319254
+    },
+    "AM": {
+      "culturas_count": 47,
+      "filename": "zarc-AM.json.gz",
+      "janelas_count": 5128,
+      "municipios_count": 62,
+      "row_count": 26593,
+      "safra_counts": {
+        "2025/2026": 366,
+        "2026/2027": 6165,
+        "OLERICOLA": 3486,
+        "PERENE": 12745,
+        "SEM_SAFRA": 3831
+      },
+      "sha256": "24ce089b96c1d5bca522537911cebe92c0e42bec99d80ca61b318d5b1550cefc",
+      "size_bytes": 37957,
+      "uf": "AM",
+      "uncompressed_size_bytes": 293458
+    },
+    "AP": {
+      "culturas_count": 55,
+      "filename": "zarc-AP.json.gz",
+      "janelas_count": 1326,
+      "municipios_count": 16,
+      "row_count": 8088,
+      "safra_counts": {
+        "2025/2026": 96,
+        "2026/2027": 1884,
+        "OLERICOLA": 1110,
+        "PERENE": 3942,
+        "SEM_SAFRA": 1056
+      },
+      "sha256": "e375dbd2efefcd00934f456606d92a26c30cab972096641d876f1a332d584ec9",
+      "size_bytes": 11257,
+      "uf": "AP",
+      "uncompressed_size_bytes": 83541
+    },
+    "BA": {
+      "culturas_count": 85,
+      "filename": "zarc-BA.json.gz",
+      "janelas_count": 26680,
+      "municipios_count": 417,
+      "row_count": 189246,
+      "safra_counts": {
+        "2025/2026": 185,
+        "2026/2027": 47974,
+        "OLERICOLA": 30595,
+        "PERENE": 76393,
+        "SEM_SAFRA": 34099
+      },
+      "sha256": "ee20840cf8ef393bf1562216a8b066d545abd25fbd16abeea01ef31b420d5aa3",
+      "size_bytes": 242546,
+      "uf": "BA",
+      "uncompressed_size_bytes": 1655962
+    },
+    "CE": {
+      "culturas_count": 54,
+      "filename": "zarc-CE.json.gz",
+      "janelas_count": 5030,
+      "municipios_count": 184,
+      "row_count": 71609,
+      "safra_counts": {
+        "2025/2026": 351,
+        "2026/2027": 23967,
+        "OLERICOLA": 13242,
+        "PERENE": 24583,
+        "SEM_SAFRA": 9466
+      },
+      "sha256": "f21fdbe62e527ae1eaaa31dc350cb9a8cacd9b17812c43f9e235c1da7864206f",
+      "size_bytes": 64474,
+      "uf": "CE",
+      "uncompressed_size_bytes": 407803
+    },
+    "DF": {
+      "culturas_count": 83,
+      "filename": "zarc-DF.json.gz",
+      "janelas_count": 233,
+      "municipios_count": 1,
+      "row_count": 831,
+      "safra_counts": {
+        "2026/2027": 280,
+        "OLERICOLA": 96,
+        "PERENE": 285,
+        "SEM_SAFRA": 170
+      },
+      "sha256": "efbe8d87f7ebccb2255997199b2850a6cc984f58fb36e716f36b4dd354ae5bf2",
+      "size_bytes": 4586,
+      "uf": "DF",
+      "uncompressed_size_bytes": 30011
+    },
+    "ES": {
+      "culturas_count": 80,
+      "filename": "zarc-ES.json.gz",
+      "janelas_count": 8664,
+      "municipios_count": 78,
+      "row_count": 47693,
+      "safra_counts": {
+        "2026/2027": 11487,
+        "OLERICOLA": 6162,
+        "PERENE": 21376,
+        "SEM_SAFRA": 8668
+      },
+      "sha256": "e2c75e1b9eda2bc7a8eee719294851820ccc620beff3a46ec1b6efcc426e3271",
+      "size_bytes": 69985,
+      "uf": "ES",
+      "uncompressed_size_bytes": 503986
+    },
+    "GO": {
+      "culturas_count": 85,
+      "filename": "zarc-GO.json.gz",
+      "janelas_count": 5885,
+      "municipios_count": 246,
+      "row_count": 174553,
+      "safra_counts": {
+        "2025/2026": 150,
+        "2026/2027": 61696,
+        "OLERICOLA": 19002,
+        "PERENE": 55682,
+        "SEM_SAFRA": 38023
+      },
+      "sha256": "15af00c5e710b74de30f1c9b2b1067e53e94fe0c88527dfd7eaef7c82313a70d",
+      "size_bytes": 83730,
+      "uf": "GO",
+      "uncompressed_size_bytes": 538234
+    },
+    "MA": {
+      "culturas_count": 68,
+      "filename": "zarc-MA.json.gz",
+      "janelas_count": 9978,
+      "municipios_count": 217,
+      "row_count": 114084,
+      "safra_counts": {
+        "2025/2026": 1026,
+        "2026/2027": 39296,
+        "OLERICOLA": 15546,
+        "PERENE": 39812,
+        "SEM_SAFRA": 18404
+      },
+      "sha256": "8ba0f43eff32477033cfc514173bf57002993833b9d2d5ca44cbc59e5a73d48e",
+      "size_bytes": 111223,
+      "uf": "MA",
+      "uncompressed_size_bytes": 745839
+    },
+    "MG": {
+      "culturas_count": 89,
+      "filename": "zarc-MG.json.gz",
+      "janelas_count": 28154,
+      "municipios_count": 853,
+      "row_count": 670218,
+      "safra_counts": {
+        "2025/2026": 233,
+        "2026/2027": 220302,
+        "OLERICOLA": 75308,
+        "PERENE": 235477,
+        "SEM_SAFRA": 138898
+      },
+      "sha256": "3174ae9f748374ded5618189fe163681c7d00035799deb466a308a19d0b4be9f",
+      "size_bytes": 400268,
+      "uf": "MG",
+      "uncompressed_size_bytes": 2495489
+    },
+    "MS": {
+      "culturas_count": 83,
+      "filename": "zarc-MS.json.gz",
+      "janelas_count": 7745,
+      "municipios_count": 79,
+      "row_count": 64828,
+      "safra_counts": {
+        "2026/2027": 25950,
+        "OLERICOLA": 5358,
+        "PERENE": 18274,
+        "SEM_SAFRA": 15246
+      },
+      "sha256": "9074e00b4aa7ed565fee963f5edd41f639b0d7a725377450e15ad627755cc7f3",
+      "size_bytes": 70991,
+      "uf": "MS",
+      "uncompressed_size_bytes": 515454
+    },
+    "MT": {
+      "culturas_count": 74,
+      "filename": "zarc-MT.json.gz",
+      "janelas_count": 6441,
+      "municipios_count": 142,
+      "row_count": 85852,
+      "safra_counts": {
+        "2025/2026": 125,
+        "2026/2027": 29271,
+        "OLERICOLA": 10128,
+        "PERENE": 32202,
+        "SEM_SAFRA": 14126
+      },
+      "sha256": "2e7af356bad632e2531598b39399cb35d04e4b6f43554a65b54bcddf57a3e806",
+      "size_bytes": 72296,
+      "uf": "MT",
+      "uncompressed_size_bytes": 497638
+    },
+    "PA": {
+      "culturas_count": 63,
+      "filename": "zarc-PA.json.gz",
+      "janelas_count": 11152,
+      "municipios_count": 144,
+      "row_count": 77596,
+      "safra_counts": {
+        "2025/2026": 792,
+        "2026/2027": 24077,
+        "OLERICOLA": 10230,
+        "PERENE": 33716,
+        "SEM_SAFRA": 8781
+      },
+      "sha256": "3bcb289ccf573e0baf9857518a0020b198751266475964a015083abf34386a81",
+      "size_bytes": 92793,
+      "uf": "PA",
+      "uncompressed_size_bytes": 686216
+    },
+    "PB": {
+      "culturas_count": 67,
+      "filename": "zarc-PB.json.gz",
+      "janelas_count": 7305,
+      "municipios_count": 223,
+      "row_count": 88807,
+      "safra_counts": {
+        "2025/2026": 393,
+        "2026/2027": 26633,
+        "OLERICOLA": 15948,
+        "PERENE": 33475,
+        "SEM_SAFRA": 12358
+      },
+      "sha256": "1a874e4522173df0603774b5d33c5748e980c54e3fe5d8da7bc23b3f8dceef32",
+      "size_bytes": 79407,
+      "uf": "PB",
+      "uncompressed_size_bytes": 534804
+    },
+    "PE": {
+      "culturas_count": 67,
+      "filename": "zarc-PE.json.gz",
+      "janelas_count": 7485,
+      "municipios_count": 185,
+      "row_count": 82447,
+      "safra_counts": {
+        "2025/2026": 40,
+        "2026/2027": 23024,
+        "OLERICOLA": 13206,
+        "PERENE": 33314,
+        "SEM_SAFRA": 12863
+      },
+      "sha256": "358844589df489050537b39828034d00e7aac155448f829c87c17ecbac61f667",
+      "size_bytes": 79746,
+      "uf": "PE",
+      "uncompressed_size_bytes": 540114
+    },
+    "PI": {
+      "culturas_count": 57,
+      "filename": "zarc-PI.json.gz",
+      "janelas_count": 8282,
+      "municipios_count": 224,
+      "row_count": 99376,
+      "safra_counts": {
+        "2025/2026": 548,
+        "2026/2027": 36724,
+        "OLERICOLA": 15888,
+        "PERENE": 30134,
+        "SEM_SAFRA": 16082
+      },
+      "sha256": "a5d50529c8c5587c24ed58f48d84039561b1e69c0c485536ea750fb6d21abc15",
+      "size_bytes": 106323,
+      "uf": "PI",
+      "uncompressed_size_bytes": 657071
+    },
+    "PR": {
+      "culturas_count": 84,
+      "filename": "zarc-PR.json.gz",
+      "janelas_count": 19996,
+      "municipios_count": 399,
+      "row_count": 335419,
+      "safra_counts": {
+        "2025/2026": 18,
+        "2026/2027": 133171,
+        "OLERICOLA": 51299,
+        "PERENE": 96816,
+        "SEM_SAFRA": 54115
+      },
+      "sha256": "53da83de27d72cbe3b3bcc190cd54fe8465f7bd7cb312e5160262627b53f8371",
+      "size_bytes": 227465,
+      "uf": "PR",
+      "uncompressed_size_bytes": 1697779
+    },
+    "RJ": {
+      "culturas_count": 81,
+      "filename": "zarc-RJ.json.gz",
+      "janelas_count": 7928,
+      "municipios_count": 92,
+      "row_count": 59228,
+      "safra_counts": {
+        "2026/2027": 15912,
+        "OLERICOLA": 7074,
+        "PERENE": 25815,
+        "SEM_SAFRA": 10427
+      },
+      "sha256": "4eeb7d4623855d821182733d2ee8c821c9b6cd75236c96e69437b652331b5991",
+      "size_bytes": 66947,
+      "uf": "RJ",
+      "uncompressed_size_bytes": 489528
+    },
+    "RN": {
+      "culturas_count": 67,
+      "filename": "zarc-RN.json.gz",
+      "janelas_count": 4992,
+      "municipios_count": 167,
+      "row_count": 63212,
+      "safra_counts": {
+        "2025/2026": 468,
+        "2026/2027": 18804,
+        "OLERICOLA": 11904,
+        "PERENE": 23123,
+        "SEM_SAFRA": 8913
+      },
+      "sha256": "31a6e225fad15ecee36a0e81f8579821eb7a4c6dd138763f10abc03531197c22",
+      "size_bytes": 55078,
+      "uf": "RN",
+      "uncompressed_size_bytes": 369297
+    },
+    "RO": {
+      "culturas_count": 65,
+      "filename": "zarc-RO.json.gz",
+      "janelas_count": 2537,
+      "municipios_count": 52,
+      "row_count": 29715,
+      "safra_counts": {
+        "2025/2026": 312,
+        "2026/2027": 9441,
+        "OLERICOLA": 3744,
+        "PERENE": 12787,
+        "SEM_SAFRA": 3431
+      },
+      "sha256": "8b257e21cd9dac2d6308528ac689c2586af60d16a242d1f8223e3080eac06fbe",
+      "size_bytes": 24669,
+      "uf": "RO",
+      "uncompressed_size_bytes": 178516
+    },
+    "RR": {
+      "culturas_count": 57,
+      "filename": "zarc-RR.json.gz",
+      "janelas_count": 1554,
+      "municipios_count": 15,
+      "row_count": 7710,
+      "safra_counts": {
+        "2025/2026": 90,
+        "2026/2027": 2010,
+        "OLERICOLA": 1056,
+        "PERENE": 3577,
+        "SEM_SAFRA": 977
+      },
+      "sha256": "8e9bf07117f43b42c311272df6fbbb5d6f3795f8093c1f921672a86a4a36f2dc",
+      "size_bytes": 13828,
+      "uf": "RR",
+      "uncompressed_size_bytes": 96986
+    },
+    "RS": {
+      "culturas_count": 72,
+      "filename": "zarc-RS.json.gz",
+      "janelas_count": 18010,
+      "municipios_count": 499,
+      "row_count": 387183,
+      "safra_counts": {
+        "2025/2026": 28,
+        "2026/2027": 133607,
+        "OLERICOLA": 73853,
+        "PERENE": 121321,
+        "SEM_SAFRA": 58374
+      },
+      "sha256": "b8af0e26b79edf1f7df3637c25630c5b21d819afea0e9dfc75d9055d7c914b85",
+      "size_bytes": 203141,
+      "uf": "RS",
+      "uncompressed_size_bytes": 1541450
+    },
+    "SC": {
+      "culturas_count": 73,
+      "filename": "zarc-SC.json.gz",
+      "janelas_count": 9265,
+      "municipios_count": 295,
+      "row_count": 215426,
+      "safra_counts": {
+        "2025/2026": 144,
+        "2026/2027": 74298,
+        "OLERICOLA": 39995,
+        "PERENE": 70260,
+        "SEM_SAFRA": 30729
+      },
+      "sha256": "0ecc068d770fa20f50ac3b01b81fb9e304ef166d4ae3506a34c28dfec6b6d94c",
+      "size_bytes": 97312,
+      "uf": "SC",
+      "uncompressed_size_bytes": 875745
+    },
+    "SE": {
+      "culturas_count": 64,
+      "filename": "zarc-SE.json.gz",
+      "janelas_count": 2989,
+      "municipios_count": 75,
+      "row_count": 36014,
+      "safra_counts": {
+        "2026/2027": 10651,
+        "OLERICOLA": 5400,
+        "PERENE": 14223,
+        "SEM_SAFRA": 5740
+      },
+      "sha256": "b1c960c6d7c8def17ee730f15f8baaab4e64f4157483cecce796d4a13d5799ab",
+      "size_bytes": 32681,
+      "uf": "SE",
+      "uncompressed_size_bytes": 219009
+    },
+    "SP": {
+      "culturas_count": 89,
+      "filename": "zarc-SP.json.gz",
+      "janelas_count": 24788,
+      "municipios_count": 645,
+      "row_count": 548221,
+      "safra_counts": {
+        "2026/2027": 181592,
+        "OLERICOLA": 51270,
+        "PERENE": 192395,
+        "SEM_SAFRA": 122964
+      },
+      "sha256": "2d83252243e41f824ea4bcadd69644b02672df75d2ba0b1de98161409c7f2223",
+      "size_bytes": 319762,
+      "uf": "SP",
+      "uncompressed_size_bytes": 2093390
+    },
+    "TO": {
+      "culturas_count": 67,
+      "filename": "zarc-TO.json.gz",
+      "janelas_count": 4463,
+      "municipios_count": 139,
+      "row_count": 78913,
+      "safra_counts": {
+        "2025/2026": 834,
+        "2026/2027": 26041,
+        "OLERICOLA": 9288,
+        "PERENE": 29044,
+        "SEM_SAFRA": 13706
+      },
+      "sha256": "60ef2983479b4e710b5b56922bb305f8595b0c90ddbccea56cde15538c9f6278",
+      "size_bytes": 54584,
+      "uf": "TO",
+      "uncompressed_size_bytes": 368462
+    }
+  }
+}
