@@ -77,6 +77,13 @@ from campo_br.models.terra_itr import (
     TerraItrInput,
     TerraItrResult,
 )
+from campo_br.models.trabalho_rural import (
+    EstimativaSafraResult,
+    TipoAtividadeRural,
+    TrabalhoRuralInput,
+    TrabalhoRuralResult,
+    VersaoNormativaTrabalhoRural,
+)
 from campo_br.models.zarc import (
     AtlasAlertaLive,
     AtlasLiveResumo,
@@ -112,6 +119,7 @@ __all__ = [
     "EnquadramentoPlanoSafra",
     "EnquadramentoReforma",
     "EstimativaIrpfAnual",
+    "EstimativaSafraResult",
     "EventoCalendarioRural",
     "FunruralInput",
     "FunruralResult",
@@ -157,11 +165,15 @@ __all__ = [
     "TerraItrInput",
     "TerraItrResult",
     "TerraItrResumo",
+    "TipoAtividadeRural",
     "TipoPessoaRural",
+    "TrabalhoRuralInput",
+    "TrabalhoRuralResult",
     "TrilhaRaioX",
     "UfBrasil",
     "VersaoNormativaIrpf",
     "VersaoNormativaSeguradoEspecial",
+    "VersaoNormativaTrabalhoRural",
     "ZarcDecendioCalendario",
     "ZarcInput",
     "ZarcJanela",

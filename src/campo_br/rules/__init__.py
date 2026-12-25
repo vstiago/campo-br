@@ -14,6 +14,7 @@ from campo_br.rules.raio_x import SAFE_DEEPLINK_KEYS, calcular_raio_x
 from campo_br.rules.reforma_rural import calcular_reforma_rural
 from campo_br.rules.segurado_especial import avaliar_segurado_especial
 from campo_br.rules.terra_itr import calcular_terra_itr
+from campo_br.rules.trabalho_rural import calcular_trabalho_rural
 from campo_br.rules.zarc import (
     consultar_zarc,
     descrever_decendio,
@@ -34,6 +35,7 @@ __all__ = [
     "calcular_raio_x",
     "calcular_reforma_rural",
     "calcular_terra_itr",
+    "calcular_trabalho_rural",
     "consultar_zarc",
     "descrever_decendio",
     "gerar_calendario_campo",
