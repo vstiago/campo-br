@@ -1,4 +1,4 @@
-"""Modelos Pydantic v2 estritos (Zero-PII) para ZARC 2026/2027 e risco climatico."""
+"""Modelos Pydantic v2 estritos (Zero-PII) para ZARC 2026/2027 e risco climático."""
 
 from __future__ import annotations
 
@@ -34,14 +34,14 @@ StatusAtlasLive = Literal[
 
 
 class ZarcInput(StrictInputModel):
-    """Entrada anonima (Zero-PII) para consulta ZARC, solos AD1-AD6 e risco climatico.
+    """Entrada anônima (Zero-PII) para consulta ZARC, solos AD1-AD6 e risco climático.
 
-    Nunca aceita coordenadas geograficas privadas (lat/lon), CPF, CNPJ, codigo CAR,
-    CCIR, NIRF/CIB, numero de CAF/DAP, matricula ou qualquer campo extra.
-    Consultas climaticas online opcionais usam estritamente o centroide publico IBGE.
+    Nunca aceita coordenadas geográficas privadas (lat/lon), CPF, CNPJ, código CAR,
+    CCIR, NIRF/CIB, número de CAF/DAP, matrícula ou qualquer campo extra.
+    Consultas climáticas online opcionais usam estritamente o centróide público IBGE.
     """
 
-    code_muni: CodeMuniInput = Field(description="Codigo IBGE municipal de 7 digitos.")
+    code_muni: CodeMuniInput = Field(description="Código IBGE municipal de 7 dígitos.")
     cultura: str | None = Field(
         default=None,
         min_length=1,
@@ -53,8 +53,8 @@ class ZarcInput(StrictInputModel):
         min_length=1,
         max_length=20,
         description=(
-            "Filtro opcional de classe de solo: AD1 a AD6 (codigos '11' a '16') "
-            "ou legado Tipo 1 a Tipo 3 (codigos '1', '2', '3')."
+            "Filtro opcional de classe de solo: AD1 a AD6 (códigos '11' a '16') "
+            "ou legado Tipo 1 a Tipo 3 (códigos '1', '2', '3')."
         ),
     )
     ciclo: str | None = Field(
@@ -85,7 +85,7 @@ class ZarcInput(StrictInputModel):
         default=False,
         description=(
             "Quando True, consulta chuva recente (72h) no Open-Meteo usando "
-            "estritamente o centroide publico do municipio IBGE. Desabilitado por padrao."
+            "estritamente o centróide público do município IBGE. Desabilitado por padrão."
         ),
     )
     incluir_atlas_live: StrictBool = Field(
@@ -97,12 +97,12 @@ class ZarcInput(StrictInputModel):
     )
     data_referencia: date | None = Field(
         default=None,
-        description="Data de referencia opcional para selecao dos parametros normativos TOML.",
+        description="Data de referência opcional para seleção dos parâmetros normativos TOML.",
     )
 
 
 class ZarcDecendioCalendario(StrictOutputModel):
-    """Definicao de referencia de um dos 36 decendios anuais do ZARC."""
+    """Definição de referência de um dos 36 decêndios anuais do ZARC."""
 
     numero: int = Field(ge=1, le=36)
     mes: int = Field(ge=1, le=12)
@@ -113,7 +113,7 @@ class ZarcDecendioCalendario(StrictOutputModel):
 
 
 class ZarcSoloGuia(StrictOutputModel):
-    """Guia educativo de referencia para classes de agua disponivel AD1-AD6."""
+    """Guia educativo de referência para classes de água disponível AD1-AD6."""
 
     codigo_zarc: str = Field(min_length=1)
     classe: str = Field(min_length=1)
@@ -126,7 +126,7 @@ class ZarcSoloGuia(StrictOutputModel):
 
 
 class ZarcJanela(StrictOutputModel):
-    """Janela ZARC enriquecida com decendios agrupados por risco (20%/30%/40%)."""
+    """Janela ZARC enriquecida com decêndios agrupados por risco (20%/30%/40%)."""
 
     cultura: str = Field(min_length=1)
     safra: str = Field(min_length=1)
@@ -153,7 +153,7 @@ class ZarcJanela(StrictOutputModel):
 
 
 class HistoricoClimaticoMunicipal(StrictOutputModel):
-    """Historico offline S2iD/DOU e projecoes AdaptaBrasil 2030/2050 do municipio."""
+    """Histórico offline S2iD/DOU e projeções AdaptaBrasil 2030/2050 do município."""
 
     s2id_seca_count: int = Field(ge=0)
     s2id_excesso_hidrico_count: int = Field(ge=0)
@@ -168,7 +168,7 @@ class HistoricoClimaticoMunicipal(StrictOutputModel):
 
 
 class ClimaOnlineResumo(StrictOutputModel):
-    """Resumo opcional da consulta Open-Meteo estritamente pelo centroide IBGE."""
+    """Resumo opcional da consulta Open-Meteo estritamente pelo centróide IBGE."""
 
     status: StatusClimaOnline
     fonte: str = Field(min_length=1)
@@ -179,7 +179,7 @@ class ClimaOnlineResumo(StrictOutputModel):
 
 
 class AtlasAlertaLive(StrictOutputModel):
-    """Alerta municipal sanitizado extraido de atlas-risco-br/data/live_national.json."""
+    """Alerta municipal sanitizado extraído de atlas-risco-br/data/live_national.json."""
 
     alert_id: str = Field(min_length=1)
     agency: str = Field(min_length=1)
@@ -191,7 +191,7 @@ class AtlasAlertaLive(StrictOutputModel):
 
 
 class AtlasLiveResumo(StrictOutputModel):
-    """Resumo opcional e somente-leitura de live_national.json para o municipio."""
+    """Resumo opcional e somente-leitura de live_national.json para o município."""
 
     status: StatusAtlasLive
     generated_at_utc: str | None = None
@@ -217,7 +217,7 @@ class ZarcManifestoResumo(StrictOutputModel):
 
 
 class ZarcResult(StrictOutputModel):
-    """Saida deterministica completa do modulo ZARC e risco climatico (Zero-PII)."""
+    """Saída determinística completa do módulo ZARC e risco climático (Zero-PII)."""
 
     status: StatusConsultaZarc
     code_muni: int = Field(ge=1000000, le=9999999)
