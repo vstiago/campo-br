@@ -249,7 +249,7 @@ _IBGE_MSG_RE = re.compile(r"Código IBGE inválido", re.IGNORECASE)
 _UF_MSG_RE = re.compile(r"UF inválida", re.IGNORECASE)
 _VERSION_MSG_RE = re.compile(r"Versão ou data normativa inválida", re.IGNORECASE)
 _ZARC_CORRUPT_RE = re.compile(
-    r"(?:Shard ZARC|SHA-256 inválido|Tamanho inválido|local:|cache:)",
+    r"(?:SHA-256 inválido|Tamanho inválido|local:|cache:|download:)",
     re.IGNORECASE,
 )
 
