@@ -36,6 +36,14 @@ import {
 } from "./zarc.js";
 
 const VALID_TABS = ["raio-x", "zarc", "funrural", "reforma-rural", "credito-safra", "terra-itr"];
+const TAB_LABELS = {
+  "raio-x": "Raio-X 60s",
+  zarc: "ZARC 2026/27",
+  funrural: "FUNRURAL 2027",
+  "reforma-rural": "Reforma Rural",
+  "credito-safra": "Crédito Safra",
+  "terra-itr": "Terra & ITR",
+};
 const MESES_SIGLA = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
 const appState = {
@@ -130,7 +138,7 @@ function makeAlertsList(alertas) {
                   switchTab(a.modulo);
                 },
               },
-              `Abrir em ${a.modulo}`,
+              `Abrir em ${TAB_LABELS[a.modulo] || a.modulo}`,
             ),
           ]),
         );
@@ -168,7 +176,10 @@ function makeShareBox(shareHash) {
   const fullUrl = `${window.location.origin}${window.location.pathname}${shareHash}`;
   const qrContainer = el("div", { className: "share-qr", "aria-label": "QR Code offline do link" });
   try {
-    const svg = createQrSvgElement(fullUrl);
+    const svg = createQrSvgElement(document, fullUrl, {
+      size: 100,
+      label: "QR Code offline do link",
+    });
     if (svg) qrContainer.appendChild(svg);
   } catch {
     qrContainer.textContent = "QR indisponível";
@@ -1045,6 +1056,12 @@ function switchTab(tabId) {
   else if (target === "terra-itr") host.appendChild(buildPanelTerra());
 }
 
+function syncTrackButtons() {
+  for (const b of document.querySelectorAll(".track-btn[data-track]")) {
+    b.classList.toggle("is-active", b.dataset.track === appState.track);
+  }
+}
+
 function applyHashState(hashStr) {
   try {
     const parsed = parseSafeDeeplinkHash(hashStr);
@@ -1055,6 +1072,7 @@ function applyHashState(hashStr) {
     }
     if (parsed.t && ["auto", "familiar", "medio_empresarial", "tecnico"].includes(parsed.t)) {
       appState.track = parsed.t;
+      syncTrackButtons();
     }
     if (parsed.v && ["2026-12", "2027-01"].includes(parsed.v)) {
       appState.version = parsed.v;
@@ -1070,7 +1088,12 @@ function setupHeaderControls() {
     themeBtn.addEventListener("click", () => {
       const root = document.documentElement;
       const cur = root.getAttribute("data-theme");
-      const next = cur === "dark" ? "light" : "dark";
+      const effectiveDark =
+        cur === "dark" ||
+        (cur !== "light" &&
+          typeof window.matchMedia === "function" &&
+          window.matchMedia("(prefers-color-scheme: dark)").matches);
+      const next = effectiveDark ? "light" : "dark";
       root.setAttribute("data-theme", next);
       try {
         window.localStorage.setItem("ecobr:theme", next);
@@ -1093,9 +1116,7 @@ function setupHeaderControls() {
   for (const btn of document.querySelectorAll(".track-btn[data-track]")) {
     btn.addEventListener("click", () => {
       appState.track = btn.dataset.track;
-      for (const b of document.querySelectorAll(".track-btn[data-track]")) {
-        b.classList.toggle("is-active", b.dataset.track === appState.track);
-      }
+      syncTrackButtons();
     });
   }
 }
