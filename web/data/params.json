@@ -350,6 +350,15 @@
         "vigencia_fim": "2027-06-30",
         "vigencia_inicio": "2026-07-01"
       },
+      "pnae_paa": {
+        "legal_basis": "Lei nº 11.947/2009 (alterada pela Lei nº 15.226/2025 — cota mínima elevada de 30% para 45% a partir de 01/01/2026); Resoluções CD/FNDE nº 4/2026 e nº 17/2026; Lei nº 14.628/2023 (PAA)",
+        "paa_teto_cds_individual_anual": "15000.00",
+        "pnae_acrescimo_organicos_max_pct": "30.00",
+        "pnae_cota_historica_pct": "30.00",
+        "pnae_cota_minima_pct": "45.00",
+        "pnae_teto_individual_anual": "40000.00",
+        "provisional": false
+      },
       "proagro": {
         "aliquota_ref_irrigado_max_pct": "4.50",
         "aliquota_ref_irrigado_min_pct": "1.50",
@@ -756,6 +765,15 @@
         "safra": "2026/2027",
         "vigencia_fim": "2027-06-30",
         "vigencia_inicio": "2026-07-01"
+      },
+      "pnae_paa": {
+        "legal_basis": "Lei nº 11.947/2009 (alterada pela Lei nº 15.226/2025 — cota mínima elevada de 30% para 45% a partir de 01/01/2026); Resoluções CD/FNDE nº 4/2026 e nº 17/2026; Lei nº 14.628/2023 (PAA)",
+        "paa_teto_cds_individual_anual": "15000.00",
+        "pnae_acrescimo_organicos_max_pct": "30.00",
+        "pnae_cota_historica_pct": "30.00",
+        "pnae_cota_minima_pct": "45.00",
+        "pnae_teto_individual_anual": "40000.00",
+        "provisional": false
       },
       "proagro": {
         "aliquota_ref_irrigado_max_pct": "4.50",
