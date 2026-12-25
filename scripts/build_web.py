@@ -283,7 +283,7 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         title="Calendário Rural 2026/2027 (.ics RFC 5545) — campo-br",
         description=(
             "Gere offline seu arquivo .ics compatível com Google/Apple/Outlook contendo "
-            "FUNRURAL, CBS/CNPJ técnico (provisório), IRPF/LCDPR, Plano Safra, DITR, CCIR e eSocial."
+            "FUNRURAL, CBS/CNPJ técnico (provisório), IRPF/LCDPR, Plano Safra, DITR e eSocial."
         ),
         hero_title="Calendário Rural Offline com Exportação .ics",
         hero_description=(

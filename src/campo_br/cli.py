@@ -318,9 +318,7 @@ def _render_calendario_campo(res: CalendarioCampoResult, ics_out: Path | None = 
     )
     for ev in res.eventos:
         flag = " [PROVISORIO]" if ev.provisional else ""
-        click.echo(
-            f"  - {ev.data_limite.isoformat()} [{ev.criticidade.upper()}] {ev.titulo}{flag}"
-        )
+        click.echo(f"  - {ev.data_limite.isoformat()} [{ev.criticidade.upper()}] {ev.titulo}{flag}")
     if ics_out is not None:
         click.echo(f"Arquivo .ics RFC 5545 salvo em: {ics_out}")
     for alerta in res.alertas:

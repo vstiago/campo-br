@@ -1265,4 +1265,3 @@ def test_mcp_irpf_lcdpr_and_calendario_campo() -> None:
         assert res_cal["total_eventos"] == len(res_cal["eventos"])
 
     asyncio.run(_run())
-

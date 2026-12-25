@@ -1161,4 +1161,3 @@ def test_parity_calendario_campo() -> None:
         assert py_r.eventos_criticos == js_r["eventos_criticos"], f"{name}.eventos_criticos"
         assert py_r.ics_filename == js_r["ics_filename"], f"{name}.ics_filename"
         assert py_r.ics_content == js_r["ics_content"], f"{name}.ics_content divergiu byte-a-byte"
-

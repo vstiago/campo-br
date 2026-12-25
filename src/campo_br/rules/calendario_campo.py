@@ -14,6 +14,7 @@ from campo_br.core.money import format_brl
 from campo_br.models.calendario_campo import (
     CalendarioCampoInput,
     CalendarioCampoResult,
+    CriticidadeEventoRural,
     EventoCalendarioRural,
 )
 from campo_br.params import StatutoryParams, load_params
@@ -62,10 +63,7 @@ def _sanitize_ics_single_line(text: str) -> str:
 def _escape_ics_text(text: str) -> str:
     sanitized = text.replace("\r\n", "\n").replace("\r", "\n")
     return (
-        sanitized.replace("\\", "\\\\")
-        .replace("\n", "\\n")
-        .replace(",", "\\,")
-        .replace(";", "\\;")
+        sanitized.replace("\\", "\\\\").replace("\n", "\\n").replace(",", "\\,").replace(";", "\\;")
     )
 
 
@@ -230,6 +228,7 @@ def gerar_calendario_campo(
     prazo_irpf = _last_business_day_of_month(ano, cal.irpf_lcdpr_mes)
     if payload.perfil_produtor == "pf_contribuinte":
         lcdpr_obrig = payload.receita_bruta_anual > irpf_p.limite_lcdpr_anual
+        crit_irpf: CriticidadeEventoRural
         if lcdpr_obrig:
             titulo_irpf = f"Entrega IRPF Atividade Rural e LCDPR Obrigatorio (ano-base {ano - 1})"
             desc_irpf = (

@@ -29,8 +29,7 @@ class IrpfLcdprInput(StrictInputModel):
     despesas_custeio_investimento: StrictDecimalInput = Field(
         ge=0,
         description=(
-            "Total anual de despesas de custeio e investimentos dedutíveis (regime de caixa) "
-            "em R$."
+            "Total anual de despesas de custeio e investimentos dedutíveis (regime de caixa) em R$."
         ),
     )
     prejuizo_acumulado_anterior: StrictDecimalInput = Field(
