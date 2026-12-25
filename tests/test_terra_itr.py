@@ -80,6 +80,17 @@ def test_mf_exact_division_display_does_not_mask_boundary() -> None:
     assert res4.porte_fundiario == "media"
     assert res4.rl_art67_elegivel is False
 
+    # Regressão: área muito pequena em município de MF alto (0.005 / 110 -> 0.0000 MF)
+    res_tiny = calcular_terra_itr(
+        TerraItrInput(code_muni=IBGE_CORUMBA_MS, area_total_ha=Decimal("0.005"))
+    )
+    assert res_tiny.modulos_fiscais == Decimal("0.0000")
+    assert res_tiny.porte_fundiario == "minifundio"
+    assert any("Lei nº 4.504/1964" in c.norma for c in res_tiny.citacoes)
+    assert any(
+        "Lei nº 9.393/1996" in c.norma and "7º" not in c.dispositivo for c in res_tiny.citacoes
+    )
+
 
 @pytest.mark.parametrize(
     ("code_muni", "area_ha", "expected_regiao", "expected_limite", "expected_imune"),
@@ -326,7 +337,8 @@ def test_itr_optional_vtn_and_minimum_tax_and_zero_cases() -> None:
     assert res_min.itr_bruto_brl == Decimal("7.00")
     assert res_min.itr_devido_brl == Decimal("10.00")
     assert res_min.itr_minimo_aplicado is True
-    assert any("R$ 10,00" in a for a in res_min.alertas)
+    assert any("R$ 10,00" in a and "art. 11, § 2º" in a for a in res_min.alertas)
+    assert not any("art. 7º" in a for a in res_min.alertas)
 
     # Pequena gleba imune com VTN alto resulta em ITR devido R$ 0,00 (mesmo com bruto > 0)
     res_imune = calcular_terra_itr(
@@ -372,7 +384,7 @@ def test_itr_optional_vtn_and_minimum_tax_and_zero_cases() -> None:
     assert res_all_app.vtnt_brl == Decimal("0.00")
     assert res_all_app.itr_bruto_brl == Decimal("0.00")
     assert res_all_app.itr_devido_brl == Decimal("0.00")
-    assert any("100% da área total" in a for a in res_all_app.alertas)
+    assert any("100% da área total" in a and "art. 11, § 1º" in a for a in res_all_app.alertas)
 
     # area_tributavel > 0, mas area_aproveitavel == 0 (tudo em benfeitorias/outras)
     res_all_outras = calcular_terra_itr(
@@ -391,7 +403,10 @@ def test_itr_optional_vtn_and_minimum_tax_and_zero_cases() -> None:
     assert res_all_outras.vtnt_brl == Decimal("800000.00")
     assert res_all_outras.itr_bruto_brl == Decimal("560.00")
     assert res_all_outras.itr_devido_brl == Decimal("560.00")
-    assert any("Área aproveitável igual a 0 ha" in a for a in res_all_outras.alertas)
+    assert any(
+        "Área aproveitável igual a 0 ha" in a and "art. 11, § 1º" in a
+        for a in res_all_outras.alertas
+    )
     assert any("benfeitorias" in a for a in res_all_outras.alertas)
 
 
@@ -609,7 +624,14 @@ def test_rejects_float_and_bool_in_numeric_fields() -> None:
         TerraItrInput.model_validate({"code_muni": 3500550.0, "area_total_ha": "100"})
     with pytest.raises(ValidationError, match="booleano"):
         TerraItrInput.model_validate({"code_muni": True, "area_total_ha": "100"})
-    # Aceita string IBGE de 7 dígitos
+    # Rejeita dígitos Unicode não-ASCII no código IBGE
+    with pytest.raises(ValidationError, match="ASCII"):
+        TerraItrInput.model_validate({"code_muni": "٣٥٠٠٥٥٠", "area_total_ha": "100"})
+    with pytest.raises(ValidationError, match="ASCII"):
+        TerraItrInput.model_validate(
+            {"code_muni": "\uff13\uff15\uff10\uff10\uff15\uff15\uff10", "area_total_ha": "100"}
+        )
+    # Aceita string IBGE de 7 dígitos ASCII
     parsed = TerraItrInput.model_validate({"code_muni": "3500550", "area_total_ha": "100"})
     assert parsed.code_muni == IBGE_AGUAS_STA_BARBARA_SP
 
@@ -623,3 +645,17 @@ def test_result_is_immutable_and_accepts_version_2027_01() -> None:
     assert res.provisional is False  # ITR e Código Florestal não são provisórios em 2027-01
     with pytest.raises(ValidationError):
         res.aliquota_itr_pct = Decimal("99.99")
+
+
+def test_rl_subcent_deficit_does_not_emit_zero_deficit_alert() -> None:
+    # 10 ha SP (RL 20% = 2.00 ha); existente 1.999 ha -> diff 0.001 ha -> 0.00 ha
+    res = calcular_terra_itr(
+        TerraItrInput(
+            code_muni=IBGE_AGUAS_STA_BARBARA_SP,
+            area_total_ha=Decimal("10.00"),
+            area_rl_existente_ha=Decimal("1.999"),
+        )
+    )
+    assert res.rl_area_obrigatoria_ha == Decimal("2.00")
+    assert res.rl_deficit_ha == Decimal("0.00")
+    assert not any("Déficit nominal" in a for a in res.alertas)
