@@ -29,14 +29,16 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import stat
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from contextlib import AbstractContextManager
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
-from typing import Protocol, cast
+from typing import Any, Protocol, cast
 
 from campo_br.catalog.municipios import MunicipioAgro, get_municipio
 from campo_br.catalog.zarc import ZarcRow, get_zarc_manifest, query_zarc
@@ -69,6 +71,14 @@ ATLAS_LIVE_ENV_VAR = "CAMPO_BR_ATLAS_LIVE_PATH"
 _ALLOWED_OPEN_METEO_PARAMS: frozenset[str] = frozenset(
     {"latitude", "longitude", "hourly", "past_days", "forecast_days", "timezone"}
 )
+_MAX_OPEN_METEO_BYTES = 1 * 1024 * 1024  # 1 MiB
+_MAX_ATLAS_LIVE_BYTES = 10 * 1024 * 1024  # 10 MiB
+_ALERT_ID_RE = re.compile(r"^[A-Za-z0-9_.:/-]{1,80}$")
+_FORMATTED_CPF_RE = re.compile(r"\b\d{3}\.\d{3}\.\d{3}-\d{2}\b")
+_FORMATTED_CNPJ_RE = re.compile(
+    r"\b[0-9A-Za-z]{2}\.[0-9A-Za-z]{3}\.[0-9A-Za-z]{3}/[0-9A-Za-z]{4}-\d{2}\b"
+)
+_FORMATTED_CAR_RE = re.compile(r"\b[A-Z]{2}-\d{7}-[0-9A-Fa-f]{32}\b", re.IGNORECASE)
 _SAFRA_FALLBACK = "2025/2026"
 _USER_AGENT = "campo-br/0.1 (+https://github.com/vstiago/campo-br)"
 
@@ -115,7 +125,11 @@ def _build_calendario_decendios() -> tuple[ZarcDecendioCalendario, ...]:
     for mes, mes_nome, ultimo_dia in _MESES_PT:
         faixas = ((1, 1, 10), (2, 11, 20), (3, 21, ultimo_dia))
         for dec_no_mes, d_ini, d_fim in faixas:
-            periodo = f"{d_ini}-{d_fim} {mes_nome.lower()}"
+            periodo = (
+                "21-28/29 fev"
+                if mes == 2 and dec_no_mes == 3
+                else f"{d_ini}-{d_fim} {mes_nome.lower()}"
+            )
             rotulo = f"{mes_nome}/{dec_no_mes}º ({periodo})"
             items.append(
                 ZarcDecendioCalendario(
@@ -139,7 +153,7 @@ GUIA_SOLOS_AD: tuple[ZarcSoloGuia, ...] = (
         classe="AD1",
         ad_min_mm_cm=Decimal("0.34"),
         ad_max_mm_cm=Decimal("0.46"),
-        faixa_ad_descricao="0,34 a 0,46 mm/cm (limite inferior inclusivo)",
+        faixa_ad_descricao="0,34 a < 0,46 mm/cm",
         perfil_textural_educativo=(
             "Solos de baixa retenção hídrica, tipicamente muito arenosos ou "
             "com baixo teor de argila e silte."
@@ -155,7 +169,7 @@ GUIA_SOLOS_AD: tuple[ZarcSoloGuia, ...] = (
         classe="AD2",
         ad_min_mm_cm=Decimal("0.46"),
         ad_max_mm_cm=Decimal("0.61"),
-        faixa_ad_descricao="0,46 a 0,61 mm/cm (limite inferior inclusivo)",
+        faixa_ad_descricao="0,46 a < 0,61 mm/cm",
         perfil_textural_educativo=(
             "Solos de retenção hídrica baixa a média, geralmente arenosos a franco-arenosos."
         ),
@@ -170,7 +184,7 @@ GUIA_SOLOS_AD: tuple[ZarcSoloGuia, ...] = (
         classe="AD3",
         ad_min_mm_cm=Decimal("0.61"),
         ad_max_mm_cm=Decimal("0.80"),
-        faixa_ad_descricao="0,61 a 0,80 mm/cm (limite inferior inclusivo)",
+        faixa_ad_descricao="0,61 a < 0,80 mm/cm",
         perfil_textural_educativo=(
             "Solos de retenção hídrica média, tipicamente textura média "
             "(franco-arenosa a franco-argilo-arenosa)."
@@ -186,7 +200,7 @@ GUIA_SOLOS_AD: tuple[ZarcSoloGuia, ...] = (
         classe="AD4",
         ad_min_mm_cm=Decimal("0.80"),
         ad_max_mm_cm=Decimal("1.06"),
-        faixa_ad_descricao="0,80 a 1,06 mm/cm (limite inferior inclusivo)",
+        faixa_ad_descricao="0,80 a < 1,06 mm/cm",
         perfil_textural_educativo=(
             "Solos de retenção hídrica média a alta, frequentemente de textura "
             "média-argilosa a argilosa."
@@ -202,7 +216,7 @@ GUIA_SOLOS_AD: tuple[ZarcSoloGuia, ...] = (
         classe="AD5",
         ad_min_mm_cm=Decimal("1.06"),
         ad_max_mm_cm=Decimal("1.40"),
-        faixa_ad_descricao="1,06 a 1,40 mm/cm (limite inferior inclusivo)",
+        faixa_ad_descricao="1,06 a < 1,40 mm/cm",
         perfil_textural_educativo=(
             "Solos de alta retenção hídrica, tipicamente argilosos a muito "
             "argilosos ou ricos em silte."
@@ -217,7 +231,7 @@ GUIA_SOLOS_AD: tuple[ZarcSoloGuia, ...] = (
         classe="AD6",
         ad_min_mm_cm=Decimal("1.40"),
         ad_max_mm_cm=Decimal("2.00"),
-        faixa_ad_descricao="1,40 a 2,00 mm/cm (faixa referencial superior)",
+        faixa_ad_descricao=">= 1,40 mm/cm (referência até 2,00 mm/cm)",
         perfil_textural_educativo=(
             "Solos de muito alta retenção hídrica, muito argilosos, siltosos "
             "ou com elevada capacidade de água disponível."
@@ -234,7 +248,28 @@ _GUIA_SOLOS_BY_CODE: dict[str, ZarcSoloGuia] = {g.codigo_zarc: g for g in GUIA_S
 
 
 class _SupportsRead(Protocol):
-    def read(self) -> bytes: ...
+    def read(self, size: int = -1) -> bytes: ...
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Bloqueia qualquer redirecionamento HTTP (301/302/303/307/308) contra SSRF/downgrade."""
+
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: Any,
+        code: int,
+        msg: str,
+        headers: Any,
+        newurl: str,
+    ) -> urllib.request.Request | None:
+        raise urllib.error.HTTPError(
+            req.full_url,
+            code,
+            f"Redirecionamento HTTP {code} bloqueado por política de segurança",
+            headers,
+            fp,
+        )
 
 
 HttpOpener = Callable[[urllib.request.Request, float], AbstractContextManager[_SupportsRead]]
@@ -263,7 +298,8 @@ def _default_http_opener(
     req: urllib.request.Request,
     timeout: float,
 ) -> AbstractContextManager[_SupportsRead]:
-    return cast(AbstractContextManager[_SupportsRead], urllib.request.urlopen(req, timeout=timeout))
+    opener = urllib.request.build_opener(_NoRedirectHandler())
+    return cast(AbstractContextManager[_SupportsRead], opener.open(req, timeout=timeout))
 
 
 def obter_guia_solos_ad() -> tuple[ZarcSoloGuia, ...]:
@@ -273,14 +309,18 @@ def obter_guia_solos_ad() -> tuple[ZarcSoloGuia, ...]:
 
 def descrever_decendio(numero: int) -> str:
     """Retorna rótulo legível em português para um decêndio anual de 1 a 36."""
-    if isinstance(numero, bool) or not (1 <= numero <= 36):
+    if isinstance(numero, bool) or not isinstance(numero, int) or not (1 <= numero <= 36):
         raise ValueError(f"Decêndio inválido: {numero!r}. Informe inteiro de 1 a 36.")
     return CALENDARIO_DECENDIOS[numero - 1].rotulo
 
 
 def gerar_deeplink_atlas_risco(code_muni: int) -> str:
     """Gera deep-link Zero-PII para o portal público atlas-risco-br usando apenas IBGE."""
-    if isinstance(code_muni, bool) or not (1000000 <= code_muni <= 9999999):
+    if (
+        isinstance(code_muni, bool)
+        or not isinstance(code_muni, int)
+        or not (1000000 <= code_muni <= 9999999)
+    ):
         raise ValueError(f"Código IBGE inválido para deep-link: {code_muni!r}.")
     return f"{ATLAS_RISCO_PORTAL_BASE}#muni={code_muni}"
 
@@ -521,12 +561,19 @@ def _fetch_open_meteo_clima(
     opener = http_opener if http_opener is not None else _default_http_opener
     try:
         with opener(req, OPEN_METEO_TIMEOUT_SECONDS) as resp:
-            raw_bytes = resp.read()
+            raw_bytes = resp.read(_MAX_OPEN_METEO_BYTES + 1)
     except urllib.error.HTTPError as exc:
+        if 300 <= exc.code < 400:
+            msg = (
+                f"Open-Meteo tentou redirecionamento HTTP {exc.code} "
+                "(bloqueado por segurança); usando modo offline."
+            )
+        else:
+            msg = f"Open-Meteo respondeu com erro HTTP {exc.code}; usando modo offline."
         return ClimaOnlineResumo(
             status="erro",
             fonte=fonte,
-            mensagem=f"Open-Meteo respondeu com erro HTTP {exc.code}; usando modo offline.",
+            mensagem=msg,
         )
     except (urllib.error.URLError, TimeoutError, OSError):
         return ClimaOnlineResumo(
@@ -538,8 +585,25 @@ def _fetch_open_meteo_clima(
             ),
         )
 
+    if len(raw_bytes) > _MAX_OPEN_METEO_BYTES:
+        return ClimaOnlineResumo(
+            status="erro",
+            fonte=fonte,
+            mensagem=(
+                "Resposta do Open-Meteo excedeu o limite máximo de tamanho; "
+                "consulta ZARC mantida normalmente em modo offline."
+            ),
+        )
+
+    def _reject_json_constant(token: str) -> Decimal:
+        raise ValueError(f"Constante JSON não permitida: {token}")
+
     try:
-        payload = json.loads(raw_bytes.decode("utf-8"))
+        payload = json.loads(
+            raw_bytes.decode("utf-8"),
+            parse_float=Decimal,
+            parse_constant=_reject_json_constant,
+        )
         if not isinstance(payload, dict):
             raise ValueError("Payload JSON não é objeto.")
         hourly = payload.get("hourly")
@@ -555,13 +619,13 @@ def _fetch_open_meteo_clima(
         for item in sample:
             if item is None or isinstance(item, bool):
                 continue
-            val = Decimal(str(item))
-            if val < ZERO or not val.is_finite():
+            val = item if isinstance(item, Decimal) else Decimal(str(item))
+            if not val.is_finite() or val < ZERO:
                 continue
             total += val
             horas_validas += 1
         chuva_72h = total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    except Exception:
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError, InvalidOperation, TypeError):
         return ClimaOnlineResumo(
             status="erro",
             fonte=fonte,
@@ -594,10 +658,26 @@ def _sanitize_live_text(value: object, fallback: str) -> str | None:
     return text[:320]
 
 
+def _sanitize_alert_id(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not _ALERT_ID_RE.fullmatch(text):
+        return None
+    if (
+        "://" in text
+        or _FORMATTED_CPF_RE.search(text)
+        or _FORMATTED_CNPJ_RE.search(text)
+        or _FORMATTED_CAR_RE.search(text)
+    ):
+        return None
+    return text
+
+
 def _extract_live_alert(raw: object, default_agency: str) -> AtlasAlertaLive | None:
     if not isinstance(raw, dict):
         return None
-    alert_id = _sanitize_live_text(raw.get("alert_id"), "")
+    alert_id = _sanitize_alert_id(raw.get("alert_id"))
     agency = _sanitize_live_text(raw.get("agency"), default_agency)
     event_type = _sanitize_live_text(raw.get("event_type"), "Alerta meteorológico")
     severity = _sanitize_live_text(raw.get("severity"), "desconhecida")
@@ -625,7 +705,7 @@ def _read_atlas_live_snapshot(
     enabled: bool,
     atlas_live_path: Path | None = None,
 ) -> AtlasLiveResumo:
-    if not enabled and atlas_live_path is None:
+    if not enabled:
         return AtlasLiveResumo(
             status="desabilitado",
             mensagem="Leitura opcional de live_national.json desabilitada.",
@@ -647,7 +727,25 @@ def _read_atlas_live_snapshot(
             ),
         )
 
-    if not resolved_path.is_file():
+    if ".." in resolved_path.parts:
+        return AtlasLiveResumo(
+            status="erro",
+            mensagem=("Caminho local inválido para live_national.json (travessia '..' bloqueada)."),
+        )
+    if resolved_path.is_symlink():
+        return AtlasLiveResumo(
+            status="erro",
+            mensagem=("Caminho local inválido para live_national.json (symlink não permitido)."),
+        )
+    if resolved_path.suffix.lower() != ".json":
+        return AtlasLiveResumo(
+            status="erro",
+            mensagem=("Caminho local inválido para live_national.json (extensão deve ser .json)."),
+        )
+
+    try:
+        st = os.lstat(resolved_path)
+    except FileNotFoundError:
         return AtlasLiveResumo(
             status="indisponivel_offline",
             mensagem=(
@@ -655,12 +753,40 @@ def _read_atlas_live_snapshot(
                 "consulta ZARC mantida normalmente em modo offline."
             ),
         )
+    except OSError:
+        return AtlasLiveResumo(
+            status="erro",
+            mensagem="Não foi possível inspecionar live_national.json local.",
+        )
+
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+        return AtlasLiveResumo(
+            status="erro",
+            mensagem=(
+                "Caminho local inválido para live_national.json "
+                "(apenas arquivo regular é permitido)."
+            ),
+        )
+    if st.st_size > _MAX_ATLAS_LIVE_BYTES:
+        return AtlasLiveResumo(
+            status="erro",
+            mensagem="Arquivo local live_national.json excede o limite máximo permitido.",
+        )
 
     try:
-        data = json.loads(resolved_path.read_text(encoding="utf-8"))
+        open_flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(resolved_path, open_flags)
+        with os.fdopen(fd, "rb") as fh:
+            raw_bytes = fh.read(_MAX_ATLAS_LIVE_BYTES + 1)
+        if len(raw_bytes) > _MAX_ATLAS_LIVE_BYTES:
+            return AtlasLiveResumo(
+                status="erro",
+                mensagem="Arquivo local live_national.json excede o limite máximo permitido.",
+            )
+        data = json.loads(raw_bytes.decode("utf-8"), parse_float=Decimal)
         if not isinstance(data, dict):
             raise ValueError("Conteúdo JSON não é objeto.")
-    except (OSError, json.JSONDecodeError, ValueError):
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
         return AtlasLiveResumo(
             status="erro",
             mensagem=(
@@ -706,17 +832,18 @@ def _read_atlas_live_snapshot(
             raw_mm = rain_item.get("max_24h_mm")
             if raw_mm is not None and not isinstance(raw_mm, bool):
                 try:
-                    mm_dec = Decimal(str(raw_mm))
-                    if mm_dec >= ZERO and mm_dec.is_finite():
+                    mm_dec = raw_mm if isinstance(raw_mm, Decimal) else Decimal(str(raw_mm))
+                    if mm_dec.is_finite() and mm_dec >= ZERO:
                         chuva_max_24h = mm_dec.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-                except Exception:
+                except (InvalidOperation, ValueError, TypeError):
                     chuva_max_24h = None
             raw_st = rain_item.get("station_count")
             if isinstance(raw_st, int) and not isinstance(raw_st, bool) and raw_st >= 0:
                 estacoes = raw_st
 
     gen_raw = data.get("generated_at_utc")
-    gen_utc = str(gen_raw) if isinstance(gen_raw, str) and gen_raw.strip() else None
+    gen_sanitized = _sanitize_live_text(gen_raw, "") if isinstance(gen_raw, str) else None
+    gen_utc = gen_sanitized or None
     stale_raw = data.get("cemaden_is_stale")
     cem_stale = stale_raw if isinstance(stale_raw, bool) else None
 
@@ -909,29 +1036,30 @@ def consultar_zarc(
             "retornados em modo offline."
         )
     else:
+        try:
+            culturas_disp = tuple(
+                listar_culturas_municipio(
+                    muni.code_muni,
+                    cache_dir=cache_dir,
+                    local_dir=local_dir,
+                    offline=offline,
+                    fetcher=fetcher,
+                )
+            )
+        except FileNotFoundError:
+            culturas_disp = ()
+
         if rows:
             janelas = tuple(_row_to_janela(r) for r in rows)
-            culturas_disp = tuple(sorted({j.cultura for j in janelas}))
             status = "fallback_safra_anterior" if all(j.safra_fallback for j in janelas) else "ok"
         else:
             status = "sem_registros"
-            try:
-                culturas_disp = tuple(
-                    listar_culturas_municipio(
-                        muni.code_muni,
-                        cache_dir=cache_dir,
-                        local_dir=local_dir,
-                        offline=offline,
-                        fetcher=fetcher,
-                    )
-                )
-            except FileNotFoundError:
-                culturas_disp = ()
             filtro_desc = payload.cultura or "(todas as culturas)"
             alertas.append(
                 f"Nenhum registro ZARC encontrado para {muni.name}/{muni.uf} com cultura "
-                f"'{filtro_desc}' e filtros aplicados. Sem janela ZARC válida, o plantio "
-                "não conta com cobertura do PROAGRO/PSR."
+                f"'{filtro_desc}' e filtros aplicados. Sem janela ZARC válida para a "
+                "cultura/município (quando exigida pelas normas aplicáveis), o plantio "
+                "pode perder a cobertura do PROAGRO/PSR."
             )
 
     portarias = tuple(sorted({j.portaria for j in janelas}))
