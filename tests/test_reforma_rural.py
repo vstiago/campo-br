@@ -400,6 +400,9 @@ def test_zero_revenue_and_params_mutual_exclusion() -> None:
         {"matricula": "12345"},
         {"coordenadas": "-15.12345, -55.12345"},
         {"cpf_produtor": "00000000000"},
+        {"codigo_car": "MT-5107909-1234567890ABCDEF1234567890ABCDEF"},
+        {"numero_matricula": "12345"},
+        {"lat_imovel": "-15.12345"},
         {"campo_extra_desconhecido": "valor"},
     ],
 )
@@ -438,3 +441,139 @@ def test_rejects_float_bool_and_out_of_bounds_inputs() -> None:
                 "aliquota_media_insumos_pct": "-1",
             }
         )
+
+
+def test_no_intermediate_rounding_on_c_pct_and_insumos_rate() -> None:
+    # 1000000 * 2.455 / 102.455 = 23961.739299... -> 23961.74 (NOT 24009.37 from rounding C to 2.46)
+    # 1000000 * 4.12345 / 100 = 41234.50 (NOT 41235.00 from rounding rate)
+    res = calcular_reforma_rural(
+        ReformaRuralInput(
+            receita_bruta_anual_brl=Decimal("1000000.00"),
+            credito_presumido_c_pct=Decimal("2.455"),
+            valor_operacao_credito_presumido_brl=Decimal("1000000.00"),
+            insumos_tributados_anual_brl=Decimal("1000000.00"),
+            aliquota_media_insumos_pct=Decimal("4.12345"),
+        ),
+        version_or_date="2027-01",
+    )
+    _assert_invariants(res, Decimal("1000000.00"))
+    assert res.credito_presumido_c_pct == Decimal("2.455")
+    assert res.credito_presumido_operacao_brl == Decimal("23961.74")
+    assert res.credito_presumido_b2b_anual_brl == Decimal("23961.74")
+    assert res.aliquota_media_insumos_pct == Decimal("4.12345")
+    assert res.credito_insumos_estimado_brl == Decimal("41234.50")
+
+
+def test_opt_in_ignored_when_mandatory_and_pj_integrado_above_threshold() -> None:
+    res_mandatory = calcular_reforma_rural(
+        ReformaRuralInput(
+            tipo_pessoa="pf",
+            receita_bruta_anual_brl=Decimal("3600000.00"),
+            optar_regime_regular=True,
+        ),
+        version_or_date="2027-01",
+    )
+    _assert_invariants(res_mandatory, Decimal("3600000.00"))
+    assert res_mandatory.enquadramento == "contribuinte_obrigatorio"
+    assert res_mandatory.exige_cnpj_tecnico is True
+    assert res_mandatory.dispensa_cnpj_aplicavel is False
+
+    res_pj_int = calcular_reforma_rural(
+        ReformaRuralInput(
+            tipo_pessoa="pj",
+            receita_bruta_anual_brl=Decimal("5000000.00"),
+            produtor_integrado=True,
+        ),
+        version_or_date="2027-01",
+    )
+    _assert_invariants(res_pj_int, Decimal("5000000.00"))
+    assert res_pj_int.elegivel_nao_contribuinte is True
+    assert res_pj_int.enquadramento == "nao_contribuinte"
+    assert res_pj_int.dispensa_cnpj_aplicavel is False
+    assert res_pj_int.dispensa_cnpj_ate is None
+    assert res_pj_int.exige_cnpj_tecnico is False
+    assert any("13.288/2016" in c.norma for c in res_pj_int.citacoes)
+    assert any("PJ já possui CNPJ" in a for a in res_pj_int.alertas)
+
+
+def test_insumos_rate_explicit_zero_vs_none_alert_and_zero_revenue() -> None:
+    res_none = calcular_reforma_rural(
+        ReformaRuralInput(
+            receita_bruta_anual_brl=Decimal("0.00"),
+            insumos_tributados_anual_brl=Decimal("100000.00"),
+        ),
+        version_or_date="2027-01",
+    )
+    _assert_invariants(res_none, Decimal("0.00"))
+    assert res_none.credito_insumos_estimado_brl == Decimal("10500.00")
+    assert res_none.credito_acumulado_regular_brl == Decimal("10500.00")
+    assert res_none.saldo_ibs_cbs_regular_brl == Decimal("-10500.00")
+    assert any("Anexo IX" in a and "4,20%" in a and "2,5x" in a for a in res_none.alertas)
+
+    res_explicit_zero = calcular_reforma_rural(
+        ReformaRuralInput(
+            receita_bruta_anual_brl=Decimal("0.00"),
+            insumos_tributados_anual_brl=Decimal("100000.00"),
+            aliquota_media_insumos_pct=Decimal("0.00"),
+        ),
+        version_or_date="2027-01",
+    )
+    _assert_invariants(res_explicit_zero, Decimal("0.00"))
+    assert res_explicit_zero.aliquota_media_insumos_pct == Decimal("0.00")
+    assert res_explicit_zero.credito_insumos_estimado_brl == Decimal("0.00")
+    assert not any(
+        "aliquota_media_insumos_pct não foi informada" in a for a in res_explicit_zero.alertas
+    )
+
+
+def test_exact_80pct_proximity_boundary() -> None:
+    # 80% de 3.600.000,00 = 2.880.000,00
+    res_below_80 = calcular_reforma_rural(
+        ReformaRuralInput(receita_bruta_anual_brl=Decimal("2879999.99")),
+        version_or_date="2027-01",
+    )
+    _assert_invariants(res_below_80, Decimal("2879999.99"))
+    assert not any("já atingiu" in a for a in res_below_80.alertas)
+
+    res_at_80 = calcular_reforma_rural(
+        ReformaRuralInput(receita_bruta_anual_brl=Decimal("2880000.00")),
+        version_or_date="2027-01",
+    )
+    _assert_invariants(res_at_80, Decimal("2880000.00"))
+    assert res_at_80.percentual_limite_utilizado_pct == Decimal("80.0000")
+    assert any("já atingiu 80,0000%" in a for a in res_at_80.alertas)
+
+
+def test_confirmed_future_2027_params_and_premise_and_citations() -> None:
+    base = load_params("2027-01")
+    confirmed_meta = base.meta.model_copy(
+        update={
+            "version": "2027-03",
+            "effective_from": date(2027, 3, 1),
+            "provisional": False,
+        }
+    )
+    confirmed_rr = base.reforma_rural.model_copy(update={"provisional": False})
+    confirmed_params = base.model_copy(
+        update={"meta": confirmed_meta, "reforma_rural": confirmed_rr}
+    )
+
+    res = calcular_reforma_rural(
+        ReformaRuralInput(receita_bruta_anual_brl=Decimal("1000000.00")),
+        params=confirmed_params,
+    )
+    _assert_invariants(res, Decimal("1000000.00"))
+    assert res.provisional is False
+    assert any("Regime confirmado" in a and "2027-03" in a for a in res.alertas)
+    assert not any("pré-acordo STF" in a for a in res.alertas)
+    assert any(
+        "por fora" in a and "competitividade" in a and "travado em contrato" in a
+        for a in res.alertas
+    )
+    assert any(
+        "Anexo I" in (c.resumo or "")
+        and "Anexo IX" in (c.resumo or "")
+        and "ato cooperativo" in (c.resumo or "")
+        and "integração" in (c.resumo or "")
+        for c in res.citacoes
+    )
