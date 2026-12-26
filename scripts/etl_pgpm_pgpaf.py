@@ -22,6 +22,8 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError
+
 from campo_br.core.zero_pii import detect_pii_in_string
 from campo_br.params import PgpmPgpafCatalog
 
@@ -107,6 +109,17 @@ def _check_no_pii_text(value: str, field_name: str) -> str:
     if cleaned and detect_pii_in_string(cleaned) is not None:
         raise ValueError(f"Conteúdo rejeitado pela política Zero-PII em '{field_name}'.")
     return cleaned
+
+
+def _check_no_pii_tree(node: object, path: str = "meta_json") -> None:
+    if isinstance(node, str):
+        _check_no_pii_text(node, path)
+    elif isinstance(node, dict):
+        for k, v in node.items():
+            _check_no_pii_tree(v, f"{path}.{k}")
+    elif isinstance(node, list):
+        for idx, item in enumerate(node):
+            _check_no_pii_tree(item, f"{path}[{idx}]")
 
 
 def _toml_str(value: str) -> str:
@@ -295,20 +308,36 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
-    pgpaf_text = _read_bytes_nofollow(args.pgpaf_csv).decode("utf-8-sig")
-    pgpm_text = _read_bytes_nofollow(args.pgpm_csv).decode("utf-8-sig")
-    meta_raw = json.loads(_read_bytes_nofollow(args.meta_json).decode("utf-8"))
+    try:
+        pgpaf_text = _read_bytes_nofollow(args.pgpaf_csv).decode("utf-8-sig")
+        pgpm_text = _read_bytes_nofollow(args.pgpm_csv).decode("utf-8-sig")
+        meta_raw = json.loads(_read_bytes_nofollow(args.meta_json).decode("utf-8"))
+        if not isinstance(meta_raw, dict):
+            raise ValueError("meta_json deve ser um objeto JSON.")
+        _check_no_pii_tree(meta_raw)
 
-    catalog = PgpmPgpafCatalog.model_validate(
-        {
-            "meta": meta_raw["meta"],
-            "pgpaf_meta": meta_raw["pgpaf_meta"],
-            "pgpaf": parse_pgpaf_csv(pgpaf_text),
-            "pgpm": parse_pgpm_csv(pgpm_text),
-        }
-    )
-    rendered = render_pgpm_pgpaf_toml(catalog)
-    _write_bytes_nofollow(args.output, rendered.encode("utf-8"))
+        catalog = PgpmPgpafCatalog.model_validate(
+            {
+                "meta": meta_raw["meta"],
+                "pgpaf_meta": meta_raw["pgpaf_meta"],
+                "pgpaf": parse_pgpaf_csv(pgpaf_text),
+                "pgpm": parse_pgpm_csv(pgpm_text),
+            }
+        )
+        rendered = render_pgpm_pgpaf_toml(catalog)
+        _write_bytes_nofollow(args.output, rendered.encode("utf-8"))
+    except ValidationError as exc:
+        parts = [
+            f"{'.'.join(str(p) for p in err.get('loc', ()))}: {err.get('msg', 'Inválido.')}"
+            for err in exc.errors(include_input=False, include_url=False)
+        ]
+        msg = "; ".join(parts) if parts else "Falha de validação."
+        print(f"ERRO [pgpm-pgpaf]: {msg}", file=sys.stderr)
+        return 1
+    except (ValueError, json.JSONDecodeError, csv.Error, KeyError) as exc:
+        print(f"ERRO [pgpm-pgpaf]: {exc}", file=sys.stderr)
+        return 1
+
     print(f"OK [pgpm-pgpaf]: pgpaf={len(catalog.pgpaf)} pgpm={len(catalog.pgpm)} -> {args.output}")
     return 0
 

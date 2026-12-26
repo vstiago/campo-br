@@ -181,6 +181,51 @@ def test_etl_cultivares_csv_json_dedupe_and_security(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="SHA-256"):
         consultar_cultivares("soja", "MT", local_dir=out_web)
 
+    # Rejeição de uncompressed_size_bytes divergente no loader Python
+    bad_uncomp_dir = tmp_path / "bad_uncomp"
+    bad_uncomp_dir.mkdir()
+    good_gz = gzip.compress(b"{}", compresslevel=9, mtime=0)
+    (bad_uncomp_dir / "cultivares-resumo.json.gz").write_bytes(good_gz)
+    bad_uncomp_man = {
+        "schema_version": "campo-br-cultivares-v1",
+        "status": "ok",
+        "gerado_em": "2026-12-26T10:00:00-03:00",
+        "fonte": "MAPA SISZARC (CC-BY)",
+        "license": "CC-BY",
+        "portal_url": "https://indicadores.agricultura.gov.br/zarc/index.htm",
+        "filename": "cultivares-resumo.json.gz",
+        "sha256": hashlib.sha256(good_gz).hexdigest().lower(),
+        "size_bytes": len(good_gz),
+        "uncompressed_size_bytes": 999,
+        "ufs_count": 0,
+        "culturas_count": 0,
+        "cultivares_count": 0,
+        "embedded_in_wheel": True,
+        "notas": [],
+    }
+    (bad_uncomp_dir / "cultivares-manifest.json").write_text(
+        json.dumps(bad_uncomp_man), encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="Tamanho descompactado inválido"):
+        consultar_cultivares("soja", "MT", local_dir=bad_uncomp_dir)
+
+    # ETL main() retorna 1 com stderr sanitizado em PII/JSON inválido (sem traceback)
+    bad_json = tmp_path / "bad.json"
+    bad_json.write_text("{invalido", encoding="utf-8")
+    assert (
+        cultivares_main(
+            [
+                "--input-json",
+                str(bad_json),
+                "--web-out-dir",
+                str(tmp_path / "err_web"),
+                "--pkg-data-dir",
+                str(tmp_path / "err_pkg"),
+            ]
+        )
+        == 1
+    )
+
     # Rejeição de symlink quebrado via O_NOFOLLOW
     dangling_dir = tmp_path / "dangling"
     dangling_dir.mkdir()
@@ -189,19 +234,33 @@ def test_etl_cultivares_csv_json_dedupe_and_security(tmp_path: Path) -> None:
         get_cultivares_manifest(local_dir=dangling_dir)
 
 
-def test_js_cultivares_loader_graceful_and_sha256_check() -> None:
+def _run_node_cultivares(js_code: str, payload: dict[str, Any]) -> dict[str, Any]:
     node = shutil.which("node")
     assert node is not None
-    man = json.loads(
+    proc = subprocess.run(
+        [node, "--input-type=module", "-e", js_code],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=ROOT,
+    )
+    out = json.loads(proc.stdout)
+    assert isinstance(out, dict)
+    return out
+
+
+def test_js_cultivares_loader_graceful_and_sha256_check(tmp_path: Path) -> None:
+    # (0) aguardando_coleta degrada graciosamente
+    man_wait = json.loads(
         (ROOT / "web" / "data" / "cultivares" / "cultivares-manifest.json").read_text(
             encoding="utf-8"
         )
     )
-    js_code = """
+    js_wait = """
     import fs from "node:fs";
     import { loadCultivaresManifest, loadCultivaresResumo } from "./web/js/catalogs.js";
-
-    const manifest = JSON.parse(fs.readFileSync(0, "utf8"));
+    const { manifest } = JSON.parse(fs.readFileSync(0, "utf8"));
     globalThis.fetch = async (url) => {
       if (String(url).endsWith("cultivares-manifest.json")) {
         return new Response(JSON.stringify(manifest), { status: 200 });
@@ -212,17 +271,152 @@ def test_js_cultivares_loader_graceful_and_sha256_check() -> None:
     const res = await loadCultivaresResumo();
     console.log(JSON.stringify({ status: m.status, keys: Object.keys(res.data) }));
     """
-    proc = subprocess.run(
-        [node, "--input-type=module", "-e", js_code],
-        input=json.dumps(man),
-        capture_output=True,
-        text=True,
-        check=True,
-        cwd=ROOT,
+    out_wait = _run_node_cultivares(js_wait, {"manifest": man_wait})
+    assert out_wait == {"status": "aguardando_coleta", "keys": []}
+
+    # Prepara artefato válido com status="ok"
+    index = {
+        "MT": {
+            "soja": [
+                {
+                    "cultura": "Soja",
+                    "uf": "MT",
+                    "grupo_ciclo": "Grupo I",
+                    "cultivar": "BRS 7380RR",
+                    "obtentor_mantenedor": "EMBRAPA",
+                    "portaria": "Portaria 101/2026",
+                    "safra": "2026/2027",
+                    "fonte": "MAPA SISZARC (CC-BY)",
+                }
+            ]
+        }
+    }
+    ok_dir = tmp_path / "js_cult_ok"
+    man_ok = write_cultivares_artifacts(
+        index,
+        pkg_data_dir=None,
+        web_out_dir=ok_dir,
+        gerado_em="2026-12-26T10:00:00-03:00",
+        status="ok",
     )
-    out = json.loads(proc.stdout)
-    assert out["status"] == "aguardando_coleta"
-    assert out["keys"] == []
+    valid_bytes = list((ok_dir / "cultivares-resumo.json.gz").read_bytes())
+
+    # (a) status="ok" com .json.gz real válido
+    js_ok = """
+    import fs from "node:fs";
+    import { loadCultivaresResumo } from "./web/js/catalogs.js";
+    const { manifest, validBytes } = JSON.parse(fs.readFileSync(0, "utf8"));
+    const goodArr = new Uint8Array(validBytes);
+    globalThis.fetch = async (url) => {
+      if (String(url).endsWith("cultivares-manifest.json")) {
+        return new Response(JSON.stringify(manifest), { status: 200 });
+      }
+      if (String(url).endsWith("cultivares-resumo.json.gz")) {
+        return new Response(goodArr, { status: 200 });
+      }
+      return new Response("", { status: 404 });
+    };
+    const res = await loadCultivaresResumo();
+    console.log(JSON.stringify({ status: res.manifest.status, mtSoja: res.data.MT.soja.length }));
+    """
+    out_ok = _run_node_cultivares(js_ok, {"manifest": man_ok, "validBytes": valid_bytes})
+    assert out_ok == {"status": "ok", "mtSoja": 1}
+
+    # (b) falha fechada por SHA-256 divergente
+    js_bad_err = """
+    import fs from "node:fs";
+    import { loadCultivaresResumo } from "./web/js/catalogs.js";
+    const { manifest, gzBytes } = JSON.parse(fs.readFileSync(0, "utf8"));
+    const arr = new Uint8Array(gzBytes);
+    globalThis.fetch = async (url) => {
+      if (String(url).endsWith("cultivares-manifest.json")) {
+        return new Response(JSON.stringify(manifest), { status: 200 });
+      }
+      if (String(url).endsWith("cultivares-resumo.json.gz")) {
+        return new Response(arr, { status: 200 });
+      }
+      return new Response("", { status: 404 });
+    };
+    try {
+      await loadCultivaresResumo();
+      console.log(JSON.stringify({ error: null }));
+    } catch (err) {
+      console.log(JSON.stringify({ error: String(err.message || err) }));
+    }
+    """
+    bad_sha_man = {**man_ok, "sha256": "0" * 64}
+    out_bad_sha = _run_node_cultivares(
+        js_bad_err, {"manifest": bad_sha_man, "gzBytes": valid_bytes}
+    )
+    assert out_bad_sha["error"] and "SHA-256" in out_bad_sha["error"]
+
+    # (c) falha fechada por size_bytes divergente
+    bad_size_man = {**man_ok, "size_bytes": len(valid_bytes) + 10}
+    out_bad_size = _run_node_cultivares(
+        js_bad_err, {"manifest": bad_size_man, "gzBytes": valid_bytes}
+    )
+    assert out_bad_size["error"] and "tamanho" in out_bad_size["error"].lower()
+
+    # (d) falha fechada por filename inválido (path traversal)
+    bad_name_man = {**man_ok, "filename": "../evil.json.gz"}
+    out_bad_name = _run_node_cultivares(
+        js_bad_err, {"manifest": bad_name_man, "gzBytes": valid_bytes}
+    )
+    assert out_bad_name["error"] and "inválido" in out_bad_name["error"].lower()
+
+    # (e) retry único cache: "no-store" quando cache local estiver corrompido
+    js_retry = """
+    import fs from "node:fs";
+    import { CULTIVARES_CACHE_NAME, loadCultivaresResumo } from "./web/js/catalogs.js";
+    const { manifest, validBytes } = JSON.parse(fs.readFileSync(0, "utf8"));
+    const goodArr = new Uint8Array(validBytes);
+    const badArr = new Uint8Array(goodArr);
+    badArr[badArr.length - 1] ^= 0xff;
+    let cachePutCount = 0;
+    const fetchCalls = [];
+    const store = new Map();
+    globalThis.caches = {
+      async open(name) {
+        return {
+          async match(url) {
+            if (name === CULTIVARES_CACHE_NAME && url.endsWith("cultivares-resumo.json.gz")) {
+              return new Response(store.get(url) ?? badArr, { status: 200 });
+            }
+            return undefined;
+          },
+          async put(url, resp) {
+            cachePutCount += 1;
+            store.set(url, new Uint8Array(await resp.arrayBuffer()));
+          },
+        };
+      },
+    };
+    globalThis.fetch = async (url, init) => {
+      const u = String(url);
+      fetchCalls.push({ url: u, cache: init?.cache ?? null });
+      if (u.endsWith("cultivares-manifest.json")) {
+        return new Response(JSON.stringify(manifest), { status: 200 });
+      }
+      if (u.endsWith("cultivares-resumo.json.gz")) {
+        return new Response(goodArr, { status: 200 });
+      }
+      return new Response("", { status: 404 });
+    };
+    const res = await loadCultivaresResumo();
+    console.log(JSON.stringify({
+      mtSoja: res.data.MT.soja.length,
+      cachePutCount,
+      fetchCalls,
+    }));
+    """
+    out_retry = _run_node_cultivares(js_retry, {"manifest": man_ok, "validBytes": valid_bytes})
+    assert out_retry["mtSoja"] == 1
+    assert out_retry["cachePutCount"] == 1
+    gz_calls = [
+        c for c in out_retry["fetchCalls"] if c["url"].endswith("cultivares-resumo.json.gz")
+    ]
+    assert len(gz_calls) == 1
+    assert gz_calls[0]["cache"] == "no-store"
 
 
 # ---------------------------------------------------------------------------
@@ -404,6 +598,63 @@ def test_pgpm_pgpaf_strict_validation_and_etl_roundtrip(tmp_path: Path) -> None:
     assert len(parsed["pgpm"]) == 1
     assert parsed["pgpaf"][0]["preco_garantia"] == "14.80"
 
+    # Bloqueio de path traversal em load_pgpm_pgpaf_params()
+    for bad_ver in (
+        "../../../pyproject",
+        "pgpm-pgpaf-2026-12/../x",
+        "../2026-12",
+        "",
+        "pgpm-pgpaf-2026-12.toml",
+    ):
+        with pytest.raises(ValueError, match="Versão PGPM/PGPAF inválida"):
+            load_pgpm_pgpaf_params(bad_ver)
+
+    bad_non_str: Any = 123
+    with pytest.raises(ValueError, match="Versão PGPM/PGPAF inválida"):
+        load_pgpm_pgpaf_params(bad_non_str)
+
+    # Rejeita PII em meta_json retornando exit code 1 sem traceback
+    pii_meta = tmp_path / "pii_meta.json"
+    pii_meta.write_text(
+        json.dumps(
+            {
+                "meta": {
+                    "version": "pgpm-pgpaf-fixture",
+                    "effective_from": "2026-12-10",
+                    "provisional": False,
+                    "description": "Contato 123.456.789-01",
+                    "legal_sources": ["DOU teste"],
+                },
+                "pgpaf_meta": {
+                    "portaria": "Portaria teste",
+                    "dou_publicacao": "DOU teste",
+                    "mes_referencia_precos": "2026-11",
+                    "vigencia_inicio": "2026-12-10",
+                    "vigencia_fim": "2027-01-09",
+                    "revoga": "Portaria anterior",
+                    "base_legal": "Decreto nº 5.996/2006",
+                    "provisional": False,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert (
+        pgpm_main(
+            [
+                "--pgpaf-csv",
+                str(pgpaf_csv),
+                "--pgpm-csv",
+                str(pgpm_csv),
+                "--meta-json",
+                str(pii_meta),
+                "--output",
+                str(tmp_path / "pii_out.toml"),
+            ]
+        )
+        == 1
+    )
+
     # Rejeita symlink
     sym_csv = tmp_path / "sym_pgpaf.csv"
     sym_csv.symlink_to(pgpaf_csv)
@@ -436,17 +687,29 @@ def test_agrofit_schema_auditor_allowlist_and_fail_closed(tmp_path: Path) -> Non
     for bad_col in (
         "DOSE",
         "DOSE_HA",
+        "DOSAGEM",
         "POSOLOGIA",
         "RECOMENDACAO_USO",
         "CARENCIA",
         "RECEITA_AGRONOMICA",
         "INTERVALO_SEGURANCA",
+        "MISTURA_TANQUE",
+        "BULA_TEXTO",
+        "VOLUME_CALDA",
+        "PERIODO_REENTRADA",
     ):
         bad_csv = tmp_path / f"bad_{bad_col}.csv"
         bad_csv.write_text(real_header.strip() + f";{bad_col}\n", encoding="utf-8")
         with pytest.raises(ValueError, match="proibida"):
             audit_agrofit_file(bad_csv)
         assert agrofit_main(["--csv", str(bad_csv)]) == 1
+
+    # Coluna duplicada falha fechado
+    dup_csv = tmp_path / "dup.csv"
+    dup_csv.write_text(real_header.strip() + ";SITUACAO\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="duplicada"):
+        audit_agrofit_file(dup_csv)
+    assert agrofit_main(["--csv", str(dup_csv)]) == 1
 
     # Coluna fora da allowlist mesmo sem token prescritivo também falha fechado
     extra_csv = tmp_path / "extra.csv"

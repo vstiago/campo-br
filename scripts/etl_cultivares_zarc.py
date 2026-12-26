@@ -332,8 +332,13 @@ def write_cultivares_artifacts(
             _safe_write_in_dir(pkg_data_dir, CULTIVARES_FILENAME, compressed)
             embedded_in_wheel = True
         else:
+            pkg_root = pkg_data_dir.resolve()
             pkg_data_path = pkg_data_dir / CULTIVARES_FILENAME
-            if pkg_data_path.exists() and not pkg_data_path.is_symlink():
+            if (
+                pkg_data_path.resolve().is_relative_to(pkg_root)
+                and pkg_data_path.exists()
+                and not pkg_data_path.is_symlink()
+            ):
                 pkg_data_path.unlink()
 
     culturas_unicas: set[str] = set()
@@ -401,30 +406,37 @@ def main(argv: list[str] | None = None) -> int:
     index: dict[str, dict[str, list[dict[str, str]]]] = {}
     status = "aguardando_coleta"
 
-    if args.input_csv is not None:
-        raw_bytes = _read_bytes_nofollow(args.input_csv)
-        index, unique_count, skipped = normalize_cultivares_csv(_decode_text(raw_bytes))
-        status = "ok" if unique_count > 0 else "aguardando_coleta"
-        print(
-            f"[cultivares] CSV lido: {unique_count} registros únicos, {skipped} ignorados/duplic.",
-            file=sys.stderr,
-        )
-    elif args.input_json is not None:
-        raw_bytes = _read_bytes_nofollow(args.input_json)
-        index, unique_count, skipped = normalize_cultivares_json(_decode_text(raw_bytes))
-        status = "ok" if unique_count > 0 else "aguardando_coleta"
-        print(
-            f"[cultivares] JSON lido: {unique_count} registros únicos, {skipped} ignorados/duplic.",
-            file=sys.stderr,
-        )
+    try:
+        if args.input_csv is not None:
+            raw_bytes = _read_bytes_nofollow(args.input_csv)
+            index, unique_count, skipped = normalize_cultivares_csv(_decode_text(raw_bytes))
+            status = "ok" if unique_count > 0 else "aguardando_coleta"
+            print(
+                f"[cultivares] CSV lido: {unique_count} registros únicos, "
+                f"{skipped} ignorados/duplic.",
+                file=sys.stderr,
+            )
+        elif args.input_json is not None:
+            raw_bytes = _read_bytes_nofollow(args.input_json)
+            index, unique_count, skipped = normalize_cultivares_json(_decode_text(raw_bytes))
+            status = "ok" if unique_count > 0 else "aguardando_coleta"
+            print(
+                f"[cultivares] JSON lido: {unique_count} registros únicos, "
+                f"{skipped} ignorados/duplic.",
+                file=sys.stderr,
+            )
 
-    manifest = write_cultivares_artifacts(
-        index,
-        pkg_data_dir=args.pkg_data_dir,
-        web_out_dir=args.web_out_dir,
-        gerado_em=gerado_em,
-        status=status,
-    )
+        manifest = write_cultivares_artifacts(
+            index,
+            pkg_data_dir=args.pkg_data_dir,
+            web_out_dir=args.web_out_dir,
+            gerado_em=gerado_em,
+            status=status,
+        )
+    except (ValueError, json.JSONDecodeError, csv.Error) as exc:
+        print(f"ERRO [cultivares]: {exc}", file=sys.stderr)
+        return 1
+
     print(
         f"OK [cultivares]: status={manifest['status']} ufs={manifest['ufs_count']} "
         f"culturas={manifest['culturas_count']} cultivares={manifest['cultivares_count']} "

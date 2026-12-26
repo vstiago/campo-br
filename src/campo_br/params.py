@@ -15,6 +15,7 @@ from pydantic import BeforeValidator, Field, StrictInt, model_validator
 from campo_br.models._base import StrictOutputModel, UfBrasil
 
 _CANONICAL_DECIMAL_RE = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
+_PGPM_PGPAF_VERSION_RE = re.compile(r"pgpm-pgpaf-\d{4}-\d{2}")
 
 
 def _parse_strict_decimal(value: object) -> Decimal:
@@ -520,10 +521,12 @@ class PgpmPgpafCatalog(StrictOutputModel):
 @lru_cache(maxsize=4)
 def load_pgpm_pgpaf_params(version: str = "pgpm-pgpaf-2026-12") -> PgpmPgpafCatalog:
     """Carrega o catálogo oficial PGPM/PGPAF a partir de ``campo_br.data``."""
+    if not isinstance(version, str) or _PGPM_PGPAF_VERSION_RE.fullmatch(version) is None:
+        raise ValueError("Versão PGPM/PGPAF inválida.")
     filename = f"{version}.toml"
     entry = files("campo_br.data").joinpath(filename)
     if not entry.is_file():
-        raise FileNotFoundError(f"Tabela PGPM/PGPAF não encontrada: {filename!r}.")
+        raise FileNotFoundError("Tabela PGPM/PGPAF não encontrada.")
     raw = tomllib.loads(entry.read_text(encoding="utf-8"))
     return PgpmPgpafCatalog.model_validate(raw)
 

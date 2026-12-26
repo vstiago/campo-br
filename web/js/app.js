@@ -648,6 +648,7 @@ function buildPanelZarc() {
       resultBox.appendChild(cultivaresBox);
       const cultQuery = String(fd.get("cultura") || "")
         .trim()
+        .replace(/\s+/g, " ")
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "")
         .toLowerCase();
@@ -691,6 +692,14 @@ function buildPanelZarc() {
               ),
             ),
           );
+          if (matches.length > 8) {
+            cultivaresBox.appendChild(
+              el("p", {
+                className: "small-muted",
+                text: `(e mais ${matches.length - 8} registro(s))`,
+              }),
+            );
+          }
         })
         .catch(() => {
           cultivaresBox.remove();

@@ -20,6 +20,7 @@ from campo_br.core.zero_pii import (
     assert_no_pii_in_mapping,
     detect_pii_in_string,
 )
+from campo_br.mcp_server import CultivaresZarcConsultaInput
 from campo_br.models.calendario_campo import CalendarioCampoInput
 from campo_br.models.credito_safra import CreditoSafraInput
 from campo_br.models.funrural import FunruralInput
@@ -337,6 +338,11 @@ MODEL_BASE_PAYLOADS: list[tuple[str, type[Any], dict[str, Any]]] = [
         "PnaePaaInput",
         PnaePaaInput,
         {"perfil_fornecedor": "individual", "uf": "MG"},
+    ),
+    (
+        "CultivaresZarcConsultaInput",
+        CultivaresZarcConsultaInput,
+        {"cultura": "soja", "uf": "MT"},
     ),
 ]
 

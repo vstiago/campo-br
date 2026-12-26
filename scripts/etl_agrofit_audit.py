@@ -43,12 +43,17 @@ ALLOWED_AGROFIT_COLUMNS: frozenset[str] = frozenset(
 
 FORBIDDEN_COLUMN_TOKENS: tuple[str, ...] = (
     "DOSE",
+    "DOSAGEM",
     "POSOLOGIA",
     "RECOMENDACAO",
     "CARENCIA",
     "RECEITA",
     "INTERVALO_SEGURANCA",
     "INTERVALO_DE_SEGURANCA",
+    "MISTURA",
+    "BULA",
+    "CALDA",
+    "REENTRADA",
 )
 
 MAX_HEADER_READ_BYTES = 1024 * 1024
@@ -90,6 +95,16 @@ def audit_agrofit_header(header_line_or_csv: str) -> dict[str, Any]:
     columns = [_normalize_col(col) for col in raw_columns if col.strip()]
     if not columns:
         raise ValueError("Nenhuma coluna encontrada no cabeçalho CSV AGROFIT.")
+
+    seen: set[str] = set()
+    duplicates: list[str] = []
+    for col in columns:
+        if col in seen:
+            duplicates.append(col)
+        seen.add(col)
+    if duplicates:
+        dup_list = ", ".join(sorted(set(duplicates)))
+        raise ValueError(f"Coluna(s) duplicada(s) no cabeçalho CSV AGROFIT: {dup_list}.")
 
     forbidden_hits: list[str] = []
     for col in columns:
