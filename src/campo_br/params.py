@@ -506,6 +506,47 @@ class RenegociacaoCreditoParams(StrictOutputModel):
     legal_basis: str = Field(min_length=1)
 
 
+class RomaneioGraosCulturaParams(StrictOutputModel):
+    """Padrões referenciais de classificação vegetal MAPA por cultura (Lei nº 9.972/2000)."""
+
+    codigo: Literal["soja", "milho", "arroz", "feijao", "trigo"]
+    nome: str = Field(min_length=1)
+    norma: str = Field(min_length=1)
+    url_oficial: str = Field(min_length=1)
+    referencia_tipo: str = Field(min_length=1)
+    umidade_base_pct: StrictDecimal = Field(ge=0, lt=100)
+    impureza_base_pct: StrictDecimal = Field(ge=0, le=100)
+    avariados_base_pct: StrictDecimal = Field(ge=0, le=100)
+    ardidos_max_pct: StrictDecimal | None = Field(default=None, ge=0, le=100)
+    esverdeados_max_pct: StrictDecimal | None = Field(default=None, ge=0, le=100)
+    quebrados_max_pct: StrictDecimal | None = Field(default=None, ge=0, le=100)
+    provisional: bool
+    observacao: str = Field(min_length=1)
+
+
+class RomaneioGraosParams(StrictOutputModel):
+    """Parâmetros normativos para conferência de romaneio e desconto de grãos."""
+
+    saca_kg: StrictDecimal = Field(gt=0)
+    quebra_tecnica_padrao_mensal_pct: StrictDecimal = Field(ge=0, lt=100)
+    tolerancia_conferencia_kg: StrictDecimal = Field(ge=0)
+    nota_formula_umidade: str = Field(min_length=1)
+    nota_quebra_tecnica: str = Field(min_length=1)
+    culturas: list[RomaneioGraosCulturaParams] = Field(min_length=5, max_length=5)
+    provisional: bool
+    legal_basis: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _validate_culturas_unicas(self) -> RomaneioGraosParams:
+        codigos = [c.codigo for c in self.culturas]
+        if len(codigos) != len(set(codigos)):
+            raise ValueError("Códigos de culturas em romaneio_graos devem ser únicos.")
+        expected = {"soja", "milho", "arroz", "feijao", "trigo"}
+        if set(codigos) != expected:
+            raise ValueError(f"romaneio_graos.culturas deve conter exatamente {sorted(expected)}.")
+        return self
+
+
 class StatutoryParams(StrictOutputModel):
     """Conjunto completo e imutável de parâmetros normativos de uma versão."""
 
@@ -526,6 +567,7 @@ class StatutoryParams(StrictOutputModel):
     contratos_agrarios: ContratosAgrariosParams
     pj_rural: PjRuralParams
     renegociacao_credito: RenegociacaoCreditoParams
+    romaneio_graos: RomaneioGraosParams
 
 
 class PgpaFMeta(StrictOutputModel):
@@ -740,6 +782,8 @@ __all__ = [
     "ProagroParams",
     "ReformaRuralParams",
     "RenegociacaoCreditoParams",
+    "RomaneioGraosCulturaParams",
+    "RomaneioGraosParams",
     "SalarioMinimoParams",
     "SeguradoEspecialParams",
     "StatutoryParams",

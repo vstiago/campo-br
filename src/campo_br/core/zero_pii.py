@@ -76,6 +76,20 @@ PROHIBITED_PII_KEYS: frozenset[str] = frozenset(
         "talao_produtor",
         "codigo_barras",
         "linha_digitavel",
+        # Transporte, armazenagem e identificação de carga/romaneio
+        "placa",
+        "placa_veiculo",
+        "placa_caminhao",
+        "motorista",
+        "nome_motorista",
+        "cerealista",
+        "nome_cerealista",
+        "armazem_cnpj",
+        "cnpj_armazem",
+        "romaneio_numero",
+        "numero_romaneio",
+        "fazenda",
+        "nome_fazenda",
         # Identificadores fundiários e cadastrais rurais
         "car",
         "codigo_car",
@@ -205,6 +219,10 @@ _PROHIBITED_KEY_TOKENS: frozenset[str] = frozenset(
         "titular",
         "arrendatario",
         "conjuge",
+        "placa",
+        "motorista",
+        "cerealista",
+        "fazenda",
     }
 )
 
