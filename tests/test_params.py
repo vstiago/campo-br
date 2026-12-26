@@ -520,6 +520,20 @@ def test_strict_decimal_and_immutability() -> None:
     arroz = next(c for c in rg.culturas if c.codigo == "arroz")
     assert arroz.provisional is True
 
+    pec = params.pecuaria
+    assert pec.ua_referencia_kg == Decimal("450.00")
+    assert pec.arroba_kg == Decimal("15.00")
+    assert pec.dias_mes_leite == 30
+    assert pec.fator_itr_grande_porte == Decimal("1.00")
+    assert pec.fator_itr_medio_porte == Decimal("0.25")
+    assert pec.limiar_dispensa_amazonia_ocidental_pantanal_ha == Decimal("1000.00")
+    assert pec.limiar_dispensa_amazonia_oriental_semiarido_ha == Decimal("500.00")
+    assert pec.limiar_dispensa_demais_ha == Decimal("200.00")
+    assert pec.provisional is True
+    assert len(pec.categorias) == 8
+    assert {z.codigo for z in pec.zonas_pecuaria} == {"zp1", "zp2", "zp3", "zp4", "zp5"}
+    assert all(z.provisional is True for z in pec.zonas_pecuaria)
+
 
 def _assert_no_floats(node: object) -> None:
     assert not isinstance(node, float), f"JSON não deve conter float: {node!r}"

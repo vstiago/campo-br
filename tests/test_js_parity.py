@@ -21,6 +21,7 @@ from campo_br.models.credito_safra import CreditoSafraInput
 from campo_br.models.funrural import FunruralInput
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput
 from campo_br.models.municipio import MunicipioAgro
+from campo_br.models.pecuaria import PecuariaInput
 from campo_br.models.pf_vs_pj_rural import PfVsPjRuralInput
 from campo_br.models.pgpm_pgpaf import PgpmPgpafInput
 from campo_br.models.pnae_paa import PnaePaaInput
@@ -37,6 +38,7 @@ from campo_br.rules.contratos_agrarios import analisar_contrato_agrario
 from campo_br.rules.credito_safra import calcular_credito_safra
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
+from campo_br.rules.pecuaria import calcular_pecuaria
 from campo_br.rules.pf_vs_pj_rural import comparar_pf_vs_pj_rural
 from campo_br.rules.pgpm_pgpaf import simular_pgpm_pgpaf
 from campo_br.rules.pnae_paa import simular_pnae_paa
@@ -2642,6 +2644,138 @@ def test_romaneio_graos_js_strict_validation() -> None:
         for (const [name, inp] of payload.cases) {
           try {
             conferirRomaneioGraos(inp, params);
+            out[name] = { rejected: false };
+          } catch (err) {
+            out[name] = { rejected: true, msg: String(err?.message ?? err) };
+          }
+        }
+        console.log(JSON.stringify(out));
+        """,
+        {"cases": invalid_cases},
+    )
+    for name, _ in invalid_cases:
+        assert results[name]["rejected"] is True, f"JS deveria ter rejeitado '{name}'"
+
+
+def test_pecuaria_js_python_full_parity() -> None:
+    cases: list[dict[str, Any]] = [
+        {
+            "code_muni": 5107925,  # Sorriso/MT (Amazônia Oriental, 500 ha)
+            "area_total_imovel_ha": "600.00",
+            "area_pastagem_ha": "400.00",
+            "area_outras_utilizadas_ha": "50.00",
+            "area_aproveitavel_total_ha": "500.00",
+            "vtn_total_brl": "3000000.00",
+            "zona_pecuaria": "zp3",
+            "touros": 2,
+            "vacas": 60,
+            "bois_terminacao": 20,
+            "novilhos_recria": 10,
+            "bezerros": 15,
+            "equinos": 3,
+            "bubalinos": 2,
+            "ovinos_caprinos": 20,
+            "boi_gordo": {
+                "quantidade_cabecas_venda": 20,
+                "peso_vivo_medio_kg": "540.00",
+                "quebra_transporte_pct": "3.00",
+                "rendimento_carcaca_pct": "52.00",
+                "preco_arroba_brl": "320.00",
+                "custo_total_lote_brl": "90000.00",
+            },
+            "leite": {
+                "producao_diaria_litros": "500.00",
+                "custo_por_litro_brl": "1.80",
+                "preco_recebido_litro_brl": "2.50",
+                "custo_fixo_mensal_brl": "4200.00",
+            },
+            "competencia": "2026-12",
+        },
+        {
+            "code_muni": 1302603,  # Manaus/AM (Amazônia Ocidental, 1.000 ha)
+            "area_total_imovel_ha": "999.99",
+            "area_pastagem_ha": "400.00",
+            "vacas": 10,
+            "zona_pecuaria": "zp1",
+            "competencia": "2027-01",
+        },
+        {
+            "regiao_itr": "demais",
+            "area_total_imovel_ha": "300.00",
+            "area_pastagem_ha": "200.00",
+            "area_aproveitavel_total_ha": "250.00",
+            "area_tributavel_ha": "280.00",
+            "vtn_total_brl": "1500000.00",
+            "indice_lotacao_override_cab_ha": "0.40",
+            "vacas": 50,
+            "leite": {
+                "producao_diaria_litros": "200.00",
+                "custo_por_litro_brl": "2.50",
+                "preco_recebido_litro_brl": "2.20",
+                "custo_fixo_mensal_brl": "3000.00",
+            },
+            "competencia": "2026-12",
+        },
+        {
+            "area_pastagem_ha": "120.50",
+            "ovinos_caprinos": 40,
+            "competencia": "2026-12",
+        },
+    ]
+    munis_by_code = {
+        str(c["code_muni"]): _muni_to_js(get_municipio(c["code_muni"]))
+        for c in cases
+        if "code_muni" in c
+    }
+    js_outputs = _run_node(
+        """
+        import fs from "node:fs";
+        import { calcularPecuaria } from "./web/js/pecuaria.js";
+        const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+        const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+        const out = payload.cases.map((c) => {
+          const muni = c.code_muni != null ? payload.munis[String(c.code_muni)] : null;
+          return calcularPecuaria(c, params, muni);
+        });
+        console.log(JSON.stringify(out));
+        """,
+        {"cases": cases, "munis": munis_by_code},
+    )
+    for case, js_out in zip(cases, js_outputs, strict=True):
+        py_out = calcular_pecuaria(PecuariaInput.model_validate(case)).model_dump(mode="json")
+        assert js_out == py_out
+
+
+def test_pecuaria_js_strict_validation() -> None:
+    base: dict[str, Any] = {"area_pastagem_ha": "100.00", "vacas": 10}
+    invalid_cases: list[tuple[str, dict[str, Any]]] = [
+        ("float_area", {"area_pastagem_ha": 100.5}),
+        ("bool_vacas", {**base, "vacas": True}),
+        ("neg_vacas", {**base, "vacas": -1}),
+        ("str_vacas", {**base, "vacas": "10"}),
+        ("bad_zona", {**base, "zona_pecuaria": "zp9"}),
+        ("bad_regiao", {**base, "regiao_itr": "sul"}),
+        ("override_gt_20", {**base, "indice_lotacao_override_cab_ha": "20.01"}),
+        ("area_gt_aprov", {**base, "area_aproveitavel_total_ha": "50.00"}),
+        ("extra_field", {**base, "extra": "x"}),
+        ("pii_sisbov", {**base, "sisbov": "1234567890"}),
+        ("pii_brinco", {**base, "brinco": "B-001"}),
+        ("pii_numero_brinco", {**base, "numero_brinco": "9988"}),
+        ("pii_gta", {**base, "gta": "GTA-123"}),
+        ("pii_numero_gta", {**base, "numero_gta": "12345"}),
+        ("pii_ie", {**base, "inscricao_estadual": "123456"}),
+        ("pii_ie_produtor", {**base, "ie_produtor": "987654"}),
+    ]
+    results = _run_node(
+        """
+        import fs from "node:fs";
+        import { calcularPecuaria } from "./web/js/pecuaria.js";
+        const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+        const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+        const out = {};
+        for (const [name, inp] of payload.cases) {
+          try {
+            calcularPecuaria(inp, params, null);
             out[name] = { rejected: false };
           } catch (err) {
             out[name] = { rejected: true, msg: String(err?.message ?? err) };

@@ -26,6 +26,7 @@ from campo_br.models.contratos_agrarios import ContratoAgrarioInput
 from campo_br.models.credito_safra import CreditoSafraInput
 from campo_br.models.funrural import FunruralInput
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput
+from campo_br.models.pecuaria import PecuariaInput
 from campo_br.models.pf_vs_pj_rural import PfVsPjRuralInput
 from campo_br.models.pgpm_pgpaf import PgpmPgpafInput
 from campo_br.models.pnae_paa import PnaePaaInput
@@ -669,6 +670,7 @@ def test_pf_vs_pj_rural_html_citizen_language() -> None:
         "web/pf-vs-pj-rural/index.html",
         "web/renegociacao-credito/index.html",
         "web/romaneio-graos/index.html",
+        "web/pecuaria/index.html",
     ):
         html = (root / rel).read_text(encoding="utf-8")
         assert "Zero-PII" not in html, f"Jargão técnico 'Zero-PII' visível em {rel}"
@@ -714,3 +716,20 @@ def test_romaneio_graos_zero_pii_model_guard() -> None:
     ):
         with pytest.raises(ValidationError):
             RomaneioGraosInput.model_validate({**base, bad_key: bad_val})
+
+
+def test_pecuaria_zero_pii_model_guard() -> None:
+    base = {"area_pastagem_ha": "100.00", "vacas": 20}
+    for bad_key, bad_val in (
+        ("sisbov", "076000012345678"),
+        ("brinco", "BR-12345"),
+        ("numero_brinco", "123456"),
+        ("gta", "GTA-2026-0001"),
+        ("numero_gta", "999888"),
+        ("inscricao_estadual", "123456789"),
+        ("ie_produtor", "987654321"),
+        ("cpf", "123.456.789-01"),
+        ("codigo_car", "MT-5107925-1A2B3C4D5E6F78901234567890ABCDEF"),
+    ):
+        with pytest.raises(ValidationError):
+            PecuariaInput.model_validate({**base, bad_key: bad_val})
