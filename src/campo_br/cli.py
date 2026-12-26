@@ -8,6 +8,7 @@ import re
 import sys
 from collections.abc import Callable
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -33,6 +34,7 @@ from campo_br.models.contratos_agrarios import ContratoAgrarioInput, ContratoAgr
 from campo_br.models.credito_safra import CreditoSafraInput, CreditoSafraResult
 from campo_br.models.funrural import FunruralInput, FunruralResult
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput, IrpfLcdprResult
+from campo_br.models.pecuaria import PecuariaInput, PecuariaResult
 from campo_br.models.pf_vs_pj_rural import PfVsPjRuralInput, PfVsPjRuralResult
 from campo_br.models.pgpm_pgpaf import PgpmPgpafInput, PgpmPgpafResult
 from campo_br.models.pnae_paa import PnaePaaInput, PnaePaaResult
@@ -53,6 +55,7 @@ from campo_br.rules.contratos_agrarios import analisar_contrato_agrario
 from campo_br.rules.credito_safra import calcular_credito_safra
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
+from campo_br.rules.pecuaria import calcular_pecuaria
 from campo_br.rules.pf_vs_pj_rural import comparar_pf_vs_pj_rural
 from campo_br.rules.pgpm_pgpaf import simular_pgpm_pgpaf
 from campo_br.rules.pnae_paa import simular_pnae_paa
@@ -2192,6 +2195,247 @@ def cmd_romaneio_graos(
             _emit_json(res)
         else:
             _render_romaneio_graos(res)
+
+    _run_safe(_exec)
+
+
+def _render_pecuaria(res: PecuariaResult) -> None:
+    muni_lbl = (
+        f" — {res.municipio_nome}/{res.municipio_uf} (IBGE {res.code_muni})"
+        if res.municipio_nome is not None
+        else ""
+    )
+    click.echo(
+        f"Pecuária (Corte & Leite) + Lotação ITR{muni_lbl} "
+        f"[v{res.versao_parametros}{' - provisório' if res.provisional else ''}]"
+    )
+    click.echo("-" * 72)
+    click.echo(
+        f"Rebanho total: {res.cabecas_totais} cabeças "
+        f"(grande porte: {res.cabecas_grande_porte} | médio porte: {res.cabecas_medio_porte})"
+    )
+    click.echo(
+        f"Manejo (Embrapa, 1 UA = {format(res.ua_referencia_kg, 'f').replace('.', ',')} kg PV): "
+        f"{format(res.ua_total, 'f').replace('.', ',')} UA | "
+        f"{format(res.ua_por_ha, 'f').replace('.', ',')} UA/ha"
+    )
+    click.echo(
+        f"ITR (IN SRF 256/2002): "
+        f"{format(res.cabecas_ajustadas_itr, 'f').replace('.', ',')} cab. ajustadas | "
+        f"{format(res.lotacao_itr_cab_ha, 'f').replace('.', ',')} cab. ajust./ha"
+    )
+    lot = res.lotacao_itr
+    click.echo(f"\nRegra de lotação mínima do ITR ({lot.regiao_itr}):")
+    click.echo(f"  - {lot.motivo_enquadramento}")
+    click.echo(
+        f"  - Índice mínimo ({lot.indice_origem}): "
+        f"{format(lot.indice_lotacao_minimo_cab_ha, 'f').replace('.', ',')} cab. ajust./ha"
+    )
+    click.echo(
+        f"  - Pastagem declarada: "
+        f"{format(lot.area_pastagem_declarada_ha, 'f').replace('.', ',')} ha | "
+        f"Calculada: {format(lot.area_pastagem_calculada_ha, 'f').replace('.', ',')} ha | "
+        f"Aceita no ITR: {format(lot.area_pastagem_aceita_itr_ha, 'f').replace('.', ',')} ha"
+    )
+    if lot.excedente_pastagem_nao_aceita_ha > Decimal("0"):
+        click.echo(
+            "  - Pastagem não aceita: "
+            f"{format(lot.excedente_pastagem_nao_aceita_ha, 'f').replace('.', ',')} ha"
+        )
+    if res.impacto_gu_itr is not None:
+        imp = res.impacto_gu_itr
+        click.echo("\nImpacto no Grau de Utilização (GU) / ITR:")
+        click.echo(
+            f"  - GU declarado: {format(imp.gu_declarado_pct, 'f').replace('.', ',')}% "
+            f"(faixa {imp.faixa_gu_declarada}) -> GU aceito: "
+            f"{format(imp.gu_aceito_itr_pct, 'f').replace('.', ',')}% "
+            f"(faixa {imp.faixa_gu_aceita_itr})"
+        )
+        if (
+            imp.aliquota_itr_declarada_pct is not None
+            and imp.aliquota_itr_aceita_itr_pct is not None
+        ):
+            click.echo(
+                f"  - Alíquota ITR: "
+                f"{format(imp.aliquota_itr_declarada_pct, 'f').replace('.', ',')}% -> "
+                f"{format(imp.aliquota_itr_aceita_itr_pct, 'f').replace('.', ',')}%"
+            )
+        if imp.impacto_itr_brl is not None and imp.itr_declarado_estimado_brl is not None:
+            click.echo(
+                f"  - ITR estimado: {format_brl(imp.itr_declarado_estimado_brl)} -> "
+                f"{format_brl(imp.itr_aceito_estimado_brl or Decimal('0'))} "
+                f"(impacto: {format_brl(imp.impacto_itr_brl)})"
+            )
+    if res.boi_gordo is not None:
+        bg = res.boi_gordo
+        click.echo("\nBoi Gordo (@ = 15 kg de carcaça):")
+        click.echo(
+            f"  - Lote: {bg.quantidade_cabecas_venda} cab. | "
+            f"Peso pós-quebra: {format(bg.peso_vivo_pos_quebra_kg, 'f').replace('.', ',')} kg | "
+            f"Carcaça: {format(bg.peso_carcaca_kg, 'f').replace('.', ',')} kg"
+        )
+        click.echo(
+            f"  - Arrobas líquidas: {format(bg.arrobas_liquidas_cab, 'f').replace('.', ',')} @/cab "
+            f"| Total: {format(bg.arrobas_liquidas_lote, 'f').replace('.', ',')} @"
+        )
+        click.echo(f"  - Receita bruta do lote: {format_brl(bg.receita_bruta_lote_brl)}")
+        if bg.margem_lote_brl is not None:
+            click.echo(f"  - Margem do lote: {format_brl(bg.margem_lote_brl)}")
+        if bg.arrobas_por_ha is not None:
+            click.echo(
+                f"  - Produtividade: {format(bg.arrobas_por_ha, 'f').replace('.', ',')} @/ha | "
+                f"Receita/ha: {format_brl(bg.receita_por_ha_brl or Decimal('0'))}"
+            )
+    if res.leite is not None:
+        lt = res.leite
+        click.echo(f"\nPecuária Leiteira (base {lt.dias_mes_base} dias/mês):")
+        click.echo(
+            f"  - Produção mensal: {format(lt.producao_mensal_litros, 'f').replace('.', ',')} L | "
+            f"Margem unitária: {format_brl(lt.margem_unitaria_litro_brl)}/L"
+        )
+        click.echo(
+            f"  - Receita mensal: {format_brl(lt.receita_mensal_brl)} | "
+            f"Margem mensal: {format_brl(lt.margem_mensal_brl)}"
+        )
+        if lt.ponto_equilibrio_litros_dia is not None:
+            click.echo(
+                "  - Ponto de equilíbrio: "
+                f"{format(lt.ponto_equilibrio_litros_dia, 'f').replace('.', ',')} L/dia"
+            )
+    if res.alertas:
+        click.echo("\nAlertas:")
+        for a in res.alertas:
+            click.echo(f"  * {a}")
+    click.echo(f"\nAviso: {res.aviso_legal}")
+
+
+@main.command(
+    "pecuaria",
+    help="Calcula UA/ha, lotação mínima do ITR (IN SRF 256/2002), boi gordo e leite.",
+)
+@click.option("--codigo-ibge", default=None, type=str, help="Código IBGE municipal (7 dígitos).")
+@click.option(
+    "--regiao-itr",
+    default=None,
+    type=click.Choice(["amazonia_ocidental_pantanal", "amazonia_oriental_semiarido", "demais"]),
+    help="Região de dispensa do ITR caso omita --codigo-ibge.",
+)
+@click.option("--area-total", default=None, type=str, help="Área total do imóvel (ha).")
+@click.option("--area-pastagem", required=True, type=str, help="Área de pastagem (ha).")
+@click.option("--area-outras", default="0.00", type=str, show_default=True)
+@click.option("--area-aproveitavel", default=None, type=str, help="Área aproveitável total (ha).")
+@click.option("--area-tributavel", default=None, type=str, help="Área tributável total (ha).")
+@click.option("--vtn-total", default=None, type=str, help="VTN total do imóvel (R$).")
+@click.option(
+    "--zona-pecuaria",
+    default="zp3",
+    type=click.Choice(["zp1", "zp2", "zp3", "zp4", "zp5"]),
+    show_default=True,
+)
+@click.option("--indice-override", default=None, type=str, help="Índice oficial Anexo I (cab/ha).")
+@click.option("--touros", default=0, type=int, show_default=True)
+@click.option("--vacas", default=0, type=int, show_default=True)
+@click.option("--bois-terminacao", default=0, type=int, show_default=True)
+@click.option("--novilhos-recria", default=0, type=int, show_default=True)
+@click.option("--bezerros", default=0, type=int, show_default=True)
+@click.option("--equinos", default=0, type=int, show_default=True)
+@click.option("--bubalinos", default=0, type=int, show_default=True)
+@click.option("--ovinos-caprinos", default=0, type=int, show_default=True)
+@click.option("--boi-qtd", default=None, type=int, help="Qtd. cabeças no lote de boi gordo.")
+@click.option("--boi-peso-vivo", default=None, type=str, help="Peso vivo médio (kg).")
+@click.option("--boi-quebra-pct", default="0.00", type=str, show_default=True)
+@click.option("--boi-rendimento-pct", default=None, type=str, help="Rendimento de carcaça (%).")
+@click.option("--boi-preco-arroba", default=None, type=str, help="Preço da arroba (R$).")
+@click.option("--boi-custo-lote", default=None, type=str, help="Custo total do lote (R$).")
+@click.option("--leite-litros-dia", default=None, type=str, help="Produção diária (L/dia).")
+@click.option("--leite-custo-litro", default=None, type=str, help="Custo por litro (R$).")
+@click.option("--leite-preco-litro", default=None, type=str, help="Preço recebido/litro (R$).")
+@click.option("--leite-custo-fixo", default=None, type=str, help="Custo fixo mensal (R$).")
+@click.option(
+    "--competencia",
+    default=None,
+    type=click.Choice(["2026-12", "2027-01"]),
+    help="Competência normativa opcional.",
+)
+@click.option("--json", "as_json", is_flag=True, help="Emite saída JSON exata.")
+def cmd_pecuaria(
+    codigo_ibge: str | None,
+    regiao_itr: str | None,
+    area_total: str | None,
+    area_pastagem: str,
+    area_outras: str,
+    area_aproveitavel: str | None,
+    area_tributavel: str | None,
+    vtn_total: str | None,
+    zona_pecuaria: str,
+    indice_override: str | None,
+    touros: int,
+    vacas: int,
+    bois_terminacao: int,
+    novilhos_recria: int,
+    bezerros: int,
+    equinos: int,
+    bubalinos: int,
+    ovinos_caprinos: int,
+    boi_qtd: int | None,
+    boi_peso_vivo: str | None,
+    boi_quebra_pct: str,
+    boi_rendimento_pct: str | None,
+    boi_preco_arroba: str | None,
+    boi_custo_lote: str | None,
+    leite_litros_dia: str | None,
+    leite_custo_litro: str | None,
+    leite_preco_litro: str | None,
+    leite_custo_fixo: str | None,
+    competencia: str | None,
+    as_json: bool,
+) -> None:
+    def _exec() -> None:
+        raw: dict[str, Any] = {
+            "code_muni": int(codigo_ibge) if codigo_ibge is not None else None,
+            "regiao_itr": regiao_itr,
+            "area_total_imovel_ha": area_total,
+            "area_pastagem_ha": area_pastagem,
+            "area_outras_utilizadas_ha": area_outras,
+            "area_aproveitavel_total_ha": area_aproveitavel,
+            "area_tributavel_ha": area_tributavel,
+            "vtn_total_brl": vtn_total,
+            "zona_pecuaria": zona_pecuaria,
+            "indice_lotacao_override_cab_ha": indice_override,
+            "touros": touros,
+            "vacas": vacas,
+            "bois_terminacao": bois_terminacao,
+            "novilhos_recria": novilhos_recria,
+            "bezerros": bezerros,
+            "equinos": equinos,
+            "bubalinos": bubalinos,
+            "ovinos_caprinos": ovinos_caprinos,
+            "competencia": competencia,
+        }
+        if any(
+            v is not None for v in (boi_qtd, boi_peso_vivo, boi_rendimento_pct, boi_preco_arroba)
+        ):
+            raw["boi_gordo"] = {
+                "quantidade_cabecas_venda": boi_qtd if boi_qtd is not None else 0,
+                "peso_vivo_medio_kg": boi_peso_vivo,
+                "quebra_transporte_pct": boi_quebra_pct,
+                "rendimento_carcaca_pct": boi_rendimento_pct,
+                "preco_arroba_brl": boi_preco_arroba,
+                "custo_total_lote_brl": boi_custo_lote,
+            }
+        if any(v is not None for v in (leite_litros_dia, leite_custo_litro, leite_preco_litro)):
+            raw["leite"] = {
+                "producao_diaria_litros": leite_litros_dia,
+                "custo_por_litro_brl": leite_custo_litro,
+                "preco_recebido_litro_brl": leite_preco_litro,
+                "custo_fixo_mensal_brl": leite_custo_fixo,
+            }
+        payload = PecuariaInput.model_validate(raw)
+        res = calcular_pecuaria(payload, version_or_date=competencia)
+        if as_json:
+            _emit_json(res)
+        else:
+            _render_pecuaria(res)
 
     _run_safe(_exec)
 

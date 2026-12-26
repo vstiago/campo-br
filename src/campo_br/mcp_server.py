@@ -32,6 +32,7 @@ from campo_br.models.contratos_agrarios import ContratoAgrarioInput
 from campo_br.models.credito_safra import CreditoSafraInput
 from campo_br.models.funrural import FunruralInput
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput
+from campo_br.models.pecuaria import PecuariaInput
 from campo_br.models.pf_vs_pj_rural import PfVsPjRuralInput
 from campo_br.models.pgpm_pgpaf import PgpmPgpafInput
 from campo_br.models.pnae_paa import PnaePaaInput
@@ -51,6 +52,7 @@ from campo_br.rules.contratos_agrarios import (
 from campo_br.rules.credito_safra import calcular_credito_safra
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
+from campo_br.rules.pecuaria import calcular_pecuaria as _calcular_pecuaria
 from campo_br.rules.pf_vs_pj_rural import comparar_pf_vs_pj_rural as _comparar_pf_vs_pj_rural
 from campo_br.rules.pgpm_pgpaf import simular_pgpm_pgpaf as _simular_pgpm_pgpaf
 from campo_br.rules.pnae_paa import simular_pnae_paa as _simular_pnae_paa
@@ -103,6 +105,7 @@ MCP_TOOL_NAMES: tuple[str, ...] = (
     "comparar_pf_vs_pj_rural",
     "avaliar_renegociacao_credito",
     "conferir_romaneio_graos",
+    "calcular_pecuaria",
     "consultar_vtn_municipio",
     "consultar_sisser_municipio",
     "consultar_cultivares_zarc",
@@ -130,7 +133,7 @@ _INSTRUCTIONS = (
     "monetários em string decimal exata, categorias e flags booleanas). NUNCA envie CPF, CNPJ, "
     "código CAR, CCIR, NIRF/CIB, número de CAF/DAP, matrícula, chave NF-e/NFP-e, dados bancários, "
     "nome ou coordenadas exatas de propriedade privada - entradas com PII são rejeitadas sem ecoar "
-    "o dado. Todas as 22 tools operam estritamente offline (`openWorldHint=false`) com saídas "
+    "o dado. Todas as 23 tools operam estritamente offline (`openWorldHint=false`) com saídas "
     "decimais exatas em string e citações legais. Resultados são informativos/educacionais e não "
     "substituem agrônomo, contador rural, EMATER/ATER ou instituição financeira."
 )
@@ -882,6 +885,23 @@ def create_mcp_server(
         """
         try:
             return _conferir_romaneio_graos(entrada).model_dump(mode="json")
+        except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
+            raise _safe_tool_error(exc) from exc
+
+    @server.tool(
+        name="calcular_pecuaria",
+        title="Calcular Pecuária (UA/ha, Lotação ITR, Boi Gordo e Leite)",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def calcular_pecuaria(entrada: PecuariaInput) -> dict[str, Any]:
+        """Calcula lotação zootécnica em UA/ha (Embrapa, 450 kg PV), cabeças ajustadas e
+        lotação mínima do ITR (IN SRF nº 256/2002 / Manual DITR 2026 com dispensa 1000/500/200 ha),
+        impacto no Grau de Utilização (GU) e alíquota ITR, boi gordo (@ = 15 kg de carcaça) e
+        pecuária leiteira (base 30 dias/mês). Não substitui agrônomo, zootecnista ou contador
+        rural. Zero-PII (nunca envie SISBOV, brinco, GTA ou inscrição estadual).
+        """
+        try:
+            return _calcular_pecuaria(entrada).model_dump(mode="json")
         except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
             raise _safe_tool_error(exc) from exc
 

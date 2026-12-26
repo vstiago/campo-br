@@ -13,6 +13,7 @@ export const RURAL_PROHIBITED_KEYS = new Set([
   // Identificadores pessoais/rurais adicionais
   "cei",
   "caepf",
+  "ie_produtor",
   "titulo_eleitoral",
   "produtor_nome",
   "nome_produtor",
@@ -48,6 +49,14 @@ export const RURAL_PROHIBITED_KEYS = new Set([
   "numero_romaneio",
   "fazenda",
   "nome_fazenda",
+  // Identificação individual animal / trânsito pecuário
+  "sisbov",
+  "numero_sisbov",
+  "codigo_sisbov",
+  "brinco",
+  "numero_brinco",
+  "gta",
+  "numero_gta",
   // Fundiários / cadastrais rurais
   "car",
   "codigo_car",
@@ -173,6 +182,9 @@ const PROHIBITED_KEY_TOKENS = new Set([
   "motorista",
   "cerealista",
   "fazenda",
+  "sisbov",
+  "brinco",
+  "gta",
 ]);
 
 const ALLOWED_BOOLEAN_COMPOSITE_KEYS = new Set([
