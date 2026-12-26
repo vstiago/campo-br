@@ -6,7 +6,7 @@
 
 ## Decisões Arquiteturais Aprovadas
 
-1. **Nome, Licença & Gestão:** Repositório público [`vstiago/campo-br`](https://github.com/vstiago/campo-br) sob licença **MIT** (nome livre no PyPI, sem colisão com `agrobr`/`agrobr-mcp`), rastreado nesta WBS e mapeado 1:1 às Milestones `M1`–`M4` e Issues `#1`–`#19`.
+1. **Nome, Licença & Gestão:** Repositório público [`vstiago/campo-br`](https://github.com/vstiago/campo-br) sob licença **MIT** (nome livre no PyPI, sem colisão com `agrobr`/`agrobr-mcp`), rastreado nesta WBS e mapeado 1:1 às Milestones `M1`–`M7` e Issues `#1`–`#19` e `#38`–`#48`.
 2. **Identidade Visual (`ecobr-kit`):** Paleta terra/âmbar quente (`#8a5a12` light / `#f0b857` dark), `navLabel: "Campo"`, mantendo contraste WCAG AA e distinção visual dos portais irmãos.
 3. **Empacotamento Offline do ZARC (Shards `.json.gz` por UF, sem DuckDB-Wasm):**
    - `municipios-agro.json.gz` (`~150–180 KB`) no precache do PWA e no wheel Python cobrindo todos os **5.573 municípios IBGE**.
@@ -15,10 +15,10 @@
 4. **Reuso sem Duplicação com `atlas-risco-br`:**
    - **Build-time (ETL mensal):** consome `national-core.zip` da última release `data-v*` do `vstiago/atlas-risco-br` (com verificação SHA-256) e projeta apenas `centroid_lat/lon`, `adapta_drought_*` (2030/2050) e resumo S2iD/DOU de estiagem/seca/excesso hídrico (COBRADE `14110`/`14120`/`12200`). O runtime Python do `campo-br` não depende de `duckdb` nem `geopandas`.
    - **Runtime Web (same-origin, opcional):** leitura de `/atlas-risco-br/data/live_national.json` (3h, sem CORS) + chuva 72h Open-Meteo estritamente no centróide IBGE, com degradação graciosa 100% offline e deep-link para `/atlas-risco-br/`.
-5. **Fronteira Limpa com `direitos-br` (Sem Alterações Antes da Publicação):**
+5. **Fronteira Limpa com `direitos-br` (Concluída em `WBS 5.2` / `#14`):**
    - `vstiago/direitos-br` permanece intacto (57 tools MCP preservados sem quebra de retrocompatibilidade).
    - `campo-br` assume a profundidade do produtor rural (Módulos Fiscais por município, Plano Safra completo + SAC/Price, ZARC + PROAGRO + Garantia-Safra, tributação/terra rural).
-   - A integração no `ecobr-kit`, hub `vstiago.github.io`, `vstiago/README.md` e cross-links discretos em `direitos-br` / `atlas-risco-br` ocorrerá **somente após** a publicação da `v0.1.0` no GitHub Pages (`WBS 5.2` / `#14`).
+   - A integração no `ecobr-kit` (`v0.2.6`), hub `vstiago.github.io`, `vstiago/README.md` e cross-links discretos em `direitos-br` / `atlas-risco-br` foi concluída após a publicação da `v0.1.0` (`WBS 5.2` / `#14`), com próximos refreshes planejados em `WBS 8.3` (`#39`) e `WBS 11.3` (`#48`).
 6. **Zero-PII Estrito (LGPD by design):** Pydantic v2 `extra="forbid"` + `pii-guard.js`; rejeição explícita de `CPF`, `CNPJ`, código `CAR`, `CCIR`, `NIRF`/`CIB`, `CAF`/`DAP`, matrícula e coordenadas exatas de propriedade privada.
 7. **Exclusões Conscientes de Dados Frágeis ou com Conflito de Licença:**
    - **Descartado do `v0.1`:** CSV cartesiano de Cultivares `siszarc` (`1,42 GB` comprimido / `207,7M` linhas) → substituído na `v0.3` por relatórios limpos por cultura do SISZARC (`WBS 8.1`).
@@ -32,15 +32,21 @@
 ```mermaid
 flowchart TD
     W0["0.0 campo-br"]
-    M1["M1: v0.1.0 — MVP Virada 2027 & Safra 2026/27"]
+    M1["M1: v0.1.0 — MVP Virada 2027 & Safra 2026/27 (Concluído)"]
     M2["M2: Normativa 2027-01 / 2027-03"]
-    M3["M3: v0.2.0 — IRPF, Previdência, PNAE/PAA & VTN/SISSER"]
-    M4["M4: v0.3.0 — Cultivares SISZARC & PGPM/PGPAF DOU"]
+    M3["M3: v0.2.0 — IRPF, Previdência, PNAE/PAA & VTN/SISSER (Concluído)"]
+    M4["M4: v0.3.0 — SISZARC, PGPM/PGPAF & Dados Oficiais"]
+    M5["M5: v0.4.0 — Direito Agrário, PF vs. PJ 2027 & MCR 2-6-4"]
+    M6["M6: v0.5.0 — Romaneio, Pecuária & Canivete Agronômico"]
+    M7["M7: v0.6.0 — Energia/Irrigação, Delta-T 72h & Raio-X v2"]
 
     W0 --> M1
     W0 --> M2
     W0 --> M3
     W0 --> M4
+    W0 --> M5
+    W0 --> M6
+    W0 --> M7
 
     M1 --> F["1.0 Fundação & TOML (#1, #2)"]
     M1 --> E["2.0 ETL Municipal & ZARC (#3, #4)"]
@@ -52,14 +58,19 @@ flowchart TD
 
     M2 --> N["6.1 Consolidação Atos 2027 (#15)"]
     M3 --> V2["7.1–7.3 Expansão v0.2 (#16–#18)"]
-    M4 --> V3["8.1 SISZARC/PGPM/AGROFIT (#19)"]
+    M4 --> V3["8.1–8.3 SISZARC, PGPM/PGPAF & VTN/SISSER (#19, #38, #39)"]
+    M5 --> V4["9.1–9.3 Contratos, PF vs. PJ & MCR 2-6-4 (#40–#42)"]
+    M6 --> V5["10.1–10.3 Romaneio, Pecuária & Campo Util (#43–#45)"]
+    M7 --> V6["11.1–11.3 Irrigação, Delta-T 72h & Raio-X v2 (#46–#48)"]
+    V4 --> V6
+    V5 --> V6
 ```
 
 ---
 
 ## Árvore Hierárquica WBS
 
-> Legenda: `✅` Concluído (PRs #20–#36) | `📋` Planejado | `⏳` Janela normativa 2027
+> Legenda: `✅` Concluído (PRs #20–#37) | `📋` Planejado | `⏳` Janela normativa 2027
 
 ```text
 campo-br
@@ -95,8 +106,25 @@ campo-br
 │   ├── 7.2 Previdência (Segurado Especial INSS) & Trabalho Rural (Lei 5.889/1973) .... [#17 ✅ PR #35]
 │   └── 7.3 Radar PNAE 45%/PAA (35 editais PNCP/11 UFs) + VTN (RFB) & SISSER (MAPA) ... [#18 ✅ PR #36]
 │
-└── 8. Inteligência Agronômica & Preços Mínimos (MIT-Safe) [M4: v0.3.0]
-    └── 8.1 Cultivares SISZARC, PGPM/PGPAF via DOU & Avaliação AGROFIT ................ [#19 📋]
+├── 8. Inteligência Agronômica, Preços Mínimos & Dados Oficiais [M4: v0.3.0]
+│   ├── 8.1 Cultivares SISZARC, PGPM/PGPAF via DOU & Avaliação AGROFIT ................ [#19 📋]
+│   ├── 8.2 Simulador de Bônus PGPAF no PRONAF & Preços Mínimos PGPM (DOU) ............ [#38 📋]
+│   └── 8.3 Dados Reais VTN/SISSER, Hardening SW ZARC & Sync Ecossistema .............. [#39 📋]
+│
+├── 9. Direito Agrário, PF vs. PJ 2027 & Renegociação Rural [M5: v0.4.0]
+│   ├── 9.1 Contratos Agrários: Arrendamento vs. Parceria Rural (Estatuto da Terra) ... [#40 📋]
+│   ├── 9.2 Comparador Integrado PF vs. PJ Rural 2027 (IRPF + FUNRURAL + IBS/CBS) ..... [#41 📋]
+│   └── 9.3 Renegociação & Alongamento de Crédito Rural (MCR 2-6-4 / Súmula 298 STJ) .. [#42 📋]
+│
+├── 10. Balança, Pecuária & Uso Diário Offline no Campo [M6: v0.5.0]
+│   ├── 10.1 Conferência de Romaneio & Desconto de Grãos (INs MAPA) ................... [#43 📋]
+│   ├── 10.2 Pecuária (Corte & Leite) + Taxa de Lotação Mínima do ITR (UA/ha) ......... [#44 📋]
+│   └── 10.3 Canivete Agronômico Offline (Calagem, Semeadura, Calibração & Medidas) ... [#45 📋]
+│
+└── 11. Energia Rural, Clima Operacional & Raio-X v2 [M7: v0.6.0]
+    ├── 11.1 Energia Elétrica Rural & Irrigação Noturna (ANEEL REN 1.000/2021) ........ [#46 📋]
+    ├── 11.2 Janela Meteorológica de Pulverização 72h (Delta-T Centróide IBGE) ........ [#47 📋]
+    └── 11.3 Raio-X v2 (Orquestração Ampliada) & Sincronização do Ecossistema ......... [#48 📋]
 ```
 
 ---
@@ -200,9 +228,66 @@ campo-br
   - `[x]` `7.3.2` Parser/ETL anual de VTN da Receita Federal (`O_NOFOLLOW`, fail-closed) integrado em `terra-itr`, com manifesto honesto `aguardando_coleta`.
   - `[x]` `7.3.3` ETL agregado SISSER/PSR (MAPA CC-BY) por município × cultura, com manifesto honesto `aguardando_coleta`.
 
-### Release 4 — `M4: v0.3.0 — Cultivares SISZARC, PGPM/PGPAF (DOU) & Expansão`
+### Release 4 — `M4: v0.3.0 — Cultivares SISZARC, PGPM/PGPAF (DOU) & Dados Oficiais`
 
 - `[ ]` **8.1 Cultivares SISZARC, PGPM/PGPAF (DOU) & Avaliação AGROFIT** *(Issue `#19`)*
   - `[ ]` `8.1.1` Coletor de relatórios limpos de cultivares SISZARC (sem o CSV cartesiano de 1,42 GB).
   - `[ ]` `8.1.2` Compilação em TOML das Portarias oficiais PGPM/PGPAF do DOU (MIT-safe).
   - `[ ]` `8.1.3` Avaliação técnica e jurídica de consulta regulatória leve ao AGROFIT com guarda estrita anti-receituário (`Lei 14.785/2023`).
+- `[ ]` **8.2 Simulador de Bônus PGPAF no PRONAF & Preços Mínimos PGPM (DOU)** *(Issue `#38`)*
+  - `[ ]` `8.2.1` Compilador/ETL MIT-safe de Portarias mensais SAF/MDA (PGPAF) e Portarias PGPM do DOU em TOML.
+  - `[ ]` `8.2.2` Motor `Decimal` ↔ `BigInt` (`pgpm-pgpaf`): desconto automático na parcela PRONAF (10%–67%) e comparativo preço recebido vs. garantia PGPM.
+  - `[ ]` `8.2.3` Exposição em CLI, MCP read-only (`simular_pgpm_pgpaf`), WebMCP, PWA e rota SEO `/pgpm-pgpaf/`.
+- `[ ]` **8.3 Dados Reais VTN/SISSER, Hardening SW ZARC & Sync Ecossistema** *(Issue `#39`)*
+  - `[ ]` `8.3.1` Workflows/release assets para popular `vtn-referencia.json.gz` (RFB/SIPT) e `sisser-resumo.json.gz` (MAPA CC-BY agregado, zero PII individual).
+  - `[ ]` `8.3.2` Migrar `ZARC_CACHE_NAME` em `web/sw.js` para `bypassPathPrefixes` + `fetchVerifyAndCacheGz` (retry `no-store` pós-SHA-256).
+  - `[ ]` `8.3.3` Unificar helpers seguros `O_NOFOLLOW` entre ETLs e catálogos; allowlist `.gov.br` e backoff em `etl_vtn.py` e `etl_sisser.py`.
+  - `[ ]` `8.3.4` Atualizar metadados do `campo-br` em `ecobr-kit`, `vstiago.github.io` e `vstiago/README.md`, além de `assert checklist_documental` em `test_js_parity.py` e `sync-web --check` no CI.
+
+### Release 5 — `M5: v0.4.0 — Direito Agrário, PF vs. PJ 2027 & Renegociação Rural`
+
+- `[ ]` **9.1 Contratos Agrários: Arrendamento vs. Parceria Rural (`Estatuto da Terra`)** *(Issue `#40`)*
+  - `[ ]` `9.1.1` Tetos legais de cota-parte na parceria (`20%/25%/30%/40%/50%/75%`, `art. 96, VI` `Lei 4.504/1964`) e detector de "falsa parceria".
+  - `[ ]` `9.1.2` Prazos mínimos (`3/5/7` anos, `Dec. 59.566/1966`) e alerta/exportação `.ics` da notificação de retomada 6 meses antes do vencimento.
+  - `[ ]` `9.1.3` Comparador tributário IRPF: Arrendamento (aluguel) vs. Parceria legítima (atividade rural Real/20%, reusando `irpf-lcdpr`).
+  - `[ ]` `9.1.4` Exposição em CLI, MCP read-only (`analisar_contrato_agrario`), WebMCP, PWA e rota SEO `/contratos-agrarios/`.
+- `[ ]` **9.2 Comparador Integrado PF vs. PJ Rural 2027 (`IRPF + FUNRURAL + IBS/CBS`)** *(Issue `#41`)*
+  - `[ ]` `9.2.1` Orquestração de `irpf-lcdpr`, `funrural` e `reforma-rural` vs. PJ Rural (Lucro Presumido `8%/12%` e Lucro Real sem isenção PF de `R$ 3,6M`).
+  - `[ ]` `9.2.2` Pró-labore/INSS, dividendos (`Lei 15.270/2025` acima de `R$ 50 mil/mês`), carga efetiva (%) e ponto de equilíbrio anual.
+  - `[ ]` `9.2.3` Exposição em CLI, MCP read-only (`comparar_pf_vs_pj_rural`), WebMCP, PWA e rota SEO `/pf-vs-pj-rural/`.
+- `[ ]` **9.3 Renegociação & Alongamento de Crédito Rural (`MCR 2-6-4` / `Súmula 298 STJ`)** *(Issue `#42`)*
+  - `[ ]` `9.3.1` Validador dos requisitos do `MCR 2-6-4` cruzando offline com decretos S2iD/DOU de `municipios-agro.json.gz`.
+  - `[ ]` `9.3.2` Simulador SAC/Price de cronograma alongado (reusando `credito-safra`) vs. encargos de inadimplência.
+  - `[ ]` `9.3.3` Checklist documental para protocolo antes do vencimento + CLI, MCP read-only (`avaliar_renegociacao_credito`), WebMCP, PWA e rota SEO `/renegociacao-credito/`.
+
+### Release 6 — `M6: v0.5.0 — Balança, Pecuária & Uso Diário Offline no Campo`
+
+- `[ ]` **10.1 Conferência de Romaneio & Desconto de Grãos (INs MAPA)** *(Issue `#43`)*
+  - `[ ]` `10.1.1` TOML com padrões oficiais MAPA: Soja (`IN 11/2007`), Milho (`IN 60/2011`), Arroz (`IN 6/2009`), Feijão (`IN 12/2008`) e Trigo (`IN 38/2010`).
+  - `[ ]` `10.1.2` Motor `Decimal` ↔ `BigInt`: `QU = ((Ui - Uf)/(100 - Uf)) × 100`, impureza, avariados, quebra técnica mensal (`0,3%/mês`), sacas de `60 kg` e divergência em `R$`.
+  - `[ ]` `10.1.3` Exposição em CLI, MCP read-only (`conferir_romaneio_graos`), WebMCP, PWA offline mobile e rota SEO `/romaneio-graos/`.
+- `[ ]` **10.2 Pecuária (Corte & Leite) + Taxa de Lotação Mínima do ITR (`UA/ha`)** *(Issue `#44`)*
+  - `[ ]` `10.2.1` Coeficientes `UA` (`450 kg`) e tabela oficial RFB/INCRA de lotação mínima por zona pecuária integrada ao GU do `terra-itr`.
+  - `[ ]` `10.2.2` Motor `Decimal` ↔ `BigInt`: `UA/ha`, área aceita no ITR, boi gordo (rendimento de carcaça, `@` líquidas, quebra de transporte) e margem do leite (`R$/L`).
+  - `[ ]` `10.2.3` Exposição em CLI, MCP read-only (`calcular_pecuaria`), WebMCP, PWA e rota SEO `/pecuaria/`.
+- `[ ]` **10.3 Canivete Agronômico Offline (Calagem, Semeadura, Calibração & Medidas)** *(Issue `#45`)*
+  - `[ ]` `10.3.1` Necessidade de calagem (`V%`/CTC/PRNT e `Al³⁺/Ca+Mg`) em `t/ha` e total.
+  - `[ ]` `10.3.2` Taxa de semeadura (`G%`, `P%`, `PMS`, sementes/metro e `kg/ha`).
+  - `[ ]` `10.3.3` Calibração física de volume de calda (`L/ha`) com guarda estrita anti-receituário (`Lei 14.785/2023`).
+  - `[ ]` `10.3.4` Conversor exato de medidas regionais brasileiras + CLI, MCP read-only (`calcular_campo_util`), WebMCP, PWA e rota SEO `/campo-util/`.
+
+### Release 7 — `M7: v0.6.0 — Energia Rural, Clima Operacional (Delta-T) & Raio-X v2`
+
+- `[ ]` **11.1 Energia Elétrica Rural & Irrigação Noturna (`ANEEL REN 1.000/2021`)** *(Issue `#46`)*
+  - `[ ]` `11.1.1` Motor `Decimal` ↔ `BigInt`: consumo em `cv`/`kW` × horas × tarifa local comparando diurno vs. horário reservado `21h30–06h00`.
+  - `[ ]` `11.1.2` Faixas regionais de desconto (`60%–90%`, `Dec. 7.891/2013` / `REN 1.000/2021`) e payback simples de automação/dupla tarifa.
+  - `[ ]` `11.1.3` Checklist subclasse rural/outorga + CLI, MCP read-only (`simular_energia_irrigacao`), WebMCP, PWA e rota SEO `/energia-irrigacao/`.
+- `[ ]` **11.2 Janela Meteorológica de Pulverização 72h (`Delta-T` Centróide IBGE)** *(Issue `#47`)*
+  - `[ ]` `11.2.1` Cálculo psicrométrico de **Delta-T** (`T_seco - T_úmido`, Stull) e faixas educativas verde/amarelo/vermelho (sem recomendar produto/dose).
+  - `[ ]` `11.2.2` Séries horárias 72h via `api.open-meteo.com` no centróide IBGE (`redirect: "error"`) + entrada manual offline.
+  - `[ ]` `11.2.3` CLI (`delta-t-clima`), PWA acessível (rótulo textual além de cor) e rota SEO `/delta-t-clima/`.
+- `[ ]` **11.3 Raio-X v2 (Orquestração Ampliada) & Sincronização do Ecossistema** *(Issue `#48`)*
+  - `[ ]` `11.3.1` Evoluir `raio-x` com alertas progressivos opcionais (falsa parceria, PF vs. PJ 2027, MCR 2-6-4, lotação ITR, PGPAF, irrigação noturna) mantendo retrocompatibilidade `#s=`.
+  - `[ ]` `11.3.2` Expandir `prompts`/`resources` MCP preservando `readOnlyHint=True` e `openWorldHint=False`.
+  - `[ ]` `11.3.3` Atualizar `README.md`, `llms*.txt`, OG cards e sincronizar `ecobr-kit`, `vstiago.github.io` e `vstiago/README.md`.
+
