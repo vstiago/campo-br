@@ -810,10 +810,8 @@ def _generate_og_images() -> list[Path]:
         slug="home",
         title="campo-br — Calculadoras do Produtor Rural",
         subtitle=(
-            "20 calculadoras offline e sem cadastro: Raio-X 60s, ZARC, FUNRURAL 2027, LC 214, "
-            "Plano Safra, Terra/ITR, IRPF/LCDPR, .ics, Segurado Especial, Trabalho Rural, "
-            "PNAE/PAA, PGPM/PGPAF, Contratos, PF vs. PJ, MCR 2-6-4, Grãos, Pecuária, "
-            "Campo Util, Energia e Delta-T 72h."
+            "ZARC, FUNRURAL 2027, LC 214, Plano Safra, ITR/VTN, IRPF/LCDPR, "
+            "Contratos, PF vs. PJ, MCR 2-6-4, Grãos, Pecuária, Campo Útil, Energia e Delta-T 72h."
         ),
         category="Ecossistema Aberto BR · v0.6.0",
         pills=("20 Calculadoras", "5.573 Municípios", "ZARC & PNCP SHA-256"),

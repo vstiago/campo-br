@@ -921,6 +921,9 @@ function buildV2Opportunities({
   const hasCab = hasInputVal(input.cabecas_bovinas_equivalentes);
   const hasVacas = hasInputVal(input.vacas_adultas);
   const hasBois = hasInputVal(input.bois_terminacao);
+  if (hasPastagem && rCmp(rat(String(input.area_pastagem_ha)), rat(String(input.area_total_ha))) > 0) {
+    throw new Error("'area_pastagem_ha' não pode exceder 'area_total_ha'.");
+  }
   if (hasPastagem && (hasCab || hasVacas || hasBois)) {
     let vacasQ = 0;
     let boisQ = 0;

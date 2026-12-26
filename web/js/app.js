@@ -691,11 +691,20 @@ function buildPanelRaioX() {
               el("div", { className: "kpi-label", text: op.modulo }),
               el("div", { className: "kpi-value", text: op.titulo }),
               el("p", { className: "small-muted", text: op.resumo }),
-              el("a", {
-                href: op.deeplink,
-                className: "small-muted",
-                text: `Abrir /${op.modulo}/ →`,
-              }),
+              VALID_TABS.includes(op.modulo)
+                ? el(
+                    "button",
+                    {
+                      type: "button",
+                      className: "icon-btn",
+                      onClick: () => switchTab(op.modulo),
+                    },
+                    `Abrir em ${TAB_LABELS[op.modulo] || op.modulo} →`,
+                  )
+                : el("span", {
+                    className: "small-muted",
+                    text: `Módulo: ${op.modulo}`,
+                  }),
             ]),
           ),
         );
