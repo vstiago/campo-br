@@ -2689,7 +2689,7 @@ def _render_energia_irrigacao(res: EnergiaIrrigacaoResult) -> None:
         f"elétrica {_fmt_dec_br(res.potencia_eletrica_kw)} kW)"
     )
     click.echo(
-        f"Operação: {_fmt_dec_br(res.horas_diarias_totais)} h/dia × {res.dias_mes} dias/mês | "
+        f"Operação: {_fmt_dec_br(res.horas_diarias_totais)} h/dia x {res.dias_mes} dias/mês | "
         f"com benefício: {_fmt_dec_br(res.horas_beneficio_aplicadas)} h/dia "
         f"(teto {_fmt_dec_br(res.horas_beneficio_limite_legal)} h/dia) | "
         f"fora: {_fmt_dec_br(res.horas_fora_beneficio)} h/dia"
@@ -2770,9 +2770,7 @@ def _render_energia_irrigacao(res: EnergiaIrrigacaoResult) -> None:
 @click.option(
     "--regiao",
     default="demais_regioes",
-    type=click.Choice(
-        ["nordeste_mg_poligono", "norte_centro_oeste_mg_demais", "demais_regioes"]
-    ),
+    type=click.Choice(["nordeste_mg_poligono", "norte_centro_oeste_mg_demais", "demais_regioes"]),
     show_default=True,
 )
 @click.option(

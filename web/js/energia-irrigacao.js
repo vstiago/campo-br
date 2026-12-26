@@ -142,7 +142,7 @@ function buildCitations(ep) {
     },
     {
       norma: "Lei nº 15.235/2025, REN ANEEL nº 1.147/2025 e Portaria Normativa MME nº 137/2026",
-      dispositivo: "Flexibilização da janela de 8h30/dia (fora do pico 17h00–21h30)",
+      dispositivo: "Flexibilização da janela de 8h30/dia (fora do pico 17h00-21h30)",
       url_oficial: ep.url_lei_15235,
       resumo: ep.nota_flexibilizacao_2026,
       provisional: false,

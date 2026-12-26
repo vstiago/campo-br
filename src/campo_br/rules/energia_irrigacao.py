@@ -4,7 +4,7 @@ Aritmética 100% exata com ``Fraction``/``Decimal`` (``ROUND_HALF_UP``) — zero
 zero truncamento em mais de 28 dígitos:
 - Conversão de potência (cv -> kW via fator TOML ``0,7355``) e ajuste por rendimento do motor.
 - Alocação de horas no horário especial com teto legal de ``8h30/dia`` (``8,50 h``).
-- Economia mensal/anual TUSD+TE por região × grupo tarifário (REN ANEEL nº 1.000/2021, art. 186).
+- Economia mensal/anual TUSD+TE por região x grupo tarifário (REN ANEEL nº 1.000/2021, art. 186).
 - Payback simples para investimento em timer/automação/medição.
 - Checklist regulatório 2025/2026 (MME 137/2026, REN 1.147/2025, art. 207 e REN 1.162/2026).
 """
@@ -16,7 +16,7 @@ from decimal import Decimal
 from fractions import Fraction
 
 from campo_br.core.citations import LegalCitation
-from campo_br.core.money import CEM, DOZE, ZERO
+from campo_br.core.money import CEM, ZERO
 from campo_br.models.energia_irrigacao import (
     AVISO_LEGAL_ENERGIA_IRRIGACAO,
     ChecklistEnquadramentoItem,
@@ -25,6 +25,8 @@ from campo_br.models.energia_irrigacao import (
     StatusChecklistItem,
 )
 from campo_br.params import EnergiaDescontoRegiaoParams, EnergiaIrrigacaoParams, load_params
+
+_DOZE = Decimal("12")
 
 
 def _to_fraction(value: Decimal) -> Fraction:
@@ -62,8 +64,10 @@ def _build_citations(ep: EnergiaIrrigacaoParams) -> list[LegalCitation]:
             provisional=False,
         ),
         LegalCitation(
-            norma="Lei nº 15.235/2025, REN ANEEL nº 1.147/2025 e Portaria Normativa MME nº 137/2026",
-            dispositivo="Flexibilização da janela de 8h30/dia (fora do pico 17h00–21h30)",
+            norma=(
+                "Lei nº 15.235/2025, REN ANEEL nº 1.147/2025 e Portaria Normativa MME nº 137/2026"
+            ),
+            dispositivo="Flexibilização da janela de 8h30/dia (fora do pico 17h00-21h30)",
             url_oficial=ep.url_lei_15235,
             resumo=ep.nota_flexibilizacao_2026,
             provisional=False,
@@ -138,7 +142,9 @@ def _build_checklist(
             detalhe=(
                 "Unidade informada como já enquadrada na classe rural."
                 if inp.classe_rural_ativa
-                else "Solicite ou confirme o enquadramento na subclasse rural junto à distribuidora."
+                else (
+                    "Solicite ou confirme o enquadramento na subclasse rural junto à distribuidora."
+                )
             ),
             base_legal="REN ANEEL nº 1.000/2021, arts. 180 e 186",
         ),
@@ -158,9 +164,12 @@ def _build_checklist(
                 f"(contínuos ou em até {ep.max_periodos_flexiveis_mme137} períodos, múltiplos "
                 f"de 30 min, fora do pico {ep.janela_pico_vedada_label})."
                 if inp.medicao_separada_ou_programada
-                else "É necessário circuito com medição separada/programada e registro em contrato "
-                f"dos horários (antes {ep.janela_historica_label}; agora até "
-                f"{ep.max_periodos_flexiveis_mme137} períodos fora de {ep.janela_pico_vedada_label})."
+                else (
+                    "É necessário circuito com medição separada/programada e registro em contrato "
+                    f"dos horários (antes {ep.janela_historica_label}; agora até "
+                    f"{ep.max_periodos_flexiveis_mme137} períodos fora de "
+                    f"{ep.janela_pico_vedada_label})."
+                )
             ),
             base_legal="Lei nº 15.235/2025; REN ANEEL nº 1.147/2025; Portaria MME nº 137/2026",
         ),
@@ -224,7 +233,9 @@ def calcular_energia_irrigacao(
 
     usou_tarifa_ref = entrada.tarifa_brl_kwh is None
     tarifa_dec = (
-        ep.tarifa_referencia_default_brl_kwh if entrada.tarifa_brl_kwh is None else entrada.tarifa_brl_kwh
+        ep.tarifa_referencia_default_brl_kwh
+        if entrada.tarifa_brl_kwh is None
+        else entrada.tarifa_brl_kwh
     )
     tarifa_f = _to_fraction(tarifa_dec)
     desc_frac_f = _to_fraction(desconto_pct) / _to_fraction(CEM)
@@ -233,9 +244,9 @@ def calcular_energia_irrigacao(
     economia_mensal = _round_half_up_frac(consumo_ben_f * tarifa_f * desc_frac_f, 2)
     custo_com_mensal = max(ZERO, custo_sem_mensal - economia_mensal)
 
-    custo_sem_anual = _round_half_up_frac(_to_fraction(custo_sem_mensal * DOZE), 2)
-    economia_anual = _round_half_up_frac(_to_fraction(economia_mensal * DOZE), 2)
-    custo_com_anual = _round_half_up_frac(_to_fraction(custo_com_mensal * DOZE), 2)
+    custo_sem_anual = _round_half_up_frac(_to_fraction(custo_sem_mensal * _DOZE), 2)
+    economia_anual = _round_half_up_frac(_to_fraction(economia_mensal * _DOZE), 2)
+    custo_com_anual = _round_half_up_frac(_to_fraction(custo_com_mensal * _DOZE), 2)
 
     alertas: list[str] = []
     if usou_tarifa_ref:
@@ -244,9 +255,11 @@ def calcular_energia_irrigacao(
             "(editável). Informe a tarifa cheia da sua distribuidora para estimativa personalizada."
         )
     if teto_excedido:
+        sol_txt = _fmt_ptbr(_round_half_up_frac(horas_solicitadas_f, 2))
+        lim_txt = _fmt_ptbr(_round_half_up_frac(limite_diario_f, 2))
         alertas.append(
-            f"As horas solicitadas no horário especial ({_fmt_ptbr(_round_half_up_frac(horas_solicitadas_f, 2))} h/dia) "
-            f"excedem o teto legal de {_fmt_ptbr(_round_half_up_frac(limite_diario_f, 2))} h/dia (8h30/dia). "
+            f"As horas solicitadas no horário especial ({sol_txt} h/dia) "
+            f"excedem o teto legal de {lim_txt} h/dia (8h30/dia). "
             "O desconto foi aplicado até o limite legal; o excedente foi calculado na tarifa cheia."
         )
     if entrada.horas_diarias_beneficio is not None and horas_solicitadas_f > horas_totais_f:

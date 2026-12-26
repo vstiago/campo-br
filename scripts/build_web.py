@@ -672,7 +672,7 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
             "Calcule sua economia mensal e anual em kWh e reais com conversão cv → kW, "
             "rendimento do motor, payback de timer/automação e regras 2025/2026 sem cadastro."
         ),
-        pills=("Desconto 60%–90%", "8h30/dia · MME 137/2026", "Payback & Checklist"),
+        pills=("Desconto 60%-90%", "8h30/dia · MME 137/2026", "Payback & Checklist"),
         legal_summary=(
             "REN ANEEL nº 1.000/2021 (arts. 186 e 207), Lei nº 10.438/2002 (art. 25, § 3º), "
             "Decreto nº 7.891/2013, Lei nº 15.235/2025, REN ANEEL nº 1.147/2025, "
@@ -683,7 +683,7 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
                 "O horário com desconto ainda precisa ser apenas entre 21h30 e 06h00?",
                 "Não. Com a Lei nº 15.235/2025, a REN ANEEL nº 1.147/2025 e a Portaria Normativa "
                 "MME nº 137/2026 (08/06/2026), as 8h30/dia podem ser usadas de forma contínua ou "
-                "em até 3 períodos (múltiplos de 30 min), fora do pico 17h00–21h30, mediante "
+                "em até 3 períodos (múltiplos de 30 min), fora do pico 17h00-21h30, mediante "
                 "registro em contrato com a distribuidora.",
             ),
             (
@@ -776,7 +776,8 @@ def _generate_og_images() -> list[Path]:
         subtitle=(
             "19 calculadoras offline e sem cadastro: Raio-X 60s, ZARC, FUNRURAL 2027, LC 214, "
             "Plano Safra, Terra/ITR, IRPF/LCDPR, .ics, Segurado Especial, Trabalho Rural, "
-            "PNAE/PAA, PGPM/PGPAF, Contratos, PF vs. PJ, MCR 2-6-4, Grãos, Pecuária, Campo Util e Energia."
+            "PNAE/PAA, PGPM/PGPAF, Contratos, PF vs. PJ, MCR 2-6-4, Grãos, Pecuária, "
+            "Campo Util e Energia."
         ),
         category="Ecossistema Aberto BR · v0.5.0",
         pills=("19 Calculadoras", "5.573 Municípios", "ZARC & PNCP SHA-256"),

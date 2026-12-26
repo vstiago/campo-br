@@ -168,7 +168,7 @@ Base normativa: Lei nº 14.785/2023 (Receita Agronômica obrigatória para defen
 Rota: https://vstiago.github.io/campo-br/energia-irrigacao/
 Descrição: Simule descontos oficiais TUSD+TE de 60% a 90% em 8h30/dia para irrigação e aquicultura (REN ANEEL nº 1.000/2021, art. 186), flexibilização de horários (Portaria MME nº 137/2026), payback de automação e checklist regulatório 2026.
 Base normativa: REN ANEEL nº 1.000/2021 (arts. 186 e 207), Lei nº 10.438/2002 (art. 25, § 3º), Decreto nº 7.891/2013, Lei nº 15.235/2025, REN ANEEL nº 1.147/2025, Portaria Normativa MME nº 137/2026 e REN ANEEL nº 1.162/2026.
-- **P:** O horário com desconto ainda precisa ser apenas entre 21h30 e 06h00? **R:** Não. Com a Lei nº 15.235/2025, a REN ANEEL nº 1.147/2025 e a Portaria Normativa MME nº 137/2026 (08/06/2026), as 8h30/dia podem ser usadas de forma contínua ou em até 3 períodos (múltiplos de 30 min), fora do pico 17h00–21h30, mediante registro em contrato com a distribuidora.
+- **P:** O horário com desconto ainda precisa ser apenas entre 21h30 e 06h00? **R:** Não. Com a Lei nº 15.235/2025, a REN ANEEL nº 1.147/2025 e a Portaria Normativa MME nº 137/2026 (08/06/2026), as 8h30/dia podem ser usadas de forma contínua ou em até 3 períodos (múltiplos de 30 min), fora do pico 17h00-21h30, mediante registro em contrato com a distribuidora.
 - **P:** Carregamento de baterias (BESS) pode receber o desconto de irrigação? **R:** Não. Conforme a REN ANEEL nº 1.162/2026, o carregamento de sistemas de armazenamento de energia em baterias (BESS) não é carga elegível ao benefício.
 
 ## Política de privacidade e aritmética exata
