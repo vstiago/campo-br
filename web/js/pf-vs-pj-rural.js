@@ -27,6 +27,7 @@ import {
   rNeg,
   rQuantize,
   rSub,
+  rToPlainString,
   rat,
   selectParamsVersion,
 } from "./money.js";
@@ -48,6 +49,8 @@ export const AVISO_LEGAL_PF_VS_PJ_RURAL =
   "EMATER/ATER ou instituição financeira.";
 
 const CUSTOS_OMITIDOS = [
+  "IRRF/IRPF progressivo pessoal sobre o pró-labore dos sócios (a simulação contabiliza " +
+    "apenas INSS individual 11%, INSS patronal 20% na folha e IRRF 10% sobre dividendos).",
   "Honorários contábeis mensais e anuais (escrituração PJ costuma ser maior que PF).",
   "Obrigações acessórias digitais (ECD, ECF, EFD-Contribuições/SPED, DCTFWeb e eSocial).",
   "Abertura, alteração contratual, certificado e-CNPJ e taxas de Junta Comercial.",
@@ -85,7 +88,7 @@ function parseOptPct(raw, label, minVal = "0", maxVal = "100") {
   if (rCmp(val, rat(minVal)) < 0 || rCmp(val, rat(maxVal)) > 0) {
     throw new Error(`${label} deve estar entre ${minVal} e ${maxVal}.`);
   }
-  return rFixed(val, 4).replace(/\.?0+$/, (m) => (m.startsWith(".") ? "" : m)) || "0";
+  return rToPlainString(val);
 }
 
 function parseStrictInt(raw, fallback, minVal, maxVal, label) {
@@ -269,8 +272,8 @@ function buildCitations(params, emReforma) {
   const rp = params.reforma_rural;
   const citacoes = [
     {
-      norma: "Lei nº 9.249/1995 e Lei nº 9.430/1996",
-      dispositivo: "Arts. 15 e 20; adicional IRPJ 10% acima de R$ 240.000,00/ano",
+      norma: "Lei nº 9.249/1995",
+      dispositivo: "Arts. 15 e 20 (bases de presunção rural e adicional IRPJ)",
       url_oficial: URL_LEI_9249,
       resumo:
         "Base de presunção padrão da atividade rural " +
@@ -375,10 +378,13 @@ export function compararPfVsPjRural(input, paramsPayload, versionOrDate = null) 
     "pro_labore_mensal_por_socio_brl",
   );
   const aliquotaZeroPisCofins = Boolean(input.aliquota_zero_pis_cofins);
-  const distribuirMensalmente =
-    input.distribuir_lucros_mensalmente === undefined || input.distribuir_lucros_mensalmente === null
-      ? true
-      : Boolean(input.distribuir_lucros_mensalmente);
+  let distribuirMensalmente = true;
+  if (input.distribuir_lucros_mensalmente !== undefined && input.distribuir_lucros_mensalmente !== null) {
+    if (typeof input.distribuir_lucros_mensalmente !== "boolean") {
+      throw new Error("distribuir_lucros_mensalmente deve ser booleano (true ou false).");
+    }
+    distribuirMensalmente = input.distribuir_lucros_mensalmente;
+  }
 
   const ratFolhaStr = parseOptPct(input.rat_folha_pct, "rat_folha_pct", "0", "3");
   const fapStr = parseOptPct(input.fap, "fap", "0.5", "2.0");
@@ -412,7 +418,27 @@ export function compararPfVsPjRural(input, paramsPayload, versionOrDate = null) 
   // ------------------------------------------------------------------
   // 1. Orquestração: CENÁRIO PF RURAL (melhor regime)
   // ------------------------------------------------------------------
-  const despesasTotaisPf = rAdd(despesasOperacionais, folhaEmpregados);
+  const funruralPf = calcularFunrural(
+    {
+      perfil: "pf_contribuinte_individual",
+      receita_bruta_anual_brl: receitaStr,
+      percentual_receita_jan_fev_pct: pctJanFevStr,
+      folha_salarial_anual_brl: folhaStr,
+      rat_folha_pct: ratFolhaStr,
+      fap: fapStr,
+      ano_referencia: anoFunrural,
+    },
+    paramsPayload,
+    params.meta.version,
+  );
+  const funruralPfMelhor = rMin(
+    rat(funruralPf.comercializacao_total_brl),
+    rat(funruralPf.folha_total_brl),
+  );
+
+  // IN SRF nº 83/2001: FUNRURAL/SENAR pago é dedutível no Resultado Real PF,
+  // garantindo simetria com a dedução de FUNRURAL PJ no Lucro Real.
+  const despesasTotaisPf = rAdd(rAdd(despesasOperacionais, folhaEmpregados), funruralPfMelhor);
   const irpfRes = calcularIrpfLcdpr(
     {
       receita_bruta_anual: receitaStr,
@@ -443,24 +469,6 @@ export function compararPfVsPjRural(input, paramsPayload, versionOrDate = null) 
     irpfArbMarginal = rat(irpfRes.irpf_arbitrado.imposto_devido_brl);
   }
   const irpfPfMelhor = rMin(irpfRealMarginal, irpfArbMarginal);
-
-  const funruralPf = calcularFunrural(
-    {
-      perfil: "pf_contribuinte_individual",
-      receita_bruta_anual_brl: receitaStr,
-      percentual_receita_jan_fev_pct: pctJanFevStr,
-      folha_salarial_anual_brl: folhaStr,
-      rat_folha_pct: ratFolhaStr,
-      fap: fapStr,
-      ano_referencia: anoFunrural,
-    },
-    paramsPayload,
-    params.meta.version,
-  );
-  const funruralPfMelhor = rMin(
-    rat(funruralPf.comercializacao_total_brl),
-    rat(funruralPf.folha_total_brl),
-  );
 
   const limiteNaoContribPf = quantBrl(rat(rp.limite_nao_contribuinte_anual));
   let ibsCbsPf = R_ZERO;
@@ -853,6 +861,14 @@ export function compararPfVsPjRural(input, paramsPayload, versionOrDate = null) 
         "FUNRURAL mar-dez LC nº 239/2026 e teto RGPS 2027 pendente de portaria MPS/MF).",
     );
   }
+  if (rCmp(proLaboreAnualTotal, R_ZERO) > 0) {
+    alertas.push(
+      "IRRF/IRPF SOBRE PRÓ-LABORE NÃO INCLUÍDO: o pró-labore anual informado " +
+        `(${rFormatBrl(proLaboreAnualTotal)}) é deduzido da base do Lucro Real e dos ` +
+        "dividendos distribuíveis, mas o IRRF/IRPF progressivo pessoal devido pelos sócios " +
+        "sobre esse pró-labore não compõe a carga consolidada desta simulação.",
+    );
+  }
   if (inssPatronalAplicavel && rCmp(proLaboreAnualTotal, R_ZERO) > 0) {
     alertas.push(
       "Na opção pela folha do FUNRURAL PJ, o INSS patronal de " +
@@ -862,6 +878,12 @@ export function compararPfVsPjRural(input, paramsPayload, versionOrDate = null) 
     );
   }
   alertas.push(
+    "Simetria de dedução: no Resultado Real PF, o FUNRURAL/SENAR apurado foi somado " +
+      "às despesas dedutíveis (IN SRF nº 83/2001), assim como no Lucro Real PJ. Não inclua " +
+      "folha, pró-labore, FUNRURAL/SENAR, INSS patronal ou tributos sobre consumo em " +
+      "despesas_dedutiveis_anual_brl.",
+  );
+  alertas.push(
     "Estimativa simplificada: honorários contábeis, obrigações digitais (ECD/ECF/SPED), " +
       "abertura/manutenção societária e custos sucessórios/holding não estão incluídos.",
   );
@@ -870,7 +892,7 @@ export function compararPfVsPjRural(input, paramsPayload, versionOrDate = null) 
     const aliqComb = rAdd(rat(rp.cbs_efetiva_pct), rat(rp.ibs_teste_pct));
     alertas.push(
       "Insumos na Reforma 2027: aliquota_media_insumos_pct não informada; adotada alíquota " +
-        `padrão cheia (${fmtPctBr(aliqComb)}%). Para insumos com redutor agro de ` +
+        `padrão cheia (${fmtPctBr(rFixed(aliqComb, 2))}%). Para insumos com redutor agro de ` +
         `${fmtPctBr(rp.redutor_agro_alimentos_pct)}% (${fmtPctBr(rFixed(rMul(aliqComb, fatorRem), 2))}% efetivos), ` +
         "informe o percentual médio real.",
     );

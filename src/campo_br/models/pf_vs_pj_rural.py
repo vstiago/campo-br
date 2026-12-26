@@ -39,7 +39,8 @@ class PfVsPjRuralInput(StrictInputModel):
         ge=0,
         description=(
             "Despesas anuais de custeio, investimentos e custos operacionais dedutíveis em R$ "
-            "(excluindo folha de empregados e pró-labore, para evitar dupla contagem)."
+            "(exclua folha de empregados, pró-labore, FUNRURAL/SENAR, INSS patronal e tributos "
+            "sobre consumo apurados automaticamente pelo motor, evitando dupla dedução)."
         ),
     )
     folha_salarial_anual_brl: StrictDecimalInput = Field(

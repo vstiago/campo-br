@@ -46,6 +46,8 @@ _URL_LC_214 = "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214.htm"
 _URL_LEI_8870 = "https://www.planalto.gov.br/ccivil_03/leis/l8870.htm"
 
 _CUSTOS_OMITIDOS: tuple[str, ...] = (
+    "IRRF/IRPF progressivo pessoal sobre o pró-labore dos sócios (a simulação contabiliza "
+    "apenas INSS individual 11%, INSS patronal 20% na folha e IRRF 10% sobre dividendos).",
     "Honorários contábeis mensais e anuais (escrituração PJ costuma ser maior que PF).",
     "Obrigações acessórias digitais (ECD, ECF, EFD-Contribuições/SPED, DCTFWeb e eSocial).",
     "Abertura, alteração contratual, certificado e-CNPJ e taxas de Junta Comercial.",
@@ -232,8 +234,8 @@ def _build_citations(
     rp = params.reforma_rural
     citacoes: list[LegalCitation] = [
         LegalCitation(
-            norma="Lei nº 9.249/1995 e Lei nº 9.430/1996",
-            dispositivo="Arts. 15 e 20; adicional IRPJ 10% acima de R$ 240.000,00/ano",
+            norma="Lei nº 9.249/1995",
+            dispositivo="Arts. 15 e 20 (bases de presunção rural e adicional IRPJ)",
             url_oficial=_URL_LEI_9249,
             resumo=(
                 "Base de presunção padrão da atividade rural "
@@ -332,7 +334,23 @@ def comparar_pf_vs_pj_rural(
     # ------------------------------------------------------------------
     # 1. Orquestração: CENÁRIO PF RURAL (melhor regime)
     # ------------------------------------------------------------------
-    despesas_totais_pf = despesas_operacionais + folha_empregados
+    funrural_pf = calcular_funrural(
+        FunruralInput(
+            perfil="pf_contribuinte_individual",
+            receita_bruta_anual_brl=receita,
+            percentual_receita_jan_fev_pct=payload.percentual_receita_jan_fev_pct,
+            folha_salarial_anual_brl=folha_empregados,
+            rat_folha_pct=payload.rat_folha_pct,
+            fap=payload.fap,
+            ano_referencia=ano_funrural,
+        ),
+        params=resolved_params,
+    )
+    funrural_pf_melhor = min(funrural_pf.comercializacao_total_brl, funrural_pf.folha_total_brl)
+
+    # IN SRF nº 83/2001: FUNRURAL/SENAR pago é dedutível no Resultado Real PF,
+    # garantindo simetria com a dedução de FUNRURAL PJ no Lucro Real.
+    despesas_totais_pf = despesas_operacionais + folha_empregados + funrural_pf_melhor
     irpf_res = calcular_irpf_lcdpr(
         IrpfLcdprInput(
             receita_bruta_anual=receita,
@@ -357,20 +375,6 @@ def comparar_pf_vs_pj_rural(
         irpf_arb_marginal = irpf_res.irpf_arbitrado.imposto_devido_brl
 
     irpf_pf_melhor = min(irpf_real_marginal, irpf_arb_marginal)
-
-    funrural_pf = calcular_funrural(
-        FunruralInput(
-            perfil="pf_contribuinte_individual",
-            receita_bruta_anual_brl=receita,
-            percentual_receita_jan_fev_pct=payload.percentual_receita_jan_fev_pct,
-            folha_salarial_anual_brl=folha_empregados,
-            rat_folha_pct=payload.rat_folha_pct,
-            fap=payload.fap,
-            ano_referencia=ano_funrural,
-        ),
-        params=resolved_params,
-    )
-    funrural_pf_melhor = min(funrural_pf.comercializacao_total_brl, funrural_pf.folha_total_brl)
 
     limite_nao_contrib_pf = quantize_brl(rp.limite_nao_contribuinte_anual)
     enquadramento_reforma_pf: str
@@ -750,6 +754,14 @@ def comparar_pf_vs_pj_rural(
             "FUNRURAL mar-dez LC nº 239/2026 e teto RGPS 2027 pendente de portaria MPS/MF)."
         )
 
+    if pro_labore_anual_total > ZERO:
+        alertas.append(
+            "IRRF/IRPF SOBRE PRÓ-LABORE NÃO INCLUÍDO: o pró-labore anual informado "
+            f"({format_brl(pro_labore_anual_total)}) é deduzido da base do Lucro Real e dos "
+            "dividendos distribuíveis, mas o IRRF/IRPF progressivo pessoal devido pelos sócios "
+            "sobre esse pró-labore não compõe a carga consolidada desta simulação."
+        )
+
     if inss_patronal_aplicavel and pro_labore_anual_total > ZERO:
         alertas.append(
             f"Na opção pela folha do FUNRURAL PJ, o INSS patronal de "
@@ -758,6 +770,12 @@ def comparar_pf_vs_pj_rural(
             "dupla contagem com folha_salarial_anual_brl."
         )
 
+    alertas.append(
+        "Simetria de dedução: no Resultado Real PF, o FUNRURAL/SENAR apurado foi somado "
+        "às despesas dedutíveis (IN SRF nº 83/2001), assim como no Lucro Real PJ. Não inclua "
+        "folha, pró-labore, FUNRURAL/SENAR, INSS patronal ou tributos sobre consumo em "
+        "despesas_dedutiveis_anual_brl."
+    )
     alertas.append(
         "Estimativa simplificada: honorários contábeis, obrigações digitais (ECD/ECF/SPED), "
         "abertura/manutenção societária e custos sucessórios/holding não estão incluídos."

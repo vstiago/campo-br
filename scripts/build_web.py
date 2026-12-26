@@ -487,8 +487,9 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         hero_title="Comparador Integrado: PF Rural vs. PJ Rural 2027",
         hero_description=(
             "Simule lado a lado PF (melhor regime), PJ Lucro Presumido com majoração da "
-            "LC nº 224/2025 e PJ Lucro Real Simplificado, já com retenção de 10% sobre "
-            "dividendos acima de R$ 50 mil/mês por sócio e perda da faixa de R$ 3,6M na PJ."
+            "LC nº 224/2025 e PJ Lucro Real Simplificado, com retenção de 10% sobre "
+            "dividendos acima de R$ 50 mil/mês por sócio e projeção da PJ no regime regular "
+            "de CBS/IBS (dispensa de CNPJ técnico da PF abaixo de R$ 3,6M, LC 214/2025, art. 164)."
         ),
         pills=("LC 224 (> R$ 5M)", "CBS/IBS 2027", "Dividendos 10%"),
         legal_summary=(

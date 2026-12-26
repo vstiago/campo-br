@@ -665,4 +665,4 @@ def test_pf_vs_pj_rural_html_citizen_language() -> None:
     for rel in ("web/index.html", "web/pf-vs-pj-rural/index.html"):
         html = (root / rel).read_text(encoding="utf-8")
         assert "Zero-PII" not in html, f"Jargão técnico 'Zero-PII' visível em {rel}"
-        assert 'target="_blank"' not in html or "github.com" in html
+        assert 'target="_blank"' not in html, f"target='_blank' proibido encontrado em {rel}"

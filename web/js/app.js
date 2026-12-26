@@ -2621,7 +2621,10 @@ function buildPanelPfVsPjRural() {
         el("input", { id: "pvp-receita", name: "receita_bruta_anual_brl", type: "text", value: "6000000,00" }),
       ]),
       el("div", { className: "field" }, [
-        el("label", { for: "pvp-despesas", text: "Despesas dedutíveis anuais (R$, sem folha/pró-labore)" }),
+        el("label", {
+          for: "pvp-despesas",
+          text: "Despesas dedutíveis anuais (R$, sem folha, pró-labore, FUNRURAL/SENAR nem tributos sobre consumo)",
+        }),
         el("input", { id: "pvp-despesas", name: "despesas_dedutiveis_anual_brl", type: "text", value: "4200000,00" }),
       ]),
       el("div", { className: "field" }, [
@@ -2658,19 +2661,19 @@ function buildPanelPfVsPjRural() {
       ]),
       el("div", { className: "field" }, [
         el("label", { for: "pvp-aliq-ins", text: "Alíquota média de IBS/CBS nos insumos (%, opcional)" }),
-        el("input", { id: "pvp-aliq-ins", name: "aliquota_media_insumos_pct", type: "text", placeholder: "Padrão TOML" }),
+        el("input", { id: "pvp-aliq-ins", name: "aliquota_media_insumos_pct", type: "text", placeholder: "Usar alíquota padrão oficial" }),
       ]),
       el("div", { className: "field" }, [
-        el("label", { for: "pvp-versao", text: "Cenário normativo" }),
+        el("label", { for: "pvp-versao", text: "Cenário / ano de referência" }),
         el("select", { id: "pvp-versao", name: "versao_normativa" }, [
-          el("option", { value: "2027-01", text: "2027-01 (CBS/IBS — provisório)", selected: true }),
-          el("option", { value: "2026-12", text: "2026-12 (PIS/COFINS — consolidado)" }),
+          el("option", { value: "2027-01", text: "2027 (CBS/IBS — projeção provisória)", selected: true }),
+          el("option", { value: "2026-12", text: "2026 (PIS/COFINS — regras vigentes)" }),
         ]),
       ]),
       el("div", { className: "field" }, [
-        el("label", { for: "pvp-zero-pis", text: "PIS/COFINS 2026" }),
+        el("label", { for: "pvp-zero-pis", text: "PIS/COFINS (apenas cenário 2026)" }),
         el("label", { className: "checkbox-row" }, [
-          el("input", { id: "pvp-zero-pis", name: "aliquota_zero_pis_cofins", type: "checkbox" }),
+          el("input", { id: "pvp-zero-pis", name: "aliquota_zero_pis_cofins", type: "checkbox", disabled: true }),
           el("span", { text: "Receita com alíquota zero / exportação" }),
         ]),
       ]),
@@ -2683,6 +2686,19 @@ function buildPanelPfVsPjRural() {
       ]),
     ]),
   );
+
+  const versaoSel = form.querySelector("#pvp-versao");
+  const zeroPisChk = form.querySelector("#pvp-zero-pis");
+  const syncPisState = () => {
+    if (!versaoSel || !zeroPisChk) return;
+    const is2026 = versaoSel.value === "2026-12";
+    zeroPisChk.disabled = !is2026;
+    if (!is2026) zeroPisChk.checked = false;
+  };
+  if (versaoSel) {
+    versaoSel.addEventListener("change", syncPisState);
+    syncPisState();
+  }
 
   form.appendChild(
     el("div", { className: "actions-row mt-sm" }, [
@@ -2701,13 +2717,14 @@ function buildPanelPfVsPjRural() {
         despesas_dedutiveis_anual_brl: val("despesas_dedutiveis_anual_brl") || "0",
         folha_salarial_anual_brl: val("folha_salarial_anual_brl") || "0",
         insumos_creditaveis_anual_brl: val("insumos_creditaveis_anual_brl") || "0",
-        num_socios: Number.parseInt(val("num_socios") || "1", 10),
+        num_socios: val("num_socios") || "1",
         pro_labore_mensal_por_socio_brl: val("pro_labore_mensal_por_socio_brl") || "0",
         outras_rendas_pf_anuais_brl: val("outras_rendas_pf_anuais_brl") || "0",
         prejuizo_acumulado_anterior_brl: val("prejuizo_acumulado_anterior_brl") || "0",
         regime_produto_reforma: val("regime_produto_reforma") || "redutor_60",
         aliquota_media_insumos_pct: val("aliquota_media_insumos_pct") || null,
-        aliquota_zero_pis_cofins: fd.get("aliquota_zero_pis_cofins") !== null,
+        aliquota_zero_pis_cofins:
+          val("versao_normativa") === "2026-12" && fd.get("aliquota_zero_pis_cofins") !== null,
         distribuir_lucros_mensalmente: fd.get("distribuir_lucros_mensalmente") !== null,
         versao_normativa: val("versao_normativa") || "2027-01",
       };

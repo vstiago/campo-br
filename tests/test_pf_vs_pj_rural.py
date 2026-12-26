@@ -289,10 +289,20 @@ def test_orchestrates_existing_irpf_engine_without_duplication() -> None:
         ),
         params=params,
     )
+    fun_pf = calcular_funrural(
+        FunruralInput(
+            perfil="pf_contribuinte_individual",
+            receita_bruta_anual_brl=Decimal("2000000.00"),
+            folha_salarial_anual_brl=Decimal("100000.00"),
+            ano_referencia=2026,
+        ),
+        params=params,
+    )
+    fun_pf_melhor = min(fun_pf.comercializacao_total_brl, fun_pf.folha_total_brl)
     irpf_direto = calcular_irpf_lcdpr(
         IrpfLcdprInput(
             receita_bruta_anual=Decimal("2000000.00"),
-            despesas_custeio_investimento=Decimal("1700000.00"),
+            despesas_custeio_investimento=Decimal("1700000.00") + fun_pf_melhor,
             prejuizo_acumulado_anterior=Decimal("50000.00"),
             versao_normativa="2026-12",
         ),
@@ -303,6 +313,25 @@ def test_orchestrates_existing_irpf_engine_without_duplication() -> None:
     assert (
         res.cenario_pf.irpf_arbitrado_marginal_brl == irpf_direto.irpf_arbitrado.imposto_devido_brl
     )
+    assert any("Simetria de dedução" in a for a in res.alertas)
+    assert any("IRRF/IRPF progressivo pessoal sobre o pró-labore" in c for c in res.custos_omitidos)
+    assert not any("IRRF/IRPF SOBRE PRÓ-LABORE" in a for a in res.alertas)
+
+    com_pl = comparar_pf_vs_pj_rural(
+        PfVsPjRuralInput.model_validate(
+            {
+                "receita_bruta_anual_brl": "2000000.00",
+                "despesas_dedutiveis_anual_brl": "1600000.00",
+                "pro_labore_mensal_por_socio_brl": "5000.00",
+                "versao_normativa": "2026-12",
+            }
+        ),
+        params=params,
+    )
+    assert any("IRRF/IRPF SOBRE PRÓ-LABORE" in a for a in com_pl.alertas)
+    normas = [c.norma for c in com_pl.citacoes]
+    assert "Lei nº 9.249/1995" in normas
+    assert "Lei nº 9.430/1996" in normas
 
 
 def test_zero_pii_and_strict_validation() -> None:

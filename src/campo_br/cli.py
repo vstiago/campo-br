@@ -1520,8 +1520,10 @@ def _render_pf_vs_pj_rural(res: PfVsPjRuralResult) -> None:
     click.echo(f"Parâmetros: {res.versao_parametros}{_format_provisional_tag(res.provisional)}")
     if res.perda_isencao_pf_3_6m:
         click.echo(
-            "Atenção: perda da faixa não contribuinte PF "
-            f"(< {format_brl(res.limite_nao_contribuinte_pf_brl)}/ano) na PJ em 2027."
+            "Atenção: o comparativo projeta a PJ no regime regular contribuinte de CBS/IBS em "
+            "2027, sem a faixa não contribuinte da PF "
+            f"(< {format_brl(res.limite_nao_contribuinte_pf_brl)}/ano, "
+            "LC nº 214/2025, art. 164)."
         )
     click.echo("")
     click.echo("Ranking lado a lado (menor carga total anual):")
@@ -1569,6 +1571,11 @@ def _render_pf_vs_pj_rural(res: PfVsPjRuralResult) -> None:
         f"INSS patronal {format_brl(pl.inss_patronal_pro_labore_anual_brl)}/ano"
     )
     click.echo(f"Ponto de equilíbrio LP vs. LR: {pe.nota}")
+    if res.custos_omitidos:
+        click.echo("")
+        click.echo("Custos e tributos fora da simulação:")
+        for custo in res.custos_omitidos:
+            click.echo(f"  - {custo}")
     if res.alertas:
         click.echo("")
         click.echo("Alertas:")
@@ -1591,7 +1598,10 @@ def _render_pf_vs_pj_rural(res: PfVsPjRuralResult) -> None:
     default="0.00",
     show_default=True,
     type=str,
-    help="Despesas dedutíveis anuais em R$ (sem folha nem pró-labore).",
+    help=(
+        "Despesas dedutíveis anuais em R$ (exclua folha, pró-labore, FUNRURAL/SENAR, "
+        "INSS patronal e tributos sobre consumo apurados pelo motor)."
+    ),
 )
 @click.option(
     "--folha",

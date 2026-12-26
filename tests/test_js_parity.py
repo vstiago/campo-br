@@ -2108,6 +2108,45 @@ def test_parity_pf_vs_pj_rural() -> None:
                 "versao_normativa": "2026-12",
             },
         ),
+        (
+            "precisao_5_casas_insumos_2027",
+            {
+                "receita_bruta_anual_brl": "5500000.00",
+                "despesas_dedutiveis_anual_brl": "3500000.00",
+                "insumos_creditaveis_anual_brl": "2500000.00",
+                "aliquota_media_insumos_pct": "1.23456",
+                "versao_normativa": "2027-01",
+            },
+        ),
+        (
+            "receita_zero",
+            {
+                "receita_bruta_anual_brl": "0.00",
+                "despesas_dedutiveis_anual_brl": "0.00",
+                "versao_normativa": "2027-01",
+            },
+        ),
+        (
+            "despesas_maiores_que_receita",
+            {
+                "receita_bruta_anual_brl": "1500000.00",
+                "despesas_dedutiveis_anual_brl": "2100000.00",
+                "folha_salarial_anual_brl": "100000.00",
+                "versao_normativa": "2026-12",
+            },
+        ),
+        (
+            "num_socios_50_e_receita_alta",
+            {
+                "receita_bruta_anual_brl": "999999999.99",
+                "despesas_dedutiveis_anual_brl": "700000000.00",
+                "folha_salarial_anual_brl": "10000000.00",
+                "insumos_creditaveis_anual_brl": "400000000.00",
+                "num_socios": 50,
+                "pro_labore_mensal_por_socio_brl": "9000.00",
+                "versao_normativa": "2027-01",
+            },
+        ),
     ]
 
     js_code = """
@@ -2154,6 +2193,11 @@ def test_parity_pf_vs_pj_rural() -> None:
             js_res["cenario_pf"]["carga_total_brl"],
             f"{name}.pf.carga",
         )
+        _assert_same_dec(
+            py_res.cenario_pf.lucro_liquido_estimado_brl,
+            js_res["cenario_pf"]["lucro_liquido_estimado_brl"],
+            f"{name}.pf.lucro_liq",
+        )
 
         # LP & LR
         for key, py_pj in (
@@ -2191,6 +2235,11 @@ def test_parity_pf_vs_pj_rural() -> None:
                 f"{name}.{key}.irrf_div",
             )
             _assert_same_dec(py_pj.carga_total_brl, js_pj["carga_total_brl"], f"{name}.{key}.carga")
+            _assert_same_dec(
+                py_pj.lucro_liquido_estimado_brl,
+                js_pj["lucro_liquido_estimado_brl"],
+                f"{name}.{key}.lucro_liq",
+            )
 
         # Ponto de equilíbrio
         _assert_same_dec(
@@ -2203,3 +2252,5 @@ def test_parity_pf_vs_pj_rural() -> None:
             js_res["ponto_equilibrio_lp_lr"]["lucro_tributavel_equilibrio_brl"],
             f"{name}.pe.lucro",
         )
+        assert js_res["custos_omitidos"] == py_res.custos_omitidos, name
+        assert js_res["alertas"] == py_res.alertas, name
