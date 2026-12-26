@@ -585,6 +585,42 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
             ),
         ),
     ),
+    RouteSpec(
+        slug="pecuaria",
+        short_title="Pecuária (Corte & Leite) + Lotação ITR",
+        category="Pecuária & Fundiário",
+        title="Pecuária (Corte & Leite) e Taxa de Lotação do ITR (UA/ha) — campo-br",
+        description=(
+            "Calcule lotação em UA/ha (Embrapa, 450 kg PV) vs. cabeças ajustadas do ITR "
+            "(IN SRF nº 256/2002), verifique dispensa regional (1.000/500/200 ha), impacto "
+            "no GU/alíquota do ITR, arrobas de boi gordo e margem mensal do leite."
+        ),
+        hero_title="Pecuária (Corte & Leite) e Taxa de Lotação do ITR",
+        hero_description=(
+            "Compare manejo zootécnico (UA Embrapa) e cálculo fiscal da DITR (cabeças "
+            "ajustadas 1,00 / 0,25), simule queda de faixa de Grau de Utilização (GU) e "
+            "estime receita e ponto de equilíbrio de boi gordo e pecuária leiteira offline."
+        ),
+        pills=("IN SRF nº 256/2002", "UA vs. Cab. Ajust.", "Corte & Leite"),
+        legal_summary=(
+            "Lei nº 9.393/1996 (art. 10, § 1º, V, b e Anexo), IN SRF nº 256/2002 (Anexo I), "
+            "Manual DITR 2026 da Receita Federal (17/03/2026) e referenciais Embrapa."
+        ),
+        faqs=(
+            (
+                "Qual é a diferença entre UA e cabeças ajustadas no ITR?",
+                "No manejo zootécnico (Embrapa), 1 UA equivale a 450 kg de peso vivo e varia "
+                "por categoria (bezerro, novilho, vaca, touro). Na DITR/ITR (IN SRF nº 256/2002), "
+                "o cálculo usa cabeças ajustadas: grande porte = 1,00 e médio porte = 0,25 (4:1).",
+            ),
+            (
+                "Quando o imóvel é dispensado do índice de lotação mínima no ITR?",
+                "Imóveis com área total inferior a 1.000 ha (Amazônia Ocidental/Pantanal), "
+                "500 ha (Amazônia Oriental/Polígono das Secas) ou 200 ha (demais municípios) "
+                "têm a pastagem declarada aceita integralmente sem corte pelo índice.",
+            ),
+        ),
+    ),
 )
 
 
