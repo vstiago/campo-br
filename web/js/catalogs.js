@@ -11,6 +11,7 @@ export const ZARC_CACHE_NAME = "campo-br-zarc-runtime";
 export const PNCP_CACHE_NAME = "campo-br-pncp-runtime";
 export const VTN_CACHE_NAME = "campo-br-vtn-runtime";
 export const SISSER_CACHE_NAME = "campo-br-sisser-runtime";
+export const CULTIVARES_CACHE_NAME = "campo-br-cultivares-runtime";
 export const APP_ROOT_URL = new URL("../", import.meta.url);
 
 const VALID_UFS = new Set([
@@ -31,6 +32,8 @@ const memCache = {
   vtnData: null,
   sisserManifest: null,
   sisserData: null,
+  cultivaresManifest: null,
+  cultivaresData: null,
 };
 
 function resolveDataUrl(relPath) {
@@ -481,5 +484,37 @@ export async function loadSisserResumo() {
     label: manifest.filename,
   });
   memCache.sisserData = payload;
+  return { manifest, data: payload };
+}
+
+export async function loadCultivaresManifest() {
+  if (memCache.cultivaresManifest) return memCache.cultivaresManifest;
+  const resp = await fetch(resolveDataUrl("data/cultivares/cultivares-manifest.json"));
+  if (!resp.ok) {
+    throw new Error(`Não foi possível carregar cultivares-manifest.json (HTTP ${resp.status}).`);
+  }
+  memCache.cultivaresManifest = await resp.json();
+  return memCache.cultivaresManifest;
+}
+
+export async function loadCultivaresResumo() {
+  if (memCache.cultivaresData && memCache.cultivaresManifest) {
+    return { manifest: memCache.cultivaresManifest, data: memCache.cultivaresData };
+  }
+  const manifest = await loadCultivaresManifest();
+  if (manifest.status !== "ok") {
+    memCache.cultivaresData = {};
+    return { manifest, data: memCache.cultivaresData };
+  }
+  if (String(manifest.filename || "") !== "cultivares-resumo.json.gz") {
+    throw new Error(`Nome de arquivo de cultivares inválido: '${manifest.filename}'.`);
+  }
+  const url = resolveDataUrl(`data/cultivares/${manifest.filename}`);
+  const payload = await fetchVerifyAndCacheGz(url, CULTIVARES_CACHE_NAME, {
+    expectedSha256: manifest.sha256,
+    expectedSizeBytes: manifest.size_bytes,
+    label: manifest.filename,
+  });
+  memCache.cultivaresData = payload;
   return { manifest, data: payload };
 }

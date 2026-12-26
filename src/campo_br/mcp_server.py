@@ -18,6 +18,7 @@ from mcp.types import INVALID_PARAMS, CallToolResult, InputRequiredResult, ToolA
 from pydantic import ConfigDict, Field, ValidationError, create_model
 
 from campo_br import __version__
+from campo_br.catalog.cultivares import consultar_cultivares as _consultar_cultivares
 from campo_br.catalog.municipios import get_municipio, search_municipios
 from campo_br.catalog.sisser import get_sisser_municipio
 from campo_br.catalog.vtn import VTN_AVISO_PADRAO, get_vtn_manifest, get_vtn_municipio
@@ -83,6 +84,7 @@ MCP_TOOL_NAMES: tuple[str, ...] = (
     "simular_pnae_paa",
     "consultar_vtn_municipio",
     "consultar_sisser_municipio",
+    "consultar_cultivares_zarc",
     "consultar_municipio_agro",
     "listar_culturas_zarc_municipio",
     "status_dados_campo",
@@ -107,7 +109,7 @@ _INSTRUCTIONS = (
     "monetários em string decimal exata, categorias e flags booleanas). NUNCA envie CPF, CNPJ, "
     "código CAR, CCIR, NIRF/CIB, número de CAF/DAP, matrícula, chave NF-e/NFP-e, dados bancários, "
     "nome ou coordenadas exatas de propriedade privada - entradas com PII são rejeitadas sem ecoar "
-    "o dado. Todas as 16 tools operam estritamente offline (`openWorldHint=false`) com saídas "
+    "o dado. Todas as 17 tools operam estritamente offline (`openWorldHint=false`) com saídas "
     "decimais exatas em string e citações legais. Resultados são informativos/educacionais e não "
     "substituem agrônomo, contador rural, EMATER/ATER ou instituição financeira."
 )
@@ -338,6 +340,25 @@ class SisserConsultaInput(StrictInputModel):
     )
 
 
+class CultivaresZarcConsultaInput(StrictInputModel):
+    """Entrada anônima (Zero-PII) para consulta ao índice limpo de cultivares ZARC/SISZARC."""
+
+    cultura: str = Field(
+        min_length=1,
+        max_length=60,
+        description="Nome da cultura (ex.: 'soja', 'milho', 'arroz').",
+    )
+    uf: UfBrasil = Field(
+        description="Sigla da UF brasileira (ex.: 'MT', 'PR', 'RS').",
+    )
+    grupo: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=40,
+        description="Filtro opcional por grupo ou ciclo (ex.: 'Grupo I', 'Precoce').",
+    )
+
+
 def _available_versions_text() -> str:
     return ", ".join(item.meta.version for item in load_all_parameter_versions())
 
@@ -489,7 +510,7 @@ def create_mcp_server(
     zarc_cache_dir: Path | None = None,
     zarc_local_dir: Path | None = None,
 ) -> MCPServer:
-    """Constrói e registra 16 tools read-only, 4 prompts e 3 resources no ``MCPServer`` v2."""
+    """Constrói e registra 17 tools read-only, 4 prompts e 3 resources no ``MCPServer`` v2."""
     server = _StrictMCPServer(
         name="campo-br",
         title="campo-br (Ferramentas Rurais BR - Zero-PII)",
@@ -799,6 +820,34 @@ def create_mcp_server(
                 "fonte": manifest.fonte,
                 "total": len(series),
                 "series": [item.model_dump(mode="json") for item in series],
+                "aviso_legal": AVISO_LEGAL_CAMPO,
+            }
+        except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
+            raise _safe_tool_error(exc) from exc
+
+    @server.tool(
+        name="consultar_cultivares_zarc",
+        title="Consultar Cultivares Indicadas no ZARC/SISZARC (MAPA)",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def consultar_cultivares_zarc(entrada: CultivaresZarcConsultaInput) -> dict[str, Any]:
+        """Consulta offline o índice limpo de cultivares ZARC/SISZARC (CC-BY) por cultura,
+        UF e grupo/ciclo opcional (evita o CSV cartesiano de 1,42 GB do CKAN).
+        """
+        try:
+            _reject_control_chars(entrada.cultura, "cultura")
+            _reject_control_chars(entrada.grupo, "grupo")
+            manifest, items = _consultar_cultivares(
+                entrada.cultura,
+                entrada.uf,
+                grupo=entrada.grupo,
+            )
+            return {
+                "status": manifest.status,
+                "gerado_em": manifest.gerado_em,
+                "fonte": manifest.fonte,
+                "total": len(items),
+                "cultivares": [item.model_dump(mode="json") for item in items],
                 "aviso_legal": AVISO_LEGAL_CAMPO,
             }
         except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
@@ -1126,6 +1175,7 @@ __all__ = [
     "MCP_RESOURCE_URIS",
     "MCP_TOOL_NAMES",
     "READ_ONLY_ANNOTATIONS",
+    "CultivaresZarcConsultaInput",
     "CulturasZarcMunicipioInput",
     "MunicipioConsultaInput",
     "SisserConsultaInput",

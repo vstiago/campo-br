@@ -1,0 +1,20 @@
+{
+  "cultivares_count": 0,
+  "culturas_count": 0,
+  "embedded_in_wheel": true,
+  "filename": "cultivares-resumo.json.gz",
+  "fonte": "MAPA SISZARC (CC-BY)",
+  "gerado_em": "2026-12-26T05:11:44-03:00",
+  "license": "CC-BY (MAPA Dados Abertos)",
+  "notas": [
+    "Evita expressamente o CSV cartesiano de 1,42 GB (207,7M linhas) do CKAN.",
+    "Aceita apenas relatório limpo por cultura/UF exportado do SISZARC (--input-csv ou --input-json). Nunca inventa cultivares."
+  ],
+  "portal_url": "https://indicadores.agricultura.gov.br/zarc/index.htm",
+  "schema_version": "campo-br-cultivares-v1",
+  "sha256": "694735d2026dd25f1fcedb44649393c5ae6c3644b717e84d9cc9f44750c50e2a",
+  "size_bytes": 22,
+  "status": "aguardando_coleta",
+  "ufs_count": 0,
+  "uncompressed_size_bytes": 2
+}

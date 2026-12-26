@@ -2,6 +2,14 @@
 
 from __future__ import annotations
 
+from campo_br.catalog.cultivares import (
+    CULTIVARES_DATA_FILENAME,
+    CULTIVARES_MANIFEST_FILENAME,
+    CultivaresManifest,
+    CultivarZarcItem,
+    consultar_cultivares,
+    get_cultivares_manifest,
+)
 from campo_br.catalog.municipios import (
     MunicipioAgro,
     get_municipio,
@@ -52,6 +60,8 @@ from campo_br.catalog.zarc import (
 )
 
 __all__ = [
+    "CULTIVARES_DATA_FILENAME",
+    "CULTIVARES_MANIFEST_FILENAME",
     "PNCP_MANIFEST_FILENAME",
     "SISSER_DATA_FILENAME",
     "SISSER_MANIFEST_FILENAME",
@@ -59,6 +69,8 @@ __all__ = [
     "VTN_DATA_FILENAME",
     "VTN_MANIFEST_FILENAME",
     "ZARC_MANIFEST_FILENAME",
+    "CultivarZarcItem",
+    "CultivaresManifest",
     "MunicipioAgro",
     "PncpManifest",
     "PncpNotice",
@@ -74,8 +86,10 @@ __all__ = [
     "ZarcSoloInfo",
     "ZarcSourceInfo",
     "ZarcUfEntry",
+    "consultar_cultivares",
     "decode_decendios",
     "download_zarc_ufs",
+    "get_cultivares_manifest",
     "get_municipio",
     "get_municipios_manifest",
     "get_pncp_manifest",

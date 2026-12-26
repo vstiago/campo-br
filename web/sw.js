@@ -1,21 +1,23 @@
 importScripts("./vendor/ecobr/sw-runtime.js");
 
-const CACHE_NAME = "campo-br-v0.2.0-1";
+const CACHE_NAME = "campo-br-v0.2.0-2";
 const ZARC_CACHE_NAME = "campo-br-zarc-runtime";
 const PNCP_CACHE_NAME = "campo-br-pncp-runtime";
 const VTN_CACHE_NAME = "campo-br-vtn-runtime";
 const SISSER_CACHE_NAME = "campo-br-sisser-runtime";
+const CULTIVARES_CACHE_NAME = "campo-br-cultivares-runtime";
 
 const VALID_UFS = [
   "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT",
   "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO",
 ];
 
-// Impede o SW de gravar shards PNCP/VTN/SISSER antes da verificação SHA-256 em catalogs.js.
+// Impede o SW de gravar shards PNCP/VTN/SISSER/Cultivares antes da verificação SHA-256 em catalogs.js.
 const VERIFIED_DATA_BYPASS_PATHS = [
   ...VALID_UFS.map((uf) => `./data/pncp/pncp-${uf}.json.gz`),
   "./data/vtn/vtn-referencia.json.gz",
   "./data/sisser/sisser-resumo.json.gz",
+  "./data/cultivares/cultivares-resumo.json.gz",
 ];
 
 const PRECACHE_URLS = [
@@ -66,6 +68,7 @@ const PRECACHE_URLS = [
   "./data/pncp/pncp-manifest.json",
   "./data/vtn/vtn-manifest.json",
   "./data/sisser/sisser-manifest.json",
+  "./data/cultivares/cultivares-manifest.json",
 ];
 
 function isZarcShardRequest(pathname) {
@@ -75,7 +78,13 @@ function isZarcShardRequest(pathname) {
 self.EcoBrSw.registerServiceWorker(self, {
   cachePrefix: "campo-br-",
   cacheName: CACHE_NAME,
-  extraKeepCaches: [ZARC_CACHE_NAME, PNCP_CACHE_NAME, VTN_CACHE_NAME, SISSER_CACHE_NAME],
+  extraKeepCaches: [
+    ZARC_CACHE_NAME,
+    PNCP_CACHE_NAME,
+    VTN_CACHE_NAME,
+    SISSER_CACHE_NAME,
+    CULTIVARES_CACHE_NAME,
+  ],
   bypassPathPrefixes: VERIFIED_DATA_BYPASS_PATHS,
   precacheUrls: PRECACHE_URLS,
   runtimeCaches: [{ cacheName: ZARC_CACHE_NAME, match: isZarcShardRequest }],
@@ -93,7 +102,8 @@ self.EcoBrSw.registerServiceWorker(self, {
       p.endsWith("/data/zarc/zarc-manifest.json") ||
       p.endsWith("/data/pncp/pncp-manifest.json") ||
       p.endsWith("/data/vtn/vtn-manifest.json") ||
-      p.endsWith("/data/sisser/sisser-manifest.json")
+      p.endsWith("/data/sisser/sisser-manifest.json") ||
+      p.endsWith("/data/cultivares/cultivares-manifest.json")
     );
   },
 });

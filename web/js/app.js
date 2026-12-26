@@ -8,6 +8,7 @@ import {
   APP_ROOT_URL,
   fetchOpenMeteoCentroid72h,
   isZarcUfCached,
+  loadCultivaresResumo,
   loadMunicipiosCatalog,
   loadParamsPayload,
   loadPncpShardForUf,
@@ -643,6 +644,57 @@ function buildPanelZarc() {
         safra: String(fd.get("safra") || "").trim() || null,
       });
       renderZarcResultInto(resultBox, res, muni);
+      const cultivaresBox = el("div", { className: "details-block mt-sm" });
+      resultBox.appendChild(cultivaresBox);
+      const cultQuery = String(fd.get("cultura") || "")
+        .trim()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase();
+      void loadCultivaresResumo()
+        .then(({ manifest, data }) => {
+          clear(cultivaresBox);
+          if (manifest.status !== "ok") {
+            cultivaresBox.appendChild(
+              el("p", {
+                className: "small-muted",
+                text: `Índice de cultivares SISZARC (${manifest.fonte}): aguardando coleta de relatório limpo por cultura/UF.`,
+              }),
+            );
+            return;
+          }
+          const ufMap = data[muni.uf] || {};
+          const matches = [];
+          for (const [k, rows] of Object.entries(ufMap)) {
+            if (!cultQuery || k.includes(cultQuery)) {
+              if (Array.isArray(rows)) matches.push(...rows);
+            }
+          }
+          if (matches.length === 0) {
+            cultivaresBox.remove();
+            return;
+          }
+          cultivaresBox.appendChild(
+            el("p", {
+              className: "small-muted",
+              text: `Cultivares SISZARC (${manifest.fonte}): ${matches.length} registro(s) para ${muni.uf}.`,
+            }),
+          );
+          cultivaresBox.appendChild(
+            el(
+              "ul",
+              {},
+              matches.slice(0, 8).map((item) =>
+                el("li", {
+                  text: `${item.cultivar}${item.grupo_ciclo ? ` · ${item.grupo_ciclo}` : ""}${item.obtentor_mantenedor ? ` · ${item.obtentor_mantenedor}` : ""}`,
+                }),
+              ),
+            ),
+          );
+        })
+        .catch(() => {
+          cultivaresBox.remove();
+        });
     } catch (err) {
       showPiiError(resultBox, err.message);
     }
