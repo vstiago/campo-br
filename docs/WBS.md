@@ -111,10 +111,10 @@ campo-br
 │   ├── 8.2 Simulador de Bônus PGPAF no PRONAF & Preços Mínimos PGPM (DOU) ............ [#38 📋]
 │   └── 8.3 Dados Reais VTN/SISSER, Hardening SW ZARC & Sync Ecossistema .............. [#39 📋]
 │
-├── 9. Direito Agrário, PF vs. PJ 2027 & Renegociação Rural [M5: v0.4.0]
-│   ├── 9.1 Contratos Agrários: Arrendamento vs. Parceria Rural (Estatuto da Terra) ... [#40 📋]
-│   ├── 9.2 Comparador Integrado PF vs. PJ Rural 2027 (IRPF + FUNRURAL + IBS/CBS) ..... [#41 📋]
-│   └── 9.3 Renegociação & Alongamento de Crédito Rural (MCR 2-6-4 / Súmula 298 STJ) .. [#42 📋]
+├── 9. Direito Agrário, PF vs. PJ 2027 & Renegociação Rural [M5: v0.4.0 — Concluído]
+│   ├── 9.1 Contratos Agrários: Arrendamento vs. Parceria Rural (Estatuto da Terra) ... [#40 ✅]
+│   ├── 9.2 Comparador Integrado PF vs. PJ Rural 2027 (IRPF + FUNRURAL + IBS/CBS) ..... [#41 ✅]
+│   └── 9.3 Renegociação & Alongamento de Crédito Rural (MCR 2-6-4 / Súmula 298 STJ) .. [#42 ✅]
 │
 ├── 10. Balança, Pecuária & Uso Diário Offline no Campo [M6: v0.5.0]
 │   ├── 10.1 Conferência de Romaneio & Desconto de Grãos (INs MAPA) ................... [#43 📋]
@@ -246,19 +246,19 @@ campo-br
 
 ### Release 5 — `M5: v0.4.0 — Direito Agrário, PF vs. PJ 2027 & Renegociação Rural`
 
-- `[ ]` **9.1 Contratos Agrários: Arrendamento vs. Parceria Rural (`Estatuto da Terra`)** *(Issue `#40`)*
-  - `[ ]` `9.1.1` Tetos legais de cota-parte na parceria (`20%/25%/30%/40%/50%/75%`, `art. 96, VI` `Lei 4.504/1964`) e detector de "falsa parceria".
-  - `[ ]` `9.1.2` Prazos mínimos (`3/5/7` anos, `Dec. 59.566/1966`) e alerta/exportação `.ics` da notificação de retomada 6 meses antes do vencimento.
-  - `[ ]` `9.1.3` Comparador tributário IRPF: Arrendamento (aluguel) vs. Parceria legítima (atividade rural Real/20%, reusando `irpf-lcdpr`).
-  - `[ ]` `9.1.4` Exposição em CLI, MCP read-only (`analisar_contrato_agrario`), WebMCP, PWA e rota SEO `/contratos-agrarios/`.
-- `[ ]` **9.2 Comparador Integrado PF vs. PJ Rural 2027 (`IRPF + FUNRURAL + IBS/CBS`)** *(Issue `#41`)*
-  - `[ ]` `9.2.1` Orquestração de `irpf-lcdpr`, `funrural` e `reforma-rural` vs. PJ Rural (Lucro Presumido `8%/12%` e Lucro Real sem isenção PF de `R$ 3,6M`).
-  - `[ ]` `9.2.2` Pró-labore/INSS, dividendos (`Lei 15.270/2025` acima de `R$ 50 mil/mês`), carga efetiva (%) e ponto de equilíbrio anual.
-  - `[ ]` `9.2.3` Exposição em CLI, MCP read-only (`comparar_pf_vs_pj_rural`), WebMCP, PWA e rota SEO `/pf-vs-pj-rural/`.
-- `[ ]` **9.3 Renegociação & Alongamento de Crédito Rural (`MCR 2-6-4` / `Súmula 298 STJ`)** *(Issue `#42`)*
-  - `[ ]` `9.3.1` Validador dos requisitos do `MCR 2-6-4` cruzando offline com decretos S2iD/DOU de `municipios-agro.json.gz`.
-  - `[ ]` `9.3.2` Simulador SAC/Price de cronograma alongado (reusando `credito-safra`) vs. encargos de inadimplência.
-  - `[ ]` `9.3.3` Checklist documental para protocolo antes do vencimento + CLI, MCP read-only (`avaliar_renegociacao_credito`), WebMCP, PWA e rota SEO `/renegociacao-credito/`.
+- `[x]` **9.1 Contratos Agrários: Arrendamento vs. Parceria Rural (`Estatuto da Terra`)** *(Issue `#40`)*
+  - `[x]` `9.1.1` Tetos legais de cota-parte na parceria (`20%/25%/30%/40%/50%/75%`, `art. 96, VI` `Lei 4.504/1964`) e detector de "falsa parceria".
+  - `[x]` `9.1.2` Prazos mínimos (`3/5/7` anos, `Dec. 59.566/1966`) e alerta/exportação `.ics` da notificação de retomada 6 meses antes do vencimento.
+  - `[x]` `9.1.3` Comparador tributário IRPF: Arrendamento (aluguel) vs. Parceria legítima (atividade rural Real/20%, reusando `irpf-lcdpr`).
+  - `[x]` `9.1.4` Exposição em CLI, MCP read-only (`analisar_contrato_agrario`), WebMCP, PWA e rota SEO `/contratos-agrarios/`.
+- `[x]` **9.2 Comparador Integrado PF vs. PJ Rural 2027 (`IRPF + FUNRURAL + IBS/CBS`)** *(Issue `#41`)*
+  - `[x]` `9.2.1` Orquestração de `irpf-lcdpr`, `funrural` e `reforma-rural` vs. PJ Rural (Lucro Presumido `8%/12%` e Lucro Real sem isenção PF de `R$ 3,6M`).
+  - `[x]` `9.2.2` Pró-labore/INSS, dividendos (`Lei 15.270/2025` acima de `R$ 50 mil/mês`), carga efetiva (%) e ponto de equilíbrio anual.
+  - `[x]` `9.2.3` Exposição em CLI, MCP read-only (`comparar_pf_vs_pj_rural`), WebMCP, PWA e rota SEO `/pf-vs-pj-rural/`.
+- `[x]` **9.3 Renegociação & Alongamento de Crédito Rural (`MCR 2-6-4` / `Súmula 298 STJ`)** *(Issue `#42`)*
+  - `[x]` `9.3.1` Validador dos requisitos do `MCR 2-6-4` cruzando offline com decretos S2iD/DOU de `municipios-agro.json.gz`.
+  - `[x]` `9.3.2` Simulador SAC/Price de cronograma alongado (reusando `credito-safra`) vs. encargos de inadimplência.
+  - `[x]` `9.3.3` Checklist documental para protocolo antes do vencimento + CLI, MCP read-only (`avaliar_renegociacao_credito`, 21 tools totais), WebMCP (17 tools), PWA e rota SEO `/renegociacao-credito/` (15 rotas SEO / 16 OG cards) + bump `v0.4.0`.
 
 ### Release 6 — `M6: v0.5.0 — Balança, Pecuária & Uso Diário Offline no Campo`
 

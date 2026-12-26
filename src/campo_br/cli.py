@@ -1793,8 +1793,7 @@ def _render_renegociacao_credito(res: RenegociacaoCreditoResult) -> None:
     taxa_mora_br = format(comp.taxa_inadimplencia_anual_pct, "f").replace(".", ",")
     multa_br = format(comp.multa_atraso_pct, "f").replace(".", ",")
     click.echo(
-        f"  Juros contratuais ({taxa_contr_br}% a.a.): "
-        f"{format_brl(comp.juros_contratuais_12m_brl)}"
+        f"  Juros contratuais ({taxa_contr_br}% a.a.): {format_brl(comp.juros_contratuais_12m_brl)}"
     )
     click.echo(
         f"  Juros de mora ({taxa_mora_br}% a.a.): "

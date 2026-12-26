@@ -629,12 +629,12 @@ def _generate_og_images() -> list[Path]:
         slug="home",
         title="campo-br — Calculadoras do Produtor Rural",
         subtitle=(
-            "14 calculadoras offline e sem cadastro: Raio-X 60s, ZARC, FUNRURAL 2027, LC 214, "
+            "15 calculadoras offline e sem cadastro: Raio-X 60s, ZARC, FUNRURAL 2027, LC 214, "
             "Plano Safra, Terra/ITR, IRPF/LCDPR, .ics, Segurado Especial, Trabalho Rural, "
-            "PNAE 45%/PAA, PGPM/PGPAF, Contratos Agrários e PF vs. PJ Rural."
+            "PNAE 45%/PAA, PGPM/PGPAF, Contratos Agrários, PF vs. PJ Rural e Renegociação Rural."
         ),
-        category="Ecossistema Aberto BR · v0.3.0",
-        pills=("14 Calculadoras", "5.573 Municípios", "ZARC & PNCP SHA-256"),
+        category="Ecossistema Aberto BR · v0.4.0",
+        pills=("15 Calculadoras", "5.573 Municípios", "ZARC & PNCP SHA-256"),
         brand_name="campo-br",
         accent_hex=ACCENT_HEX,
         accent_soft_hex=ACCENT_SOFT_HEX,
