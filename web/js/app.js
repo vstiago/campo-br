@@ -4414,7 +4414,8 @@ function buildPanelDeltaTClima() {
     ev.preventDefault();
     clear(resultBox);
     try {
-      guardFormTextInputs(form);
+      const piiErr = guardFormTextInputs(form);
+      if (piiErr) return showPiiError(resultBox, piiErr);
       const fd = new FormData(form);
       const valOrNull = (key) => {
         const raw = String(fd.get(key) ?? "").trim();

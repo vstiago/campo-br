@@ -473,7 +473,8 @@ assert.equal(matches.length, 0, "não deve restar makeDecInput local duplicado")
 const dtStart = appSrc.indexOf("function buildPanelDeltaTClima()");
 assert.ok(dtStart > 0);
 const dtBody = appSrc.slice(dtStart, dtStart + 4000);
-assert.ok(dtBody.includes("guardFormTextInputs(form)"));
+assert.ok(dtBody.includes("const piiErr = guardFormTextInputs(form);"));
+assert.ok(dtBody.includes("if (piiErr) return showPiiError(resultBox, piiErr);"));
 """
     proc = subprocess.run(
         [node, "--input-type=module", "-e", script],

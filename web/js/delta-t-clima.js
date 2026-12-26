@@ -69,13 +69,13 @@ async function readResponseJsonWithLimit(resp, maxBytes = MAX_OPEN_METEO_BYTES) 
       merged.set(chunk, offset);
       offset += chunk.byteLength;
     }
-    text = new TextDecoder("utf-8", { fatal: false }).decode(merged);
+    text = new TextDecoder("utf-8", { fatal: true }).decode(merged);
   } else if (typeof resp.arrayBuffer === "function") {
     const buf = await resp.arrayBuffer();
     if (buf.byteLength > maxBytes) {
       throw new Error(`Resposta do Open-Meteo excedeu o limite seguro de ${maxBytes} bytes.`);
     }
-    text = new TextDecoder("utf-8", { fatal: false }).decode(new Uint8Array(buf));
+    text = new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(buf));
   } else {
     text = await resp.text();
     const byteLen = new TextEncoder().encode(text).byteLength;
