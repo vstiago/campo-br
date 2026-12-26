@@ -65,6 +65,7 @@ const PRECACHE_URLS = [
   "./js/renegociacao-credito.js",
   "./js/romaneio-graos.js",
   "./js/pecuaria.js",
+  "./js/campo-util.js",
   "./js/catalogs.js",
   "./js/webmcp.js",
   "./js/app.js",

@@ -37,6 +37,13 @@ import {
 } from "./pgpm-pgpaf.js";
 import { simularPnaePaa } from "./pnae-paa.js";
 import { calcularPecuaria } from "./pecuaria.js";
+import {
+  AREA_LABELS,
+  MASSA_LABELS,
+  UNIDADES_AREA,
+  UNIDADES_MASSA,
+  calcularCampoUtil,
+} from "./campo-util.js";
 import { calcularRaioX, parseSafeDeeplinkHash } from "./raio-x.js";
 import { calcularReformaRural } from "./reforma-rural.js";
 import { avaliarRenegociacaoCredito } from "./renegociacao-credito.js";
@@ -72,6 +79,7 @@ const VALID_TABS = [
   "renegociacao-credito",
   "romaneio-graos",
   "pecuaria",
+  "campo-util",
 ];
 const TAB_LABELS = {
   "raio-x": "Raio-X 60s",
@@ -91,6 +99,7 @@ const TAB_LABELS = {
   "renegociacao-credito": "Renegociação Rural",
   "romaneio-graos": "Romaneio de Grãos",
   pecuaria: "Pecuária",
+  "campo-util": "Canivete Agronômico",
 };
 const MESES_SIGLA = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
@@ -3710,6 +3719,337 @@ function buildPanelPecuaria() {
   return el("section", { id: "panel-pecuaria" }, [form, resultBox]);
 }
 
+function buildPanelCampoUtil() {
+  const resultBox = el("div", { className: "result-region", "aria-live": "polite" });
+
+  const makeDecInput = (id, name, label, value = "", placeholder = "") =>
+    el("div", { className: "field" }, [
+      el("label", { for: id, text: label }),
+      el("input", {
+        id,
+        name,
+        type: "text",
+        inputmode: "decimal",
+        value,
+        placeholder,
+      }),
+    ]);
+
+  const calMetodoSelect = el("select", { id: "cu-cal-metodo", name: "cal_metodo" }, [
+    el("option", { value: "saturacao_bases", text: "Saturação por bases (V1 → V2, IAC)" }),
+    el("option", { value: "aluminio_ca_mg", text: "Al³⁺ / Ca+Mg (5ª Aproximação)" }),
+  ]);
+
+  const calSatGroup = el("div", { className: "form-grid mt-sm", id: "cu-cal-sat-group" }, [
+    makeDecInput("cu-v1", "cal_v1_pct", "V1 atual (%)", "35,00", "Ex.: 35,00"),
+    makeDecInput("cu-v2", "cal_v2_pct", "V2 desejado (%)", "60,00", "Ex.: 60,00"),
+    makeDecInput("cu-ctc", "cal_ctc_cmolc_dm3", "CTC pH 7,0 (cmolc/dm³)", "8,00", "Ex.: 8,00"),
+  ]);
+
+  const calAlGroup = el("div", { className: "form-grid mt-sm", id: "cu-cal-al-group", hidden: true }, [
+    makeDecInput("cu-al", "cal_al_cmolc_dm3", "Al³⁺ trocável (cmolc/dm³)", "1,20", "Ex.: 1,20"),
+    makeDecInput("cu-camg", "cal_ca_mg_cmolc_dm3", "Ca²⁺ + Mg²⁺ (cmolc/dm³)", "1,00", "Ex.: 1,00"),
+    makeDecInput("cu-y", "cal_y_fator", "Fator Y (opcional, padrão 2,00)", "", "2,00"),
+    makeDecInput("cu-x", "cal_x_meta_ca_mg", "Meta X Ca+Mg (opcional, padrão 2,00)", "", "2,00"),
+  ]);
+
+  calMetodoSelect.addEventListener("change", () => {
+    const isSat = calMetodoSelect.value === "saturacao_bases";
+    calSatGroup.hidden = !isSat;
+    calAlGroup.hidden = isSat;
+  });
+
+  const convCatSelect = el("select", { id: "cu-conv-cat", name: "conv_categoria" }, [
+    el("option", { value: "area", text: "Área (hectare, alqueires, tarefas, quadra RS)" }),
+    el("option", { value: "massa", text: "Massa / peso (kg, arroba, saca 60 kg, tonelada)" }),
+  ]);
+
+  const convOrigSelect = el("select", { id: "cu-conv-orig", name: "conv_origem" });
+  function syncConvUnits() {
+    clear(convOrigSelect);
+    const isArea = convCatSelect.value === "area";
+    const list = isArea ? UNIDADES_AREA : UNIDADES_MASSA;
+    const labels = isArea ? AREA_LABELS : MASSA_LABELS;
+    for (const u of list) {
+      const opt = el("option", { value: u, text: labels[u] });
+      if (isArea && u === "alqueire_paulista") opt.selected = true;
+      if (!isArea && u === "saca_60kg") opt.selected = true;
+      convOrigSelect.appendChild(opt);
+    }
+  }
+  convCatSelect.addEventListener("change", syncConvUnits);
+  syncConvUnits();
+
+  const semModoSelect = el("select", { id: "cu-sem-modo", name: "sem_modo" }, [
+    el("option", { value: "populacao_ha", text: "A partir da população desejada (plantas/ha)" }),
+    el("option", { value: "sementes_metro", text: "A partir de sementes por metro linear" }),
+  ]);
+
+  const semPopWrap = makeDecInput("cu-sem-pop", "sem_pop_ha", "População desejada (plantas/ha)", "280000", "Ex.: 280000");
+  const semMetroWrap = makeDecInput("cu-sem-metro", "sem_metro", "Sementes brutas por metro linear", "15", "Ex.: 15");
+  semMetroWrap.hidden = true;
+  semModoSelect.addEventListener("change", () => {
+    const isPop = semModoSelect.value === "populacao_ha";
+    semPopWrap.hidden = !isPop;
+    semMetroWrap.hidden = isPop;
+  });
+
+  const form = el("form", { className: "panel" }, [
+    el("h2", { text: "Canivete Agronômico Offline" }),
+    el("p", {
+      className: "small-muted",
+      text: "Cálculos rápidos e exatos direto no aparelho, sem internet e sem cadastro. Marque apenas os blocos que deseja calcular.",
+    }),
+    el("details", { className: "mt-md", open: true }, [
+      el("summary", { text: "1. Calagem (IAC / 5ª Aproximação)" }),
+      el("div", { className: "mt-sm" }, [
+        el("label", { className: "checkbox-row" }, [
+          el("input", { type: "checkbox", name: "usar_calagem", checked: true }),
+          el("span", { text: "Incluir cálculo de calagem" }),
+        ]),
+        el("div", { className: "form-grid mt-sm" }, [
+          el("div", { className: "field" }, [
+            el("label", { for: "cu-cal-metodo", text: "Método" }),
+            calMetodoSelect,
+          ]),
+          makeDecInput("cu-prnt", "cal_prnt_pct", "PRNT do calcário (%)", "80,00", "Ex.: 80,00"),
+          makeDecInput("cu-cal-area", "cal_area_ha", "Área (ha, opcional)", "50,00", "Ex.: 50,00"),
+        ]),
+        calSatGroup,
+        calAlGroup,
+      ]),
+    ]),
+    el("details", { className: "mt-sm" }, [
+      el("summary", { text: "2. Semeadura (valor cultural e kg/ha)" }),
+      el("div", { className: "mt-sm" }, [
+        el("label", { className: "checkbox-row" }, [
+          el("input", { type: "checkbox", name: "usar_semeadura" }),
+          el("span", { text: "Incluir cálculo de semeadura" }),
+        ]),
+        el("div", { className: "form-grid mt-sm" }, [
+          el("div", { className: "field" }, [
+            el("label", { for: "cu-sem-modo", text: "Modo de entrada" }),
+            semModoSelect,
+          ]),
+          semPopWrap,
+          semMetroWrap,
+          makeDecInput("cu-sem-esp", "sem_esp_m", "Espaçamento entre linhas (m)", "0,45", "Ex.: 0,45"),
+          makeDecInput("cu-sem-germ", "sem_germ_pct", "Germinação (%)", "90,00", "Ex.: 90,00"),
+          makeDecInput("cu-sem-pur", "sem_pur_pct", "Pureza (%)", "98,00", "Ex.: 98,00"),
+          makeDecInput("cu-sem-pms", "sem_pms_g", "PMS — peso de mil sementes (g)", "150,00", "Ex.: 150,00"),
+          makeDecInput("cu-sem-area", "sem_area_ha", "Área (ha, opcional)", "50,00", "Ex.: 50,00"),
+        ]),
+      ]),
+    ]),
+    el("details", { className: "mt-sm" }, [
+      el("summary", { text: "3. Calibração hidráulica de pulverizador (Lei nº 14.785/2023)" }),
+      el("div", { className: "mt-sm" }, [
+        el("div", {
+          className: "alert-box is-warning mb-sm",
+          text: "Atenção: cálculo exclusivamente físico/hidráulico (volume de calda em L/ha e autonomia). Não recomenda defensivos nem doses — a aplicação exige Receita Agronômica por profissional habilitado (Lei nº 14.785/2023).",
+        }),
+        el("label", { className: "checkbox-row" }, [
+          el("input", { type: "checkbox", name: "usar_calibracao" }),
+          el("span", { text: "Incluir calibração hidráulica" }),
+        ]),
+        el("div", { className: "form-grid mt-sm" }, [
+          makeDecInput("cu-cal-q", "calib_q", "Vazão por bico (L/min)", "0,80", "Ex.: 0,80"),
+          makeDecInput("cu-cal-v", "calib_v", "Velocidade (km/h)", "6,00", "Ex.: 6,00"),
+          makeDecInput("cu-cal-e", "calib_e", "Espaçamento entre bicos (m)", "0,50", "Ex.: 0,50"),
+          makeDecInput("cu-cal-tq", "calib_tanque", "Volume do tanque (L, opcional)", "2000", "Ex.: 2000"),
+          makeDecInput("cu-cal-area2", "calib_area_ha", "Área a pulverizar (ha, opcional)", "50", "Ex.: 50"),
+        ]),
+      ]),
+    ]),
+    el("details", { className: "mt-sm", open: true }, [
+      el("summary", { text: "4. Conversor de medidas agrárias regionais" }),
+      el("div", { className: "mt-sm" }, [
+        el("label", { className: "checkbox-row" }, [
+          el("input", { type: "checkbox", name: "usar_conversao", checked: true }),
+          el("span", { text: "Incluir conversão de medidas" }),
+        ]),
+        el("div", { className: "form-grid mt-sm" }, [
+          el("div", { className: "field" }, [
+            el("label", { for: "cu-conv-cat", text: "Categoria" }),
+            convCatSelect,
+          ]),
+          el("div", { className: "field" }, [
+            el("label", { for: "cu-conv-orig", text: "Unidade de origem" }),
+            convOrigSelect,
+          ]),
+          makeDecInput("cu-conv-val", "conv_valor", "Valor", "10", "Ex.: 10"),
+        ]),
+      ]),
+    ]),
+    el("div", { className: "form-actions mt-md" }, [
+      el("button", { type: "submit", className: "btn btn-primary", text: "Calcular agora" }),
+    ]),
+  ]);
+
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    clear(resultBox);
+    try {
+      const fd = new FormData(form);
+      const optStr = (k) => {
+        const v = String(fd.get(k) ?? "").trim();
+        return v ? v : null;
+      };
+      const payload = {};
+      if (fd.get("usar_calagem")) {
+        const metodo = String(fd.get("cal_metodo") || "saturacao_bases");
+        payload.calagem =
+          metodo === "saturacao_bases"
+            ? {
+                metodo,
+                v1_pct: optStr("cal_v1_pct"),
+                v2_pct: optStr("cal_v2_pct"),
+                ctc_cmolc_dm3: optStr("cal_ctc_cmolc_dm3"),
+                prnt_pct: optStr("cal_prnt_pct"),
+                area_ha: optStr("cal_area_ha"),
+              }
+            : {
+                metodo,
+                al_cmolc_dm3: optStr("cal_al_cmolc_dm3"),
+                ca_mg_cmolc_dm3: optStr("cal_ca_mg_cmolc_dm3"),
+                y_fator: optStr("cal_y_fator"),
+                x_meta_ca_mg: optStr("cal_x_meta_ca_mg"),
+                prnt_pct: optStr("cal_prnt_pct"),
+                area_ha: optStr("cal_area_ha"),
+              };
+      }
+      if (fd.get("usar_semeadura")) {
+        const modo = String(fd.get("sem_modo") || "populacao_ha");
+        payload.semeadura = {
+          espacamento_linhas_m: optStr("sem_esp_m"),
+          germinacao_pct: optStr("sem_germ_pct"),
+          pureza_pct: optStr("sem_pur_pct"),
+          pms_gramas: optStr("sem_pms_g"),
+          area_ha: optStr("sem_area_ha"),
+        };
+        if (modo === "populacao_ha") {
+          payload.semeadura.populacao_desejada_plantas_ha = optStr("sem_pop_ha");
+        } else {
+          payload.semeadura.sementes_por_metro_linear = optStr("sem_metro");
+        }
+      }
+      if (fd.get("usar_calibracao")) {
+        payload.calibracao = {
+          vazao_bico_l_min: optStr("calib_q"),
+          velocidade_km_h: optStr("calib_v"),
+          espacamento_bicos_m: optStr("calib_e"),
+          volume_tanque_l: optStr("calib_tanque"),
+          area_ha: optStr("calib_area_ha"),
+        };
+      }
+      if (fd.get("usar_conversao")) {
+        payload.conversao = {
+          categoria: String(fd.get("conv_categoria") || "area"),
+          unidade_origem: String(fd.get("conv_origem") || "hectare"),
+          valor: optStr("conv_valor") ?? "0",
+        };
+      }
+
+      const res = calcularCampoUtil(payload, appState.params, appState.version);
+      const card = el("div", { className: "result-card mt-md" }, [
+        el("div", { className: "result-header" }, [
+          el("h3", { text: "Resultados — Canivete Agronômico Offline" }),
+          el("span", { className: "badge badge-info", text: `Base ${res.versao_parametros}` }),
+        ]),
+      ]);
+
+      if (res.calagem) {
+        const c = res.calagem;
+        card.appendChild(el("h4", { className: "mt-md", text: "Calagem" }));
+        card.appendChild(
+          el("div", { className: "kpi-grid mt-sm" }, [
+            makeKpi("Necessidade (t/ha)", `${c.necessidade_t_ha.replace(".", ",")} t/ha`, `PRNT ${c.prnt_pct.replace(".", ",")}%`, true),
+            makeKpi(
+              "Total na Área",
+              c.necessidade_total_t !== null ? `${c.necessidade_total_t.replace(".", ",")} t` : "—",
+              c.area_ha !== null ? `${c.area_ha.replace(".", ",")} ha` : "Informe a área",
+            ),
+          ]),
+        );
+        card.appendChild(el("p", { className: "small-muted mt-sm", text: c.nota_formula }));
+      }
+
+      if (res.semeadura) {
+        const s = res.semeadura;
+        card.appendChild(el("h4", { className: "mt-md", text: "Semeadura" }));
+        card.appendChild(
+          el("div", { className: "kpi-grid mt-sm" }, [
+            makeKpi("Sementes (kg/ha)", `${s.kg_por_ha.replace(".", ",")} kg/ha`, `VC ${s.valor_cultural_pct.replace(".", ",")}%`, true),
+            makeKpi("Sementes brutas/m", `${s.sementes_brutas_m.replace(".", ",")}`, `${s.sementes_viaveis_m.replace(".", ",")} viáveis/m`),
+            makeKpi("Plantas esperadas/ha", `${s.plantas_esperadas_ha.replace(".", ",")}`, `${s.metros_lineares_por_ha.replace(".", ",")} m/ha`),
+            makeKpi("Total na Área", s.kg_total !== null ? `${s.kg_total.replace(".", ",")} kg` : "—", s.area_ha !== null ? `${s.area_ha.replace(".", ",")} ha` : "Informe a área"),
+          ]),
+        );
+      }
+
+      if (res.calibracao) {
+        const cal = res.calibracao;
+        card.appendChild(el("h4", { className: "mt-md", text: "Calibração hidráulica" }));
+        card.appendChild(
+          el("div", { className: "kpi-grid mt-sm" }, [
+            makeKpi("Volume de calda", `${cal.volume_calda_l_ha.replace(".", ",")} L/ha`, cal.nota_formula, true),
+            makeKpi("Autonomia", cal.autonomia_ha_tanque !== null ? `${cal.autonomia_ha_tanque.replace(".", ",")} ha/tanque` : "—", cal.volume_tanque_l !== null ? `${cal.volume_tanque_l.replace(".", ",")} L` : ""),
+            makeKpi("Volume total", cal.volume_total_l !== null ? `${cal.volume_total_l.replace(".", ",")} L` : "—", cal.area_ha !== null ? `${cal.area_ha.replace(".", ",")} ha` : ""),
+            makeKpi("Viagens de tanque", cal.tanques_viagens_inteiras !== null ? `${cal.tanques_viagens_inteiras} viagem(ns)` : "—", cal.tanques_necessarios !== null ? `${cal.tanques_necessarios.replace(".", ",")} exato` : ""),
+          ]),
+        );
+      }
+
+      if (res.conversao) {
+        const conv = res.conversao;
+        const labels = conv.categoria === "area" ? AREA_LABELS : MASSA_LABELS;
+        card.appendChild(el("h4", { className: "mt-md", text: "Conversão de medidas agrárias" }));
+        const tbody = el("tbody");
+        for (const [u, val] of Object.entries(conv.conversoes)) {
+          tbody.appendChild(
+            el("tr", {}, [
+              el("td", { text: labels[u] || u }),
+              el("td", { text: val.replace(".", ",") }),
+            ]),
+          );
+        }
+        card.appendChild(
+          el("table", { className: "data-table mt-sm" }, [
+            el("thead", {}, [el("tr", {}, [el("th", { text: "Unidade" }), el("th", { text: "Equivalência exata" })])]),
+            tbody,
+          ]),
+        );
+      }
+
+      const alertsEl = makeAlertsList(res.alertas);
+      if (alertsEl) card.appendChild(alertsEl);
+      card.appendChild(el("p", { className: "small-muted mt-sm", text: res.aviso_legal }));
+      const cits = makeCitationsBlock(res.citacoes);
+      if (cits) card.appendChild(cits);
+      resultBox.appendChild(card);
+    } catch (err) {
+      const msg = String(err?.message || err);
+      if (
+        /privacidade|não é permitido|detectad[oa]s? no texto|inscrição|\b(?:CPF|CNPJ|CAR|CCIR|NIRF|CIB|CAF|DAP|SISBOV|brinco|GTA|defensivo|agrotoxico|agrotóxico|receituario|receituário|principio_ativo|ingrediente_ativo|herbicida|inseticida|fungicida|coordenadas)\b/i.test(
+          msg,
+        )
+      ) {
+        showPiiError(resultBox, msg);
+      } else {
+        clear(resultBox);
+        resultBox.appendChild(
+          el("div", { className: "alert-box is-warning", role: "alert" }, [
+            el("strong", { text: "Verifique os dados informados: " }),
+            msg,
+          ]),
+        );
+      }
+    }
+  });
+
+  return el("section", { id: "panel-campo-util" }, [form, resultBox]);
+}
+
 function switchTab(tabId) {
   const target = VALID_TABS.includes(tabId) ? tabId : "raio-x";
   appState.activeTab = target;
@@ -3737,6 +4077,7 @@ function switchTab(tabId) {
   else if (target === "renegociacao-credito") host.appendChild(buildPanelRenegociacaoCredito());
   else if (target === "romaneio-graos") host.appendChild(buildPanelRomaneioGraos());
   else if (target === "pecuaria") host.appendChild(buildPanelPecuaria());
+  else if (target === "campo-util") host.appendChild(buildPanelCampoUtil());
 }
 
 function syncTrackButtons() {

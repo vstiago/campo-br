@@ -621,6 +621,42 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
             ),
         ),
     ),
+    RouteSpec(
+        slug="campo-util",
+        short_title="Canivete Agronômico Offline",
+        category="Manejo & Campo",
+        title="Canivete Agronômico Offline (Calagem, Semeadura, Calibração e Medidas) — campo-br",
+        description=(
+            "Calcule necessidade de calagem (IAC e 5ª Aproximação), densidade e gasto de "
+            "sementes (VC%, kg/ha), calibração física/hidráulica de pulverizador (L/ha, "
+            "Lei nº 14.785/2023) e conversão de alqueires, tarefas, quadra gaúcha e arrobas."
+        ),
+        hero_title="Canivete Agronômico Offline: Calagem, Semeadura, Calibração e Medidas",
+        hero_description=(
+            "Ferramentas rápidas e exatas no celular, sem internet e sem cadastro: "
+            "saturação por bases ou Al³⁺/Ca+Mg, sementes por metro e kg/ha, volume de calda "
+            "estritamente hidráulico (L/ha) e conversor de medidas agrárias regionais."
+        ),
+        pills=("Calagem IAC / 5ª Aprox.", "Semeadura & VC%", "Calibração L/ha · Lei 14.785"),
+        legal_summary=(
+            "Lei nº 14.785/2023 (Receita Agronômica obrigatória para defensivos), "
+            "Boletim Técnico 100 do IAC, 5ª Aproximação (CFSEMG) e Embrapa Solos."
+        ),
+        faqs=(
+            (
+                "A calculadora de calibração indica dose de defensivo ou produto comercial?",
+                "Não. O cálculo é exclusivamente físico e hidráulico (volume de calda em L/ha, "
+                "autonomia do tanque e número de viagens). Conforme a Lei nº 14.785/2023, "
+                "a aplicação de defensivos exige Receita Agronômica por profissional habilitado.",
+            ),
+            (
+                "Qual é a diferença entre alqueire paulista, mineiro/goiano, baiano e do norte?",
+                "Alqueire paulista = 2,42 ha; mineiro/goiano = 4,84 ha; baiano = 9,68 ha; "
+                "do norte = 2,7225 ha. Também convertemos tarefas (BA/SE/CE) e quadra gaúcha "
+                "(87,12 ha), além de kg, arroba (15 kg), saca (60 kg) e tonelada.",
+            ),
+        ),
+    ),
 )
 
 
