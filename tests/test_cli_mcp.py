@@ -507,7 +507,7 @@ def test_cli_zero_pii_and_error_hygiene() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Servidor MCP v2 (18 tools, 4 prompts, 3 resources)
+# Servidor MCP v2 (19 tools, 4 prompts, 3 resources)
 # ---------------------------------------------------------------------------
 
 
@@ -515,7 +515,7 @@ def test_mcp_annotations_prompts_and_resources_catalog() -> None:
     async def _run() -> None:
         server = create_mcp_server()
         tools = await server.list_tools()
-        assert len(tools) == 18
+        assert len(tools) == 19
         assert tuple(t.name for t in tools) == MCP_TOOL_NAMES
         for tool in tools:
             assert tool.annotations is not None
@@ -1026,6 +1026,9 @@ def test_mcp_top_level_extra_forbid_all_tools(tmp_path: Path) -> None:
                     "produto_pgpaf": "BANANA",
                     "valor_parcela_brl": "5000.00",
                 }
+            },
+            "analisar_contrato_agrario": {
+                "entrada": {"data_inicio": "2027-01-01"},
             },
             "consultar_vtn_municipio": {"entrada": {"code_muni": IBGE_SORRISO_MT}},
             "consultar_sisser_municipio": {"entrada": {"code_muni": IBGE_SORRISO_MT}},
@@ -1567,5 +1570,110 @@ def test_cli_mcp_webmcp_pgpm_pgpaf() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 14
+    assert info["count"] == 15
     assert info["bonus"] == "3332.70"
+
+
+def test_cli_mcp_webmcp_contratos_agrarios(tmp_path: Path) -> None:
+    runner = CliRunner()
+    ics_path = tmp_path / "notif-parceria.ics"
+
+    res_txt = runner.invoke(
+        cli_main,
+        [
+            "contratos-agrarios",
+            "--data-inicio",
+            "2027-01-01",
+            "--receita-proprietario",
+            "200000,00",
+            "--despesas-proprietario",
+            "50000,00",
+            "--output-ics",
+            str(ics_path),
+        ],
+    )
+    assert res_txt.exit_code == 0, res_txt.output
+    assert "Contratos Agrários" in res_txt.output
+    assert "20,00%" in res_txt.output
+    assert ics_path.is_file()
+    assert "BEGIN:VCALENDAR" in ics_path.read_text(encoding="utf-8")
+
+    res_json = runner.invoke(
+        cli_main,
+        [
+            "contratos-agrarios",
+            "--tipo-contrato",
+            "arrendamento",
+            "--atividade",
+            "exploracao_florestal",
+            "--data-inicio",
+            "2027-01-01",
+            "--valor-imovel-cadastral",
+            "1000000.00",
+            "--valor-arrendamento-anual",
+            "180000.00",
+            "--json",
+        ],
+    )
+    assert res_json.exit_code == 0, res_json.output
+    data = json.loads(res_json.output)
+    assert data["prazo"]["prazo_minimo_anos"] == 7
+    assert data["teto_arrendamento"]["excede_teto"] is True
+
+    async def _run_mcp() -> None:
+        server = create_mcp_server()
+        res = await server.call_tool(
+            "analisar_contrato_agrario",
+            {
+                "entrada": {
+                    "data_inicio": "2027-01-01",
+                    "modalidade_parceria": "terra_nua",
+                    "cota_parte_pct": "25.00",
+                }
+            },
+        )
+        payload = _parse_mcp_tool_json(res)
+        assert payload["teto_parceria"]["excede_teto"] is True
+        assert payload["risco_falsa_parceria"]["nivel_risco"] == "medio"
+
+    asyncio.run(_run_mcp())
+
+    node = shutil.which("node")
+    assert node is not None
+    root = Path(__file__).resolve().parent.parent
+    js_check = """
+    import fs from "node:fs";
+    import { registerCampoWebMcpTools } from "./web/js/webmcp.js";
+
+    const registered = new Map();
+    Object.defineProperty(globalThis, "navigator", {
+      value: { modelContext: { registerTool: async (t) => registered.set(t.name, t) } },
+      configurable: true,
+    });
+    const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+    await registerCampoWebMcpTools(params, { byCode: new Map() });
+    const tool = registered.get("analisar_contrato_agrario");
+    if (!tool) throw new Error("analisar_contrato_agrario não registrada no WebMCP");
+    const out = await tool.execute({
+      data_inicio: "2027-01-01",
+      modalidade_parceria: "terra_nua",
+      cota_parte_pct: "25.00",
+    });
+    if (!out?.ok) throw new Error("WebMCP retornou ok=false");
+    console.log(JSON.stringify({
+      count: registered.size,
+      excede: out.resultado.teto_parceria.excede_teto,
+      risco: out.resultado.risco_falsa_parceria.nivel_risco,
+    }));
+    """
+    proc = subprocess.run(
+        [node, "--input-type=module", "-e", js_check],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    info2 = json.loads(proc.stdout)
+    assert info2["count"] == 15
+    assert info2["excede"] is True
+    assert info2["risco"] == "medio"
