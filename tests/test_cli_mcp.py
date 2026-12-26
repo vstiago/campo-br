@@ -508,7 +508,7 @@ def test_cli_zero_pii_and_error_hygiene() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Servidor MCP v2 (19 tools, 4 prompts, 3 resources)
+# Servidor MCP v2 (20 tools, 4 prompts, 3 resources)
 # ---------------------------------------------------------------------------
 
 
@@ -516,7 +516,7 @@ def test_mcp_annotations_prompts_and_resources_catalog() -> None:
     async def _run() -> None:
         server = create_mcp_server()
         tools = await server.list_tools()
-        assert len(tools) == 19
+        assert len(tools) == 20
         assert tuple(t.name for t in tools) == MCP_TOOL_NAMES
         for tool in tools:
             assert tool.annotations is not None
@@ -1030,6 +1030,9 @@ def test_mcp_top_level_extra_forbid_all_tools(tmp_path: Path) -> None:
             },
             "analisar_contrato_agrario": {
                 "entrada": {"data_inicio": "2027-01-01"},
+            },
+            "comparar_pf_vs_pj_rural": {
+                "entrada": {"receita_bruta_anual_brl": "5000000.00"},
             },
             "consultar_vtn_municipio": {"entrada": {"code_muni": IBGE_SORRISO_MT}},
             "consultar_sisser_municipio": {"entrada": {"code_muni": IBGE_SORRISO_MT}},
@@ -1571,7 +1574,7 @@ def test_cli_mcp_webmcp_pgpm_pgpaf() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 15
+    assert info["count"] == 16
     assert info["bonus"] == "3332.70"
 
 
@@ -1691,6 +1694,104 @@ def test_cli_mcp_webmcp_contratos_agrarios(tmp_path: Path) -> None:
         check=True,
     )
     info2 = json.loads(proc.stdout)
-    assert info2["count"] == 15
+    assert info2["count"] == 16
     assert info2["excede"] is True
     assert info2["risco"] == "medio"
+
+
+def test_cli_mcp_webmcp_pf_vs_pj_rural() -> None:
+    runner = CliRunner()
+    res_cli = runner.invoke(
+        cli_main,
+        [
+            "pf-vs-pj-rural",
+            "--receita",
+            "6000000.00",
+            "--despesas",
+            "4200000.00",
+            "--folha",
+            "300000.00",
+            "--insumos",
+            "2500000.00",
+            "--socios",
+            "2",
+            "--pro-labore-mensal",
+            "5000.00",
+            "--versao",
+            "2027-01",
+            "--json",
+        ],
+    )
+    assert res_cli.exit_code == 0, res_cli.output
+    data = json.loads(res_cli.output)
+    assert data["versao_parametros"] == "2027-01"
+    assert data["cenario_pj_lucro_presumido"]["receita_excedente_lc224_brl"] == "1000000.00"
+    assert data["cenario_pj_lucro_presumido"]["base_irpj_brl"] == "488000.00"
+
+    res_txt = runner.invoke(
+        cli_main,
+        ["pf-vs-pj-rural", "--receita", "6000000.00", "--despesas", "4200000.00"],
+    )
+    assert res_txt.exit_code == 0, res_txt.output
+    assert "Comparador PF vs. PJ Rural" in res_txt.output
+    assert "TRF3/STF" in res_txt.output
+
+    async def _run_mcp() -> None:
+        server = create_mcp_server()
+        res = await server.call_tool(
+            "comparar_pf_vs_pj_rural",
+            {
+                "entrada": {
+                    "receita_bruta_anual_brl": "6000000.00",
+                    "despesas_dedutiveis_anual_brl": "4200000.00",
+                    "num_socios": 2,
+                    "versao_normativa": "2027-01",
+                }
+            },
+        )
+        payload = _parse_mcp_tool_json(res)
+        assert payload["cenario_pj_lucro_presumido"]["receita_excedente_lc224_brl"] == "1000000.00"
+        assert payload["provisional"] is True
+
+    asyncio.run(_run_mcp())
+
+    node = shutil.which("node")
+    assert node is not None
+    root = Path(__file__).resolve().parent.parent
+    js_check = """
+    import fs from "node:fs";
+    import { registerCampoWebMcpTools } from "./web/js/webmcp.js";
+
+    const registered = new Map();
+    Object.defineProperty(globalThis, "navigator", {
+      value: { modelContext: { registerTool: async (t) => registered.set(t.name, t) } },
+      configurable: true,
+    });
+    const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+    await registerCampoWebMcpTools(params, { byCode: new Map() });
+    const tool = registered.get("comparar_pf_vs_pj_rural");
+    if (!tool) throw new Error("comparar_pf_vs_pj_rural não registrada no WebMCP");
+    const out = await tool.execute({
+      receita_bruta_anual_brl: "6000000.00",
+      despesas_dedutiveis_anual_brl: "4200000.00",
+      num_socios: 2,
+      versao_normativa: "2027-01",
+    });
+    if (!out?.ok) throw new Error("WebMCP retornou ok=false");
+    console.log(JSON.stringify({
+      count: registered.size,
+      baseIrpj: out.resultado.cenario_pj_lucro_presumido.base_irpj_brl,
+      excedente: out.resultado.cenario_pj_lucro_presumido.receita_excedente_lc224_brl,
+    }));
+    """
+    proc = subprocess.run(
+        [node, "--input-type=module", "-e", js_check],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    info = json.loads(proc.stdout)
+    assert info["count"] == 16
+    assert info["baseIrpj"] == "488000.00"
+    assert info["excedente"] == "1000000.00"

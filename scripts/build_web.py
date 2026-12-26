@@ -474,6 +474,44 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
             ),
         ),
     ),
+    RouteSpec(
+        slug="pf-vs-pj-rural",
+        short_title="PF vs. PJ Rural 2027",
+        category="Tributação & Planejamento Rural",
+        title="Comparador PF vs. PJ Rural 2027 — Presumido, Real e Dividendos — campo-br",
+        description=(
+            "Compare a carga tributária total anual entre PF Rural (IRPF, FUNRURAL e "
+            "IBS/CBS), PJ Lucro Presumido (LC nº 224/2025 acima de R$ 5M) e PJ Lucro Real, "
+            "incluindo pró-labore/INSS e dividendos da Lei nº 15.270/2025."
+        ),
+        hero_title="Comparador Integrado: PF Rural vs. PJ Rural 2027",
+        hero_description=(
+            "Simule lado a lado PF (melhor regime), PJ Lucro Presumido com majoração da "
+            "LC nº 224/2025 e PJ Lucro Real Simplificado, com retenção de 10% sobre "
+            "dividendos acima de R$ 50 mil/mês por sócio e projeção da PJ no regime regular "
+            "de CBS/IBS (dispensa de CNPJ técnico da PF abaixo de R$ 3,6M, LC 214/2025, art. 164)."
+        ),
+        pills=("LC 224 (> R$ 5M)", "CBS/IBS 2027", "Dividendos 10%"),
+        legal_summary=(
+            "Lei nº 9.249/1995 (arts. 15 e 20), Lei nº 9.430/1996, LC nº 224/2025, "
+            "LC nº 214/2025 (arts. 164-168), Lei nº 15.270/2025 (art. 6º-A da Lei nº "
+            "9.250/1995), Lei nº 8.212/1991 e Lei nº 8.870/1994."
+        ),
+        faqs=(
+            (
+                "Quando incide o imposto de 10% sobre dividendos na PJ rural?",
+                "Pela Lei nº 15.270/2025 (vigente desde 01/01/2026), se a distribuição mensal "
+                "ao mesmo sócio superar R$ 50.000,00, o IRRF de 10% incide sobre o TOTAL "
+                "distribuído naquele mês por sócio, e não apenas sobre o excedente.",
+            ),
+            (
+                "A majoração da LC nº 224/2025 atinge toda a receita do Lucro Presumido?",
+                "Não. O acréscimo de +10% no percentual de presunção (8,8% IRPJ e 13,2% CSLL) "
+                "aplica-se apenas à parcela da receita bruta anual excedente a R$ 5.000.000,00. "
+                "A medida também é objeto de judicialização em curso (TRF3/STF).",
+            ),
+        ),
+    ),
 )
 
 
@@ -555,12 +593,12 @@ def _generate_og_images() -> list[Path]:
         slug="home",
         title="campo-br — Calculadoras do Produtor Rural",
         subtitle=(
-            "13 calculadoras offline e sem cadastro: Raio-X 60s, ZARC, FUNRURAL 2027, LC 214, "
+            "14 calculadoras offline e sem cadastro: Raio-X 60s, ZARC, FUNRURAL 2027, LC 214, "
             "Plano Safra, Terra/ITR, IRPF/LCDPR, .ics, Segurado Especial, Trabalho Rural, "
-            "PNAE 45%/PAA, PGPM/PGPAF e Contratos Agrários."
+            "PNAE 45%/PAA, PGPM/PGPAF, Contratos Agrários e PF vs. PJ Rural."
         ),
         category="Ecossistema Aberto BR · v0.3.0",
-        pills=("13 Calculadoras", "5.573 Municípios", "ZARC & PNCP SHA-256"),
+        pills=("14 Calculadoras", "5.573 Municípios", "ZARC & PNCP SHA-256"),
         brand_name="campo-br",
         accent_hex=ACCENT_HEX,
         accent_soft_hex=ACCENT_SOFT_HEX,

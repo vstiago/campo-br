@@ -19,6 +19,7 @@ from campo_br.params import (
     IrpfRuralParams,
     ItrFaixaAliquota,
     ItrParams,
+    PjRuralParams,
     PnaePaaParams,
     ReformaRuralParams,
     SalarioMinimoParams,
@@ -45,6 +46,7 @@ NORMATIVE_SECTIONS = (
     "trabalho_rural",
     "pnae_paa",
     "contratos_agrarios",
+    "pj_rural",
 )
 
 OFFICIAL_ITR_MATRIX: tuple[tuple[str, str | None, str, str, str, str, str], ...] = (
@@ -478,6 +480,20 @@ def test_strict_decimal_and_immutability() -> None:
     bad_ca["teto_parceria_terra_preparada_pct"] = Decimal("15.00")
     with pytest.raises(ValidationError, match="estritamente crescentes"):
         ContratosAgrariosParams.model_validate(bad_ca)
+
+    pjp = params.pj_rural
+    assert pjp.presuncao_irpj_base_pct == Decimal("8.00")
+    assert pjp.presuncao_csll_base_pct == Decimal("12.00")
+    assert pjp.lc224_limite_receita_anual == Decimal("5000000.00")
+    assert pjp.lc224_fator_majoracao_excedente == Decimal("1.10")
+    assert pjp.dividendo_isencao_mensal_brl == Decimal("50000.00")
+    assert pjp.dividendo_irrf_aliquota_pct == Decimal("10.00")
+    assert pjp.inss_teto_brl == Decimal("8475.55")
+    assert pjp.substitui_pis_cofins_por_cbs_ibs is (params.meta.version == "2027-01")
+    bad_pjp = pjp.model_dump()
+    bad_pjp["irpfm_limite_anual_brl"] = Decimal("500000.00")
+    with pytest.raises(ValidationError, match="irpfm_limite_anual_brl"):
+        PjRuralParams.model_validate(bad_pjp)
 
 
 def _assert_no_floats(node: object) -> None:

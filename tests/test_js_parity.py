@@ -21,6 +21,7 @@ from campo_br.models.credito_safra import CreditoSafraInput
 from campo_br.models.funrural import FunruralInput
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput
 from campo_br.models.municipio import MunicipioAgro
+from campo_br.models.pf_vs_pj_rural import PfVsPjRuralInput
 from campo_br.models.pgpm_pgpaf import PgpmPgpafInput
 from campo_br.models.pnae_paa import PnaePaaInput
 from campo_br.models.raio_x import RaioXProdutorInput
@@ -34,6 +35,7 @@ from campo_br.rules.contratos_agrarios import analisar_contrato_agrario
 from campo_br.rules.credito_safra import calcular_credito_safra
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
+from campo_br.rules.pf_vs_pj_rural import comparar_pf_vs_pj_rural
 from campo_br.rules.pgpm_pgpaf import simular_pgpm_pgpaf
 from campo_br.rules.pnae_paa import simular_pnae_paa
 from campo_br.rules.raio_x import calcular_raio_x
@@ -2006,3 +2008,249 @@ def test_parity_contratos_agrarios() -> None:
         assert js_cp["regime_mais_economico"] == py_cp.regime_mais_economico, name
         assert js_res["ics_filename"] == py_res.ics_filename, name
         assert js_res["ics_content"] == py_res.ics_content, name
+
+
+# ---------------------------------------------------------------------------
+# pf-vs-pj-rural
+# ---------------------------------------------------------------------------
+def test_parity_pf_vs_pj_rural() -> None:
+    cases: list[tuple[str, dict[str, Any]]] = [
+        (
+            "2026_abaixo_3_6m_presumido",
+            {
+                "receita_bruta_anual_brl": "3000000.00",
+                "despesas_dedutiveis_anual_brl": "2100000.00",
+                "folha_salarial_anual_brl": "200000.00",
+                "insumos_creditaveis_anual_brl": "1000000.00",
+                "num_socios": 1,
+                "pro_labore_mensal_por_socio_brl": "5000.00",
+                "versao_normativa": "2026-12",
+            },
+        ),
+        (
+            "2027_abaixo_3_6m_perda_isencao",
+            {
+                "receita_bruta_anual_brl": "3000000.00",
+                "despesas_dedutiveis_anual_brl": "2100000.00",
+                "folha_salarial_anual_brl": "200000.00",
+                "insumos_creditaveis_anual_brl": "1000000.00",
+                "num_socios": 1,
+                "pro_labore_mensal_por_socio_brl": "5000.00",
+                "versao_normativa": "2027-01",
+            },
+        ),
+        (
+            "2027_acima_3_6m_abaixo_5m",
+            {
+                "receita_bruta_anual_brl": "4000000.00",
+                "despesas_dedutiveis_anual_brl": "3800000.00",
+                "folha_salarial_anual_brl": "50000.00",
+                "insumos_creditaveis_anual_brl": "2000000.00",
+                "num_socios": 2,
+                "pro_labore_mensal_por_socio_brl": "5000.00",
+                "versao_normativa": "2027-01",
+            },
+        ),
+        (
+            "2026_lc224_acima_5m_com_dividendos",
+            {
+                "receita_bruta_anual_brl": "6000000.00",
+                "despesas_dedutiveis_anual_brl": "3000000.00",
+                "folha_salarial_anual_brl": "500000.00",
+                "insumos_creditaveis_anual_brl": "1500000.00",
+                "num_socios": 2,
+                "pro_labore_mensal_por_socio_brl": "10000.00",
+                "outras_rendas_pf_anuais_brl": "120000.00",
+                "versao_normativa": "2026-12",
+            },
+        ),
+        (
+            "2027_lc224_acima_5m_redutor_60",
+            {
+                "receita_bruta_anual_brl": "7500000.00",
+                "despesas_dedutiveis_anual_brl": "5000000.00",
+                "folha_salarial_anual_brl": "400000.00",
+                "insumos_creditaveis_anual_brl": "3000000.00",
+                "num_socios": 3,
+                "pro_labore_mensal_por_socio_brl": "8000.00",
+                "regime_produto_reforma": "redutor_60",
+                "aliquota_media_insumos_pct": "4.20",
+                "versao_normativa": "2027-01",
+            },
+        ),
+        (
+            "2026_aliquota_zero_sem_distribuir",
+            {
+                "receita_bruta_anual_brl": "5200000.00",
+                "despesas_dedutiveis_anual_brl": "4100000.00",
+                "aliquota_zero_pis_cofins": True,
+                "distribuir_lucros_mensalmente": False,
+                "versao_normativa": "2026-12",
+            },
+        ),
+        (
+            "fronteira_dividendo_50000_00_isento",
+            {
+                "receita_bruta_anual_brl": "1000000.00",
+                "despesas_dedutiveis_anual_brl": "374700.00",
+                "aliquota_zero_pis_cofins": True,
+                "num_socios": 1,
+                "versao_normativa": "2026-12",
+            },
+        ),
+        (
+            "fronteira_dividendo_50000_01_sobre_total",
+            {
+                "receita_bruta_anual_brl": "1000000.00",
+                "despesas_dedutiveis_anual_brl": "374699.88",
+                "aliquota_zero_pis_cofins": True,
+                "num_socios": 1,
+                "versao_normativa": "2026-12",
+            },
+        ),
+        (
+            "precisao_5_casas_insumos_2027",
+            {
+                "receita_bruta_anual_brl": "5500000.00",
+                "despesas_dedutiveis_anual_brl": "3500000.00",
+                "insumos_creditaveis_anual_brl": "2500000.00",
+                "aliquota_media_insumos_pct": "1.23456",
+                "versao_normativa": "2027-01",
+            },
+        ),
+        (
+            "receita_zero",
+            {
+                "receita_bruta_anual_brl": "0.00",
+                "despesas_dedutiveis_anual_brl": "0.00",
+                "versao_normativa": "2027-01",
+            },
+        ),
+        (
+            "despesas_maiores_que_receita",
+            {
+                "receita_bruta_anual_brl": "1500000.00",
+                "despesas_dedutiveis_anual_brl": "2100000.00",
+                "folha_salarial_anual_brl": "100000.00",
+                "versao_normativa": "2026-12",
+            },
+        ),
+        (
+            "num_socios_50_e_receita_alta",
+            {
+                "receita_bruta_anual_brl": "999999999.99",
+                "despesas_dedutiveis_anual_brl": "700000000.00",
+                "folha_salarial_anual_brl": "10000000.00",
+                "insumos_creditaveis_anual_brl": "400000000.00",
+                "num_socios": 50,
+                "pro_labore_mensal_por_socio_brl": "9000.00",
+                "versao_normativa": "2027-01",
+            },
+        ),
+    ]
+
+    js_code = """
+    import fs from "node:fs";
+    import { compararPfVsPjRural } from "./web/js/pf-vs-pj-rural.js";
+    const { params, cases } = JSON.parse(fs.readFileSync(0, "utf8"));
+    const results = cases.map(([name, input]) => [name, compararPfVsPjRural(input, params)]);
+    console.log(JSON.stringify(results));
+    """
+    js_results = dict(_run_node(js_code, {"params": PARAMS_PAYLOAD, "cases": cases}))
+
+    for name, raw in cases:
+        py_res = comparar_pf_vs_pj_rural(PfVsPjRuralInput.model_validate(raw))
+        js_res = js_results[name]
+
+        assert js_res["versao_parametros"] == py_res.versao_parametros, name
+        assert js_res["provisional"] == py_res.provisional, name
+        assert js_res["em_reforma_tributaria"] == py_res.em_reforma_tributaria, name
+        assert js_res["perda_isencao_pf_3_6m"] == py_res.perda_isencao_pf_3_6m, name
+        assert js_res["regime_mais_economico"] == py_res.regime_mais_economico, name
+        _assert_same_dec(
+            py_res.economia_vs_segundo_brl, js_res["economia_vs_segundo_brl"], f"{name}.eco2"
+        )
+        _assert_same_dec(py_res.economia_vs_pf_brl, js_res["economia_vs_pf_brl"], f"{name}.ecopf")
+
+        # PF
+        _assert_same_dec(
+            py_res.cenario_pf.irpf_rural_melhor_brl,
+            js_res["cenario_pf"]["irpf_rural_melhor_brl"],
+            f"{name}.pf.irpf",
+        )
+        _assert_same_dec(
+            py_res.cenario_pf.funrural_melhor_brl,
+            js_res["cenario_pf"]["funrural_melhor_brl"],
+            f"{name}.pf.funrural",
+        )
+        _assert_same_dec(
+            py_res.cenario_pf.ibs_cbs_pf_brl,
+            js_res["cenario_pf"]["ibs_cbs_pf_brl"],
+            f"{name}.pf.ibs",
+        )
+        _assert_same_dec(
+            py_res.cenario_pf.carga_total_brl,
+            js_res["cenario_pf"]["carga_total_brl"],
+            f"{name}.pf.carga",
+        )
+        _assert_same_dec(
+            py_res.cenario_pf.lucro_liquido_estimado_brl,
+            js_res["cenario_pf"]["lucro_liquido_estimado_brl"],
+            f"{name}.pf.lucro_liq",
+        )
+
+        # LP & LR
+        for key, py_pj in (
+            ("cenario_pj_lucro_presumido", py_res.cenario_pj_lucro_presumido),
+            ("cenario_pj_lucro_real", py_res.cenario_pj_lucro_real),
+        ):
+            js_pj = js_res[key]
+            _assert_same_dec(py_pj.base_irpj_brl, js_pj["base_irpj_brl"], f"{name}.{key}.base_irpj")
+            _assert_same_dec(py_pj.base_csll_brl, js_pj["base_csll_brl"], f"{name}.{key}.base_csll")
+            _assert_same_dec(py_pj.irpj_total_brl, js_pj["irpj_total_brl"], f"{name}.{key}.irpj")
+            _assert_same_dec(
+                py_pj.irpj_adicional_brl, js_pj["irpj_adicional_brl"], f"{name}.{key}.adic"
+            )
+            _assert_same_dec(py_pj.csll_brl, js_pj["csll_brl"], f"{name}.{key}.csll")
+            _assert_same_dec(py_pj.consumo_brl, js_pj["consumo_brl"], f"{name}.{key}.consumo")
+            _assert_same_dec(
+                py_pj.inss_patronal_pro_labore_brl,
+                js_pj["inss_patronal_pro_labore_brl"],
+                f"{name}.{key}.inss_patr",
+            )
+            _assert_same_dec(
+                py_pj.inss_socios_individual_brl,
+                js_pj["inss_socios_individual_brl"],
+                f"{name}.{key}.inss_ind",
+            )
+            assert js_pj["dividendos"]["irrf_incide"] == py_pj.dividendos.irrf_incide, name
+            _assert_same_dec(
+                py_pj.dividendos.dividendo_mensal_por_socio_brl,
+                js_pj["dividendos"]["dividendo_mensal_por_socio_brl"],
+                f"{name}.{key}.div_mensal",
+            )
+            _assert_same_dec(
+                py_pj.dividendos.irrf_anual_total_brl,
+                js_pj["dividendos"]["irrf_anual_total_brl"],
+                f"{name}.{key}.irrf_div",
+            )
+            _assert_same_dec(py_pj.carga_total_brl, js_pj["carga_total_brl"], f"{name}.{key}.carga")
+            _assert_same_dec(
+                py_pj.lucro_liquido_estimado_brl,
+                js_pj["lucro_liquido_estimado_brl"],
+                f"{name}.{key}.lucro_liq",
+            )
+
+        # Ponto de equilíbrio
+        _assert_same_dec(
+            py_res.ponto_equilibrio_lp_lr.margem_equilibrio_aproximada_pct,
+            js_res["ponto_equilibrio_lp_lr"]["margem_equilibrio_aproximada_pct"],
+            f"{name}.pe.margem",
+        )
+        _assert_same_dec(
+            py_res.ponto_equilibrio_lp_lr.lucro_tributavel_equilibrio_brl,
+            js_res["ponto_equilibrio_lp_lr"]["lucro_tributavel_equilibrio_brl"],
+            f"{name}.pe.lucro",
+        )
+        assert js_res["custos_omitidos"] == py_res.custos_omitidos, name
+        assert js_res["alertas"] == py_res.alertas, name

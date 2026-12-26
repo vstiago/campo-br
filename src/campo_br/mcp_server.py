@@ -32,6 +32,7 @@ from campo_br.models.contratos_agrarios import ContratoAgrarioInput
 from campo_br.models.credito_safra import CreditoSafraInput
 from campo_br.models.funrural import FunruralInput
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput
+from campo_br.models.pf_vs_pj_rural import PfVsPjRuralInput
 from campo_br.models.pgpm_pgpaf import PgpmPgpafInput
 from campo_br.models.pnae_paa import PnaePaaInput
 from campo_br.models.raio_x import RaioXProdutorInput
@@ -48,6 +49,7 @@ from campo_br.rules.contratos_agrarios import (
 from campo_br.rules.credito_safra import calcular_credito_safra
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
+from campo_br.rules.pf_vs_pj_rural import comparar_pf_vs_pj_rural as _comparar_pf_vs_pj_rural
 from campo_br.rules.pgpm_pgpaf import simular_pgpm_pgpaf as _simular_pgpm_pgpaf
 from campo_br.rules.pnae_paa import simular_pnae_paa as _simular_pnae_paa
 from campo_br.rules.raio_x import calcular_raio_x
@@ -90,6 +92,7 @@ MCP_TOOL_NAMES: tuple[str, ...] = (
     "simular_pnae_paa",
     "simular_pgpm_pgpaf",
     "analisar_contrato_agrario",
+    "comparar_pf_vs_pj_rural",
     "consultar_vtn_municipio",
     "consultar_sisser_municipio",
     "consultar_cultivares_zarc",
@@ -117,7 +120,7 @@ _INSTRUCTIONS = (
     "monetários em string decimal exata, categorias e flags booleanas). NUNCA envie CPF, CNPJ, "
     "código CAR, CCIR, NIRF/CIB, número de CAF/DAP, matrícula, chave NF-e/NFP-e, dados bancários, "
     "nome ou coordenadas exatas de propriedade privada - entradas com PII são rejeitadas sem ecoar "
-    "o dado. Todas as 19 tools operam estritamente offline (`openWorldHint=false`) com saídas "
+    "o dado. Todas as 20 tools operam estritamente offline (`openWorldHint=false`) com saídas "
     "decimais exatas em string e citações legais. Resultados são informativos/educacionais e não "
     "substituem agrônomo, contador rural, EMATER/ATER ou instituição financeira."
 )
@@ -518,7 +521,7 @@ def create_mcp_server(
     zarc_cache_dir: Path | None = None,
     zarc_local_dir: Path | None = None,
 ) -> MCPServer:
-    """Constrói e registra 19 tools read-only, 4 prompts e 3 resources no ``MCPServer`` v2."""
+    """Constrói e registra 20 tools read-only, 4 prompts e 3 resources no ``MCPServer`` v2."""
     server = _StrictMCPServer(
         name="campo-br",
         title="campo-br (Ferramentas Rurais BR - Zero-PII)",
@@ -819,6 +822,23 @@ def create_mcp_server(
         """
         try:
             return _analisar_contrato_agrario(entrada).model_dump(mode="json")
+        except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
+            raise _safe_tool_error(exc) from exc
+
+    @server.tool(
+        name="comparar_pf_vs_pj_rural",
+        title="Comparador Integrado PF vs. PJ Rural 2027",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def comparar_pf_vs_pj_rural(entrada: PfVsPjRuralInput) -> dict[str, Any]:
+        """Compara carga tributária total anual entre PF Rural (IRPF Real/20%, FUNRURAL PF e
+        IBS/CBS 2027), PJ Lucro Presumido (LC nº 224/2025 +10% apenas acima de R$ 5M/ano) e
+        PJ Lucro Real Simplificado, incluindo pró-labore/INSS sem dupla contagem, IRRF 10%
+        sobre dividendos > R$ 50.000,00/mês por sócio (Lei nº 15.270/2025) e ponto de equilíbrio.
+        Zero-PII e estritamente offline.
+        """
+        try:
+            return _comparar_pf_vs_pj_rural(entrada).model_dump(mode="json")
         except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
             raise _safe_tool_error(exc) from exc
 

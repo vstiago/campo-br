@@ -456,6 +456,42 @@ class ContratosAgrariosParams(StrictOutputModel):
         return self
 
 
+class PjRuralParams(StrictOutputModel):
+    """Parâmetros tributários e previdenciários para comparação PF vs. PJ Rural."""
+
+    presuncao_irpj_base_pct: StrictDecimal = Field(gt=0, le=100)
+    presuncao_csll_base_pct: StrictDecimal = Field(gt=0, le=100)
+    lc224_limite_receita_anual: StrictDecimal = Field(gt=0)
+    lc224_fator_majoracao_excedente: StrictDecimal = Field(ge=1, le=2)
+    irpj_aliquota_pct: StrictDecimal = Field(gt=0, le=100)
+    irpj_adicional_pct: StrictDecimal = Field(ge=0, le=100)
+    irpj_adicional_limite_anual: StrictDecimal = Field(gt=0)
+    csll_aliquota_pct: StrictDecimal = Field(gt=0, le=100)
+    pis_cumulativo_pct: StrictDecimal = Field(ge=0, le=100)
+    cofins_cumulativo_pct: StrictDecimal = Field(ge=0, le=100)
+    pis_nao_cumulativo_pct: StrictDecimal = Field(ge=0, le=100)
+    cofins_nao_cumulativo_pct: StrictDecimal = Field(ge=0, le=100)
+    inss_pro_labore_individual_pct: StrictDecimal = Field(ge=0, le=100)
+    inss_patronal_pro_labore_pct: StrictDecimal = Field(ge=0, le=100)
+    inss_teto_brl: StrictDecimal = Field(gt=0)
+    dividendo_isencao_mensal_brl: StrictDecimal = Field(gt=0)
+    dividendo_irrf_aliquota_pct: StrictDecimal = Field(ge=0, le=100)
+    irpfm_limite_anual_brl: StrictDecimal = Field(gt=0)
+    substitui_pis_cofins_por_cbs_ibs: bool
+    nota_lc224_judicializacao: str = Field(min_length=1)
+    nota_normativa: str = Field(min_length=1)
+    provisional: bool
+    legal_basis: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _validate_pj_rural(self) -> PjRuralParams:
+        if self.irpfm_limite_anual_brl < self.dividendo_isencao_mensal_brl * Decimal("12"):
+            raise ValueError(
+                "irpfm_limite_anual_brl não pode ser inferior a 12x dividendo_isencao_mensal_brl."
+            )
+        return self
+
+
 class StatutoryParams(StrictOutputModel):
     """Conjunto completo e imutável de parâmetros normativos de uma versão."""
 
@@ -474,6 +510,7 @@ class StatutoryParams(StrictOutputModel):
     trabalho_rural: TrabalhoRuralParams
     pnae_paa: PnaePaaParams
     contratos_agrarios: ContratosAgrariosParams
+    pj_rural: PjRuralParams
 
 
 class PgpaFMeta(StrictOutputModel):
@@ -681,6 +718,7 @@ __all__ = [
     "PgpaFRegras",
     "PgpmEntry",
     "PgpmPgpafCatalog",
+    "PjRuralParams",
     "PlanoSafraLinha",
     "PlanoSafraParams",
     "PnaePaaParams",
