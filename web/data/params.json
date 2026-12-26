@@ -1642,6 +1642,46 @@
         "teto_parceria_terra_preparada_moradia_pct": "30.00",
         "teto_parceria_terra_preparada_pct": "25.00"
       },
+      "energia_irrigacao": {
+        "aviso_previo_revisao_meses": 6,
+        "cv_para_kw": "0.7355",
+        "descontos": {
+          "demais_regioes": {
+            "descricao": "Estados da região Sul e estados de SP, RJ e ES.",
+            "grupo_a_pct": "70.00",
+            "grupo_b_pct": "60.00",
+            "nome": "Região III — Sul e demais estados do Sudeste"
+          },
+          "nordeste_mg_poligono": {
+            "descricao": "Municípios do Nordeste e municípios de MG situados na área da SUDENE (Polígono da Seca e Vale do Jequitinhonha).",
+            "grupo_a_pct": "90.00",
+            "grupo_b_pct": "73.00",
+            "nome": "Região I — Nordeste + MG (Polígono da Seca / Jequitinhonha)"
+          },
+          "norte_centro_oeste_mg_demais": {
+            "descricao": "Estados das regiões Norte e Centro-Oeste e demais municípios de Minas Gerais fora da área da SUDENE.",
+            "grupo_a_pct": "80.00",
+            "grupo_b_pct": "67.00",
+            "nome": "Região II — Norte, Centro-Oeste e demais municípios de MG"
+          }
+        },
+        "janela_historica_label": "21h30–06h00",
+        "janela_pico_vedada_label": "17h00–21h30",
+        "legal_basis": "REN ANEEL nº 1.000/2021 (arts. 186 e 207); Lei nº 10.438/2002 (art. 25, § 3º); Decreto nº 7.891/2013; Lei nº 15.235/2025; REN ANEEL nº 1.147/2025; Portaria Normativa MME nº 137/2026 (08/06/2026); REN ANEEL nº 1.162/2026",
+        "limite_diario_beneficio_horas": "8.50",
+        "max_periodos_flexiveis_mme137": 3,
+        "nota_bandeira_lei_10438": "Pela Lei nº 10.438/2002, art. 25, § 3º, o desconto incide sobre TUSD e TE e também sobre os adicionais de bandeira tarifária no horário especial.",
+        "nota_bess_ren_1162": "Conforme a REN ANEEL nº 1.162/2026, o carregamento de sistemas de armazenamento de energia em baterias (BESS) NÃO é carga elegível ao desconto tarifário de irrigação/aquicultura.",
+        "nota_extincao_b2_rural": "Nota educativa: o desconto geral da subclasse B2 rural (sobre a tarifa B1) foi extinto gradualmente até zerar em 2023 (Decreto nº 7.891/2013), restando o benefício específico para cargas de irrigação e aquicultura.",
+        "nota_flexibilizacao_2026": "A Lei nº 15.235/2025, a REN ANEEL nº 1.147/2025 e a Portaria Normativa MME nº 137/2026 (08/06/2026) flexibilizaram as 8h30/dia (antes restritas a 21h30–06h00): agora podem ser usadas de forma contínua ou em até 3 períodos (múltiplos de 30 min), fora da janela de pico 17h00–21h30, mediante registro em contrato com a distribuidora.",
+        "provisional": false,
+        "revisao_cadastral_anos": 3,
+        "tarifa_referencia_default_brl_kwh": "0.80",
+        "url_decreto_7891": "https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2013/decreto/d7891.htm",
+        "url_lei_10438": "https://www.planalto.gov.br/ccivil_03/leis/2002/l10438.htm",
+        "url_lei_15235": "https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2025/lei/l15235.htm",
+        "url_ren_1000": "https://www.gov.br/aneel/pt-br/centrais-de-conteudos/legislacao/resolucoes-normativas"
+      },
       "funrural": {
         "data_vigencia_lc239": "2027-03-01",
         "fap_padrao": "1.00",
@@ -2346,6 +2386,46 @@
         "teto_parceria_terra_nua_pct": "20.00",
         "teto_parceria_terra_preparada_moradia_pct": "30.00",
         "teto_parceria_terra_preparada_pct": "25.00"
+      },
+      "energia_irrigacao": {
+        "aviso_previo_revisao_meses": 6,
+        "cv_para_kw": "0.7355",
+        "descontos": {
+          "demais_regioes": {
+            "descricao": "Estados da região Sul e estados de SP, RJ e ES.",
+            "grupo_a_pct": "70.00",
+            "grupo_b_pct": "60.00",
+            "nome": "Região III — Sul e demais estados do Sudeste"
+          },
+          "nordeste_mg_poligono": {
+            "descricao": "Municípios do Nordeste e municípios de MG situados na área da SUDENE (Polígono da Seca e Vale do Jequitinhonha).",
+            "grupo_a_pct": "90.00",
+            "grupo_b_pct": "73.00",
+            "nome": "Região I — Nordeste + MG (Polígono da Seca / Jequitinhonha)"
+          },
+          "norte_centro_oeste_mg_demais": {
+            "descricao": "Estados das regiões Norte e Centro-Oeste e demais municípios de Minas Gerais fora da área da SUDENE.",
+            "grupo_a_pct": "80.00",
+            "grupo_b_pct": "67.00",
+            "nome": "Região II — Norte, Centro-Oeste e demais municípios de MG"
+          }
+        },
+        "janela_historica_label": "21h30–06h00",
+        "janela_pico_vedada_label": "17h00–21h30",
+        "legal_basis": "REN ANEEL nº 1.000/2021 (arts. 186 e 207); Lei nº 10.438/2002 (art. 25, § 3º); Decreto nº 7.891/2013; Lei nº 15.235/2025; REN ANEEL nº 1.147/2025; Portaria Normativa MME nº 137/2026 (08/06/2026); REN ANEEL nº 1.162/2026",
+        "limite_diario_beneficio_horas": "8.50",
+        "max_periodos_flexiveis_mme137": 3,
+        "nota_bandeira_lei_10438": "Pela Lei nº 10.438/2002, art. 25, § 3º, o desconto incide sobre TUSD e TE e também sobre os adicionais de bandeira tarifária no horário especial.",
+        "nota_bess_ren_1162": "Conforme a REN ANEEL nº 1.162/2026, o carregamento de sistemas de armazenamento de energia em baterias (BESS) NÃO é carga elegível ao desconto tarifário de irrigação/aquicultura.",
+        "nota_extincao_b2_rural": "Nota educativa: o desconto geral da subclasse B2 rural (sobre a tarifa B1) foi extinto gradualmente até zerar em 2023 (Decreto nº 7.891/2013), restando o benefício específico para cargas de irrigação e aquicultura.",
+        "nota_flexibilizacao_2026": "A Lei nº 15.235/2025, a REN ANEEL nº 1.147/2025 e a Portaria Normativa MME nº 137/2026 (08/06/2026) flexibilizaram as 8h30/dia (antes restritas a 21h30–06h00): agora podem ser usadas de forma contínua ou em até 3 períodos (múltiplos de 30 min), fora da janela de pico 17h00–21h30, mediante registro em contrato com a distribuidora.",
+        "provisional": false,
+        "revisao_cadastral_anos": 3,
+        "tarifa_referencia_default_brl_kwh": "0.80",
+        "url_decreto_7891": "https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2013/decreto/d7891.htm",
+        "url_lei_10438": "https://www.planalto.gov.br/ccivil_03/leis/2002/l10438.htm",
+        "url_lei_15235": "https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2025/lei/l15235.htm",
+        "url_ren_1000": "https://www.gov.br/aneel/pt-br/centrais-de-conteudos/legislacao/resolucoes-normativas"
       },
       "funrural": {
         "data_vigencia_lc239": "2027-03-01",

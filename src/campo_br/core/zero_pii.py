@@ -126,6 +126,15 @@ PROHIBITED_PII_KEYS: frozenset[str] = frozenset(
         "inseticidas",
         "fungicida",
         "fungicidas",
+        # Identificadores de unidade consumidora / fatura de energia elétrica
+        "unidade_consumidora",
+        "numero_uc",
+        "codigo_uc",
+        "codigo_instalacao",
+        "numero_instalacao",
+        "numero_medidor",
+        "conta_luz_pdf",
+        "fatura_pdf",
         # Identificadores fundiários e cadastrais rurais
         "car",
         "codigo_car",
@@ -293,6 +302,14 @@ _PROHIBITED_KEY_PHRASES: tuple[str, ...] = (
     "laudo_pdf",
     "nome_comercial",
     "calda_receita",
+    "unidade_consumidora",
+    "numero_uc",
+    "codigo_uc",
+    "codigo_instalacao",
+    "numero_instalacao",
+    "numero_medidor",
+    "conta_luz_pdf",
+    "fatura_pdf",
 )
 
 # Flags booleanas que mencionam termos regulados sem carregar identificadores reais.

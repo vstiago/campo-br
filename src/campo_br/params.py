@@ -688,6 +688,47 @@ class CampoUtilParams(StrictOutputModel):
     legal_basis: str = Field(min_length=1)
 
 
+class EnergiaDescontoRegiaoParams(StrictOutputModel):
+    """Descontos oficiais TUSD+TE da REN ANEEL nº 1.000/2021 (art. 186) por grupo tarifário."""
+
+    nome: str = Field(min_length=1)
+    descricao: str = Field(min_length=1)
+    grupo_a_pct: StrictDecimal = Field(ge=0, le=100)
+    grupo_b_pct: StrictDecimal = Field(ge=0, le=100)
+
+
+class EnergiaDescontosParams(StrictOutputModel):
+    """Mapa regional oficial de descontos para irrigação e aquicultura."""
+
+    nordeste_mg_poligono: EnergiaDescontoRegiaoParams
+    norte_centro_oeste_mg_demais: EnergiaDescontoRegiaoParams
+    demais_regioes: EnergiaDescontoRegiaoParams
+
+
+class EnergiaIrrigacaoParams(StrictOutputModel):
+    """Parâmetros normativos de Energia Elétrica Rural & Irrigação (REN ANEEL nº 1.000/2021)."""
+
+    cv_para_kw: StrictDecimal = Field(gt=0)
+    limite_diario_beneficio_horas: StrictDecimal = Field(gt=0, le=24)
+    revisao_cadastral_anos: StrictInt = Field(ge=1, le=20)
+    aviso_previo_revisao_meses: StrictInt = Field(ge=1, le=24)
+    max_periodos_flexiveis_mme137: StrictInt = Field(ge=1, le=12)
+    tarifa_referencia_default_brl_kwh: StrictDecimal = Field(ge=0, le=20)
+    janela_historica_label: str = Field(min_length=1)
+    janela_pico_vedada_label: str = Field(min_length=1)
+    url_ren_1000: str = Field(min_length=1)
+    url_lei_10438: str = Field(min_length=1)
+    url_decreto_7891: str = Field(min_length=1)
+    url_lei_15235: str = Field(min_length=1)
+    nota_flexibilizacao_2026: str = Field(min_length=1)
+    nota_bess_ren_1162: str = Field(min_length=1)
+    nota_extincao_b2_rural: str = Field(min_length=1)
+    nota_bandeira_lei_10438: str = Field(min_length=1)
+    descontos: EnergiaDescontosParams
+    provisional: bool
+    legal_basis: str = Field(min_length=1)
+
+
 class StatutoryParams(StrictOutputModel):
     """Conjunto completo e imutável de parâmetros normativos de uma versão."""
 
@@ -711,6 +752,7 @@ class StatutoryParams(StrictOutputModel):
     romaneio_graos: RomaneioGraosParams
     pecuaria: PecuariaParams
     campo_util: CampoUtilParams
+    energia_irrigacao: EnergiaIrrigacaoParams
 
 
 class PgpaFMeta(StrictOutputModel):
@@ -908,6 +950,9 @@ __all__ = [
     "CampoUtilParams",
     "CodigoFlorestalParams",
     "ContratosAgrariosParams",
+    "EnergiaDescontoRegiaoParams",
+    "EnergiaDescontosParams",
+    "EnergiaIrrigacaoParams",
     "FunruralAliquota",
     "FunruralParams",
     "GarantiaSafraParams",
