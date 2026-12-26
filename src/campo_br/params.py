@@ -415,6 +415,47 @@ class PnaePaaParams(StrictOutputModel):
         return self
 
 
+class ContratosAgrariosParams(StrictOutputModel):
+    """Parâmetros do Estatuto da Terra e Decreto nº 59.566/1966 para contratos agrários."""
+
+    teto_parceria_terra_nua_pct: StrictDecimal = Field(gt=0, le=100)
+    teto_parceria_terra_preparada_pct: StrictDecimal = Field(gt=0, le=100)
+    teto_parceria_terra_preparada_moradia_pct: StrictDecimal = Field(gt=0, le=100)
+    teto_parceria_conjunto_benfeitorias_pct: StrictDecimal = Field(gt=0, le=100)
+    teto_parceria_maquinas_insumos_cria_pct: StrictDecimal = Field(gt=0, le=100)
+    teto_parceria_pecuaria_ultra_extensiva_pct: StrictDecimal = Field(gt=0, le=100)
+    teto_arrendamento_geral_pct: StrictDecimal = Field(gt=0, le=100)
+    teto_arrendamento_parcial_intensivo_pct: StrictDecimal = Field(gt=0, le=100)
+    prazo_min_lavoura_temporaria_anos: StrictInt = Field(gt=0, le=50)
+    prazo_min_pecuaria_pequeno_medio_anos: StrictInt = Field(gt=0, le=50)
+    prazo_min_parceria_anos: StrictInt = Field(gt=0, le=50)
+    prazo_min_lavoura_permanente_anos: StrictInt = Field(gt=0, le=50)
+    prazo_min_pecuaria_grande_anos: StrictInt = Field(gt=0, le=50)
+    prazo_min_exploracao_florestal_anos: StrictInt = Field(gt=0, le=50)
+    antecedencia_notificacao_meses: StrictInt = Field(gt=0, le=24)
+    lembrete_antecipado_notificacao_dias: StrictInt = Field(gt=0, le=180)
+    provisional: bool
+    legal_basis: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _validate_contratos_agrarios(self) -> ContratosAgrariosParams:
+        ordered = (
+            self.teto_parceria_terra_nua_pct,
+            self.teto_parceria_terra_preparada_pct,
+            self.teto_parceria_terra_preparada_moradia_pct,
+            self.teto_parceria_conjunto_benfeitorias_pct,
+            self.teto_parceria_maquinas_insumos_cria_pct,
+            self.teto_parceria_pecuaria_ultra_extensiva_pct,
+        )
+        if any(ordered[i] >= ordered[i + 1] for i in range(len(ordered) - 1)):
+            raise ValueError("Tetos legais de parceria devem ser estritamente crescentes.")
+        if self.teto_arrendamento_parcial_intensivo_pct < self.teto_arrendamento_geral_pct:
+            raise ValueError(
+                "teto_arrendamento_parcial_intensivo_pct não pode ser menor que o teto geral."
+            )
+        return self
+
+
 class StatutoryParams(StrictOutputModel):
     """Conjunto completo e imutável de parâmetros normativos de uma versão."""
 
@@ -432,6 +473,7 @@ class StatutoryParams(StrictOutputModel):
     segurado_especial: SeguradoEspecialParams
     trabalho_rural: TrabalhoRuralParams
     pnae_paa: PnaePaaParams
+    contratos_agrarios: ContratosAgrariosParams
 
 
 class PgpaFMeta(StrictOutputModel):
@@ -625,6 +667,7 @@ def load_params(version_or_date: str | date | None = None) -> StatutoryParams:
 __all__ = [
     "CalendarioRuralParams",
     "CodigoFlorestalParams",
+    "ContratosAgrariosParams",
     "FunruralAliquota",
     "FunruralParams",
     "GarantiaSafraParams",

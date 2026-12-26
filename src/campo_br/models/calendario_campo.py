@@ -23,6 +23,7 @@ CategoriaEventoRural = Literal[
     "ccir",
     "garantia_safra",
     "folha_esocial",
+    "contrato_agrario",
 ]
 CriticidadeEventoRural = Literal["critica", "alta", "media", "info"]
 

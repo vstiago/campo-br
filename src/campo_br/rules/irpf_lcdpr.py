@@ -104,7 +104,7 @@ def _build_checklist_despesas() -> list[ChecklistDespesaItem]:
     ]
 
 
-def _calcular_irpf_anual(base_brl: Decimal, ip: IrpfRuralParams) -> EstimativaIrpfAnual:
+def calcular_irpf_anual(base_brl: Decimal, ip: IrpfRuralParams) -> EstimativaIrpfAnual:
     """Aplica a tabela progressiva anual e a redução da Lei nº 15.270/2025."""
     base = quantize_brl(base_brl)
     if base <= ZERO:
@@ -152,6 +152,9 @@ def _calcular_irpf_anual(base_brl: Decimal, ip: IrpfRuralParams) -> EstimativaIr
         imposto_devido_brl=imposto_devido,
         aliquota_efetiva_pct=aliquota_efetiva,
     )
+
+
+_calcular_irpf_anual = calcular_irpf_anual
 
 
 def _build_citations(ip: IrpfRuralParams) -> list[LegalCitation]:
@@ -401,4 +404,4 @@ def calcular_irpf_lcdpr(
     )
 
 
-__all__ = ["calcular_irpf_lcdpr"]
+__all__ = ["calcular_irpf_anual", "calcular_irpf_lcdpr"]

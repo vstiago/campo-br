@@ -7,9 +7,10 @@ from campo_br.rules.calendario_campo import (
     build_ics_content,
     gerar_calendario_campo,
 )
+from campo_br.rules.contratos_agrarios import analisar_contrato_agrario
 from campo_br.rules.credito_safra import calcular_credito_safra
 from campo_br.rules.funrural import calcular_funrural
-from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
+from campo_br.rules.irpf_lcdpr import calcular_irpf_anual, calcular_irpf_lcdpr
 from campo_br.rules.pgpm_pgpaf import (
     listar_produtos_pgpaf,
     listar_produtos_pgpm,
@@ -32,10 +33,12 @@ from campo_br.rules.zarc import (
 __all__ = [
     "DTSTAMP_FIXO",
     "SAFE_DEEPLINK_KEYS",
+    "analisar_contrato_agrario",
     "avaliar_segurado_especial",
     "build_ics_content",
     "calcular_credito_safra",
     "calcular_funrural",
+    "calcular_irpf_anual",
     "calcular_irpf_lcdpr",
     "calcular_raio_x",
     "calcular_reforma_rural",
