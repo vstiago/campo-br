@@ -24,6 +24,7 @@ Licença: MIT
 - [Renegociação Rural (MCR 2-6-4)](https://vstiago.github.io/campo-br/renegociacao-credito/): Validador dos requisitos do MCR 2-6-4 e Súmula 298 do STJ com cruzamento offline S2iD/DOU, simulador SAC/Price de cronograma alongado, comparativo com encargos de inadimplência e checklist documental pré-vencimento.
 - [Conferência de Romaneio & Desconto de Grãos](https://vstiago.github.io/campo-br/romaneio-graos/): Confira na fila da balança os descontos de umidade, impureza, avariados e quebra técnica mensal em soja, milho, arroz, feijão e trigo, comparando cascata vs. soma linear e o peso líquido em kg, sacas de 60 kg e R$.
 - [Pecuária (Corte & Leite) + Lotação ITR](https://vstiago.github.io/campo-br/pecuaria/): Calcule lotação em UA/ha (Embrapa, 450 kg PV) vs. cabeças ajustadas do ITR (IN SRF nº 256/2002), verifique dispensa regional (1.000/500/200 ha), impacto no GU/alíquota do ITR, arrobas de boi gordo e margem mensal do leite.
+- [Canivete Agronômico Offline](https://vstiago.github.io/campo-br/campo-util/): Calcule necessidade de calagem (IAC e 5ª Aproximação), densidade e gasto de sementes (VC%, kg/ha), calibração física/hidráulica de pulverizador (L/ha, Lei nº 14.785/2023) e conversão de alqueires, tarefas, quadra gaúcha e arrobas.
 
 ## Dados públicos e integridade
 - Base municipal offline com 5.573 municípios IBGE (Módulos Fiscais INCRA, Biomas, Amazônia Legal, SUDENE/Semiárido, S2iD/DOU e AdaptaBrasil).
@@ -154,6 +155,13 @@ Descrição: Calcule lotação em UA/ha (Embrapa, 450 kg PV) vs. cabeças ajusta
 Base normativa: Lei nº 9.393/1996 (art. 10, § 1º, V, b e Anexo), IN SRF nº 256/2002 (Anexo I), Manual DITR 2026 da Receita Federal (17/03/2026) e referenciais Embrapa.
 - **P:** Qual é a diferença entre UA e cabeças ajustadas no ITR? **R:** No manejo zootécnico (Embrapa), 1 UA equivale a 450 kg de peso vivo e varia por categoria (bezerro, novilho, vaca, touro). Na DITR/ITR (IN SRF nº 256/2002), o cálculo usa cabeças ajustadas: grande porte = 1,00 e médio porte = 0,25 (4:1).
 - **P:** Quando o imóvel é dispensado do índice de lotação mínima no ITR? **R:** Imóveis com área total inferior a 1.000 ha (Amazônia Ocidental/Pantanal), 500 ha (Amazônia Oriental/Polígono das Secas) ou 200 ha (demais municípios) têm a pastagem declarada aceita integralmente sem corte pelo índice.
+
+### Canivete Agronômico Offline
+Rota: https://vstiago.github.io/campo-br/campo-util/
+Descrição: Calcule necessidade de calagem (IAC e 5ª Aproximação), densidade e gasto de sementes (VC%, kg/ha), calibração física/hidráulica de pulverizador (L/ha, Lei nº 14.785/2023) e conversão de alqueires, tarefas, quadra gaúcha e arrobas.
+Base normativa: Lei nº 14.785/2023 (Receita Agronômica obrigatória para defensivos), Boletim Técnico 100 do IAC, 5ª Aproximação (CFSEMG) e Embrapa Solos.
+- **P:** A calculadora de calibração indica dose de defensivo ou produto comercial? **R:** Não. O cálculo é exclusivamente físico e hidráulico (volume de calda em L/ha, autonomia do tanque e número de viagens). Conforme a Lei nº 14.785/2023, a aplicação de defensivos exige Receita Agronômica por profissional habilitado.
+- **P:** Qual é a diferença entre alqueire paulista, mineiro/goiano, baiano e do norte? **R:** Alqueire paulista = 2,42 ha; mineiro/goiano = 4,84 ha; baiano = 9,68 ha; do norte = 2,7225 ha. Também convertemos tarefas (BA/SE/CE) e quadra gaúcha (87,12 ha), além de kg, arroba (15 kg), saca (60 kg) e tonelada.
 
 ## Política de privacidade e aritmética exata
 - Nenhum dado pessoal ou fundiário (CPF, CNPJ, CAR, CCIR, NIRF/CIB, CAF/DAP, matrícula ou coordenadas privadas) é aceito ou transmitido.

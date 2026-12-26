@@ -534,6 +534,25 @@ def test_strict_decimal_and_immutability() -> None:
     assert {z.codigo for z in pec.zonas_pecuaria} == {"zp1", "zp2", "zp3", "zp4", "zp5"}
     assert all(z.provisional is True for z in pec.zonas_pecuaria)
 
+    cu = params.campo_util
+    assert cu.calagem_divisor_prnt == Decimal("10.00")
+    assert cu.calibracao_fator_constante == Decimal("600.00")
+    assert cu.semeadura_fator_gramas_ha == Decimal("10000.00")
+    assert cu.al_mg_fator_default == Decimal("2.00")
+    assert cu.ca_mg_minimo_default == Decimal("2.00")
+    assert cu.area_fatores_ha.alqueire_paulista == Decimal("2.42")
+    assert cu.area_fatores_ha.alqueire_mineiro_goiano == Decimal("4.84")
+    assert cu.area_fatores_ha.alqueire_baiano == Decimal("9.68")
+    assert cu.area_fatores_ha.alqueire_norte == Decimal("2.7225")
+    assert cu.area_fatores_ha.tarefa_baiana == Decimal("0.4356")
+    assert cu.area_fatores_ha.tarefa_sergipana == Decimal("0.3025")
+    assert cu.area_fatores_ha.tarefa_cearense == Decimal("0.363")
+    assert cu.area_fatores_ha.quadra_sesmaria_rs == Decimal("87.12")
+    assert cu.massa_fatores_kg.arroba == Decimal("15.00")
+    assert cu.massa_fatores_kg.saca_60kg == Decimal("60.00")
+    assert cu.massa_fatores_kg.tonelada == Decimal("1000.00")
+    assert cu.provisional is True
+
 
 def _assert_no_floats(node: object) -> None:
     assert not isinstance(node, float), f"JSON não deve conter float: {node!r}"

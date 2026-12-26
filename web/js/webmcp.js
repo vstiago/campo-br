@@ -11,6 +11,7 @@ import {
   loadZarcShardForUf,
 } from "./catalogs.js";
 import { gerarCalendarioCampo } from "./calendario-campo.js";
+import { UNIDADES_AREA, UNIDADES_MASSA, calcularCampoUtil } from "./campo-util.js";
 import { analisarContratoAgrario } from "./contratos-agrarios.js";
 import { calcularCreditoSafra } from "./credito-safra.js";
 import { calcularFunrural } from "./funrural.js";
@@ -691,6 +692,77 @@ export async function registerCampoWebMcpTools(paramsPayload, muniCatalog) {
             ? getMuniOrThrow(byCode, args.code_muni)
             : null;
         return calcularPecuaria(args, paramsPayload, muni, args.competencia || null);
+      },
+    },
+    {
+      name: "calcular_campo_util",
+      description:
+        "Canivete agronômico offline: calagem (IAC / 5ª Aprox.), semeadura (VC%, kg/ha), " +
+        "calibração estritamente física/hidráulica (L/ha, Lei nº 14.785/2023) e medidas " +
+        "agrárias regionais (ha/kg). Zero-PII e anti-receituário.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          calagem: {
+            type: "object",
+            properties: {
+              metodo: { type: "string", enum: ["saturacao_bases", "aluminio_ca_mg"] },
+              v1_pct: { type: "string" },
+              v2_pct: { type: "string" },
+              ctc_cmolc_dm3: { type: "string" },
+              al_cmolc_dm3: { type: "string" },
+              ca_mg_cmolc_dm3: { type: "string" },
+              y_fator: { type: "string" },
+              x_meta_ca_mg: { type: "string" },
+              prnt_pct: { type: "string" },
+              area_ha: { type: "string" },
+            },
+            required: ["prnt_pct"],
+            additionalProperties: false,
+          },
+          semeadura: {
+            type: "object",
+            properties: {
+              populacao_desejada_plantas_ha: { type: "string" },
+              sementes_por_metro_linear: { type: "string" },
+              espacamento_linhas_m: { type: "string" },
+              germinacao_pct: { type: "string" },
+              pureza_pct: { type: "string" },
+              pms_gramas: { type: "string" },
+              area_ha: { type: "string" },
+            },
+            required: ["espacamento_linhas_m", "germinacao_pct", "pureza_pct", "pms_gramas"],
+            additionalProperties: false,
+          },
+          calibracao: {
+            type: "object",
+            properties: {
+              vazao_bico_l_min: { type: "string" },
+              velocidade_km_h: { type: "string" },
+              espacamento_bicos_m: { type: "string" },
+              volume_tanque_l: { type: "string" },
+              area_ha: { type: "string" },
+            },
+            required: ["vazao_bico_l_min", "velocidade_km_h", "espacamento_bicos_m"],
+            additionalProperties: false,
+          },
+          conversao: {
+            type: "object",
+            properties: {
+              categoria: { type: "string", enum: ["area", "massa"] },
+              valor: { type: "string" },
+              unidade_origem: { type: "string", enum: [...UNIDADES_AREA, ...UNIDADES_MASSA] },
+            },
+            required: ["categoria", "valor", "unidade_origem"],
+            additionalProperties: false,
+          },
+          competencia: { type: "string", enum: ["2026-12", "2027-01"] },
+        },
+        additionalProperties: false,
+      },
+      execute: async (args) => {
+        guardRuralPii(args);
+        return calcularCampoUtil(args, paramsPayload, args.competencia || null);
       },
     },
   ];

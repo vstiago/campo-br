@@ -7,6 +7,7 @@ from campo_br.rules.calendario_campo import (
     build_ics_content,
     gerar_calendario_campo,
 )
+from campo_br.rules.campo_util import calcular_campo_util
 from campo_br.rules.contratos_agrarios import analisar_contrato_agrario
 from campo_br.rules.credito_safra import (
     calcular_credito_safra,
@@ -44,6 +45,7 @@ __all__ = [
     "avaliar_renegociacao_credito",
     "avaliar_segurado_especial",
     "build_ics_content",
+    "calcular_campo_util",
     "calcular_credito_safra",
     "calcular_funrural",
     "calcular_irpf_anual",

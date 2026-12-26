@@ -99,6 +99,33 @@ PROHIBITED_PII_KEYS: frozenset[str] = frozenset(
         "numero_brinco",
         "gta",
         "numero_gta",
+        # Guarda estrita anti-receituário agronômico (Lei nº 14.785/2023)
+        "defensivo",
+        "defensivos",
+        "agrotoxico",
+        "agrotoxicos",
+        "principio_ativo",
+        "principios_ativos",
+        "ingrediente_ativo",
+        "ingredientes_ativos",
+        "receita_agronomica",
+        "receituario",
+        "receituario_agronomico",
+        "produto_comercial",
+        "marca_comercial",
+        "dose_produto",
+        "dose_ia",
+        "dose_defensivo",
+        "dose_agrotoxico",
+        "laudo_pdf",
+        "nome_comercial",
+        "calda_receita",
+        "herbicida",
+        "herbicidas",
+        "inseticida",
+        "inseticidas",
+        "fungicida",
+        "fungicidas",
         # Identificadores fundiários e cadastrais rurais
         "car",
         "codigo_car",
@@ -235,7 +262,37 @@ _PROHIBITED_KEY_TOKENS: frozenset[str] = frozenset(
         "sisbov",
         "brinco",
         "gta",
+        "defensivo",
+        "defensivos",
+        "agrotoxico",
+        "agrotoxicos",
+        "receituario",
+        "herbicida",
+        "herbicidas",
+        "inseticida",
+        "inseticidas",
+        "fungicida",
+        "fungicidas",
     }
+)
+
+# Frases compostas bloqueadas (evitam falso positivo em "receita" ou "produto").
+_PROHIBITED_KEY_PHRASES: tuple[str, ...] = (
+    "principio_ativo",
+    "principios_ativos",
+    "ingrediente_ativo",
+    "ingredientes_ativos",
+    "receita_agronomica",
+    "receituario_agronomico",
+    "produto_comercial",
+    "marca_comercial",
+    "dose_produto",
+    "dose_ia",
+    "dose_defensivo",
+    "dose_agrotoxico",
+    "laudo_pdf",
+    "nome_comercial",
+    "calda_receita",
 )
 
 # Flags booleanas que mencionam termos regulados sem carregar identificadores reais.
@@ -372,7 +429,10 @@ def _is_prohibited_key(key: object) -> bool:
     if normalized in PROHIBITED_PII_KEYS:
         return True
     tokens = set(normalized.split("_"))
-    return bool(tokens & _PROHIBITED_KEY_TOKENS)
+    if tokens & _PROHIBITED_KEY_TOKENS:
+        return True
+    padded = f"_{normalized}_"
+    return any(f"_{phrase}_" in padded for phrase in _PROHIBITED_KEY_PHRASES)
 
 
 def _has_compact_alnum_cnpj(value: str) -> bool:

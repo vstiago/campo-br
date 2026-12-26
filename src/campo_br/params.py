@@ -632,6 +632,62 @@ class PecuariaParams(StrictOutputModel):
         return self
 
 
+class CampoUtilAreaFatoresParams(StrictOutputModel):
+    """Fatores exatos de conversão de medidas agrárias regionais para hectare (ha)."""
+
+    hectare: StrictDecimal = Field(gt=0)
+    metro_quadrado: StrictDecimal = Field(gt=0)
+    alqueire_paulista: StrictDecimal = Field(gt=0)
+    alqueire_mineiro_goiano: StrictDecimal = Field(gt=0)
+    alqueire_baiano: StrictDecimal = Field(gt=0)
+    alqueire_norte: StrictDecimal = Field(gt=0)
+    tarefa_baiana: StrictDecimal = Field(gt=0)
+    tarefa_sergipana: StrictDecimal = Field(gt=0)
+    tarefa_cearense: StrictDecimal = Field(gt=0)
+    quadra_sesmaria_rs: StrictDecimal = Field(gt=0)
+
+    @model_validator(mode="after")
+    def _validate_base_hectare(self) -> CampoUtilAreaFatoresParams:
+        if self.hectare != Decimal("1"):
+            raise ValueError("campo_util.area_fatores_ha.hectare deve ser exatamente 1.00.")
+        return self
+
+
+class CampoUtilMassaFatoresParams(StrictOutputModel):
+    """Fatores exatos de conversão de medidas de massa/peso rurais para quilograma (kg)."""
+
+    quilograma: StrictDecimal = Field(gt=0)
+    arroba: StrictDecimal = Field(gt=0)
+    saca_60kg: StrictDecimal = Field(gt=0)
+    tonelada: StrictDecimal = Field(gt=0)
+
+    @model_validator(mode="after")
+    def _validate_base_kg(self) -> CampoUtilMassaFatoresParams:
+        if self.quilograma != Decimal("1"):
+            raise ValueError("campo_util.massa_fatores_kg.quilograma deve ser exatamente 1.00.")
+        return self
+
+
+class CampoUtilParams(StrictOutputModel):
+    """Parâmetros técnicos e fatores de conversão do Canivete Agronômico Offline."""
+
+    calagem_divisor_prnt: StrictDecimal = Field(gt=0)
+    calibracao_fator_constante: StrictDecimal = Field(gt=0)
+    semeadura_fator_gramas_ha: StrictDecimal = Field(gt=0)
+    al_mg_fator_default: StrictDecimal = Field(gt=0)
+    ca_mg_minimo_default: StrictDecimal = Field(gt=0)
+    url_lei_14785: str = Field(min_length=1)
+    url_embrapa: str = Field(min_length=1)
+    url_iac: str = Field(min_length=1)
+    nota_al_mg_metodo: str = Field(min_length=1)
+    nota_calibracao_lei_14785: str = Field(min_length=1)
+    nota_conversao_regional: str = Field(min_length=1)
+    area_fatores_ha: CampoUtilAreaFatoresParams
+    massa_fatores_kg: CampoUtilMassaFatoresParams
+    provisional: bool
+    legal_basis: str = Field(min_length=1)
+
+
 class StatutoryParams(StrictOutputModel):
     """Conjunto completo e imutável de parâmetros normativos de uma versão."""
 
@@ -654,6 +710,7 @@ class StatutoryParams(StrictOutputModel):
     renegociacao_credito: RenegociacaoCreditoParams
     romaneio_graos: RomaneioGraosParams
     pecuaria: PecuariaParams
+    campo_util: CampoUtilParams
 
 
 class PgpaFMeta(StrictOutputModel):
@@ -846,6 +903,9 @@ def load_params(version_or_date: str | date | None = None) -> StatutoryParams:
 
 __all__ = [
     "CalendarioRuralParams",
+    "CampoUtilAreaFatoresParams",
+    "CampoUtilMassaFatoresParams",
+    "CampoUtilParams",
     "CodigoFlorestalParams",
     "ContratosAgrariosParams",
     "FunruralAliquota",

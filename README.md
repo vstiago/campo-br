@@ -7,7 +7,7 @@
 > **AVISO INFORMATIVO E DE ESCOPO:**
 > Ferramenta aberta de caráter **informativo e educacional**, baseada em legislação federal vigente e dados públicos oficiais compilados. Os resultados **não substituem** orientação de engenheiro agrônomo (nem Receita Agronômica ou laudo PROAGRO), contador rural, assistência técnica/extensão rural (EMATER/ATER) ou análise de instituição financeira. Em emergências climáticas ou desastres, acione a **Defesa Civil (199)**, **Bombeiros (193)** ou **SAMU (192)**.
 
-- **Status atual:** `v0.4.0` — **GitHub Pages no ar** em [vstiago.github.io/campo-br](https://vstiago.github.io/campo-br/), com **15 calculadoras/rotas SEO**, **21 tools MCP read-only** (`stdio`), **35 editais PNCP reais em 11 UFs** (`CE`, `GO`, `MA`, `MG`, `MS`, `PA`, `PR`, `RO`, `RS`, `SC`, `SP`), **VTN 2026 (RFB)** com **3.077 municípios em 22 UFs**, **SISSER/PSR (MAPA, 2021–2026)** com **4.063 municípios / 15.407 séries** agregadas e **Cultivares SISZARC** com manifesto honesto `aguardando_coleta`.
+- **Status atual:** `v0.5.0` — **GitHub Pages no ar** em [vstiago.github.io/campo-br](https://vstiago.github.io/campo-br/), com **18 calculadoras/rotas SEO**, **24 tools MCP read-only** (`stdio`), **35 editais PNCP reais em 11 UFs** (`CE`, `GO`, `MA`, `MG`, `MS`, `PA`, `PR`, `RO`, `RS`, `SC`, `SP`), **VTN 2026 (RFB)** com **3.077 municípios em 22 UFs**, **SISSER/PSR (MAPA, 2021–2026)** com **4.063 municípios / 15.407 séries** agregadas e **Cultivares SISZARC** com manifesto honesto `aguardando_coleta`.
 - **Árvore de Trabalho (WBS):** [docs/WBS.md](docs/WBS.md)
 - **Issues & Milestones:** [github.com/vstiago/campo-br/issues](https://github.com/vstiago/campo-br/issues)
 - **Licença:** MIT
@@ -22,7 +22,7 @@ No campo brasileiro, **offline-first** é necessidade operacional (conectividade
 
 ---
 
-## Escopo Atual (`v0.4.0`) — 15 Módulos & Rotas SEO
+## Escopo Atual (`v0.5.0`) — 18 Módulos & Rotas SEO
 
 | # | Rota / Slug | Módulo | Dor Real & Principais Normas/Fontes |
 |---|---|---|---|
@@ -41,16 +41,19 @@ No campo brasileiro, **offline-first** é necessidade operacional (conectividade
 | 13 | `/contratos-agrarios/` | **Contratos Agrários** | Tetos legais de cota-parte na parceria (`20%–75%`, `Lei 4.504/1964`), prazos mínimos (`3/5/7` anos, `Dec. 59.566/1966`), alerta `.ics` de retomada (6 meses), detector de falsa parceria e comparativo IRPF (aluguel vs. atividade rural). |
 | 14 | `/pf-vs-pj-rural/` | **PF vs. PJ Rural 2027** | Comparativo integrado entre PF Rural (IRPF + FUNRURAL + CBS/IBS), PJ Lucro Presumido (`LC 224/2025` acima de `R$ 5M`) e PJ Lucro Real Simplificado, com pró-labore/INSS, dividendos (`Lei 15.270/2025`) e ponto de equilíbrio anual. |
 | 15 | `/renegociacao-credito/` | **Renegociação Rural (MCR 2-6-4)** | Validador das 3 hipóteses legais do `MCR 2-6-4` / `Súmula 298 STJ` cruzando offline com histórico **S2iD/DOU**, protocolo pré-vencimento, novo cronograma SAC/Price, comparativo com encargos de inadimplência e nota sobre `Lei 15.577/2026` / `Res. CMN 5.360/2026`. |
+| 16 | `/romaneio-graos/` | **Romaneio & Desconto de Grãos** | Conferência offline pela fórmula física de umidade `(Ui - Uf)/(100 - Uf)`, cascata vs. soma linear, padrões MAPA para 5 culturas (`soja`, `milho`, `arroz`, `feijão`, `trigo`, `Lei 9.972/2000`), quebra técnica e divergência em `R$`. |
+| 17 | `/pecuaria/` | **Pecuária (Corte & Leite) + ITR** | Lotação zootécnica em `UA/ha` (Embrapa, `450 kg` PV) vs. cabeças ajustadas do ITR (`IN SRF 256/2002`), dispensa regional (`1.000/500/200 ha`), impacto no GU/alíquota, arrobas de boi gordo e margem mensal do leite. |
+| 18 | `/campo-util/` | **Canivete Agronômico Offline** | Necessidade de calagem (saturação por bases IAC e `Al³⁺/Ca+Mg` 5ª Aproximação), semeadura (`VC%`, sementes/m e `kg/ha`), calibração estritamente física/hidráulica (`L/ha`, `Lei 14.785/2023`, guarda anti-receituário) e conversor exato de medidas agrárias regionais. |
 
 ### Interfaces Disponíveis
-- **PWA Offline-First:** 15 calculadoras/rotas SEO estáticas, dossiê A4 imprimível, compartilhamento `#s=` + QR Code offline e **17 tools WebMCP**.
-- **Servidor MCP v2 (`uvx campo-br serve`):** **21 tools read-only** (`openWorldHint=false`), 4 prompts e 3 resources (`campo://parametros/vigentes`, `campo://zarc/manifesto`, `campo://glossario`).
+- **PWA Offline-First:** 18 calculadoras/rotas SEO estáticas, dossiê A4 imprimível, compartilhamento `#s=` + QR Code offline e **20 tools WebMCP**.
+- **Servidor MCP v2 (`uvx campo-br serve`):** **24 tools read-only** (`openWorldHint=false`), 4 prompts e 3 resources (`campo://parametros/vigentes`, `campo://zarc/manifesto`, `campo://glossario`).
 - **CLI (`campo-br`):** comandos com saída `--json` para todos os módulos e inspeção de dados (`status_dados_campo`, incluindo `pncp`, `vtn`, `sisser` e `cultivares`).
 
 ### Trilhas Adaptativas de Navegação
-- **Trilha Agricultura Familiar** (`≤ 4 MF` e `RBA ≤ R$ 500 mil`): PRONAF, PGPAF, Garantia-Safra, ZARC + PROAGRO Mais, Pequena Gleba ITR, Segurado Especial, PNAE 45%/PAA e Renegociação MCR 2-6-4.
-- **Trilha Médio / Empresarial** (`> 4 MF` ou `RBA > R$ 500 mil`): FUNRURAL 2027, Reforma Tributária (LC 214), PF vs. PJ Rural, IRPF/LCDPR, Contratos Agrários, Trabalho Rural, PRONAMP / Plano Safra Empresarial, Renegociação MCR 2-6-4, PGPM, ZARC + PROAGRO e ITR.
-- **Modo Técnico (ATER / Contador Rural):** acesso direto aos 15 módulos, Calendário `.ics`, relatório A4 imprimível, compartilhamento `#s=` + QR Code offline e servidor MCP (`uvx campo-br serve`).
+- **Trilha Agricultura Familiar** (`≤ 4 MF` e `RBA ≤ R$ 500 mil`): PRONAF, PGPAF, Garantia-Safra, ZARC + PROAGRO Mais, Pequena Gleba ITR, Segurado Especial, PNAE 45%/PAA, Renegociação MCR 2-6-4 e Canivete Agronômico.
+- **Trilha Médio / Empresarial** (`> 4 MF` ou `RBA > R$ 500 mil`): FUNRURAL 2027, Reforma Tributária (LC 214), PF vs. PJ Rural, IRPF/LCDPR, Contratos Agrários, Trabalho Rural, PRONAMP / Plano Safra Empresarial, Renegociação MCR 2-6-4, Romaneio de Grãos, Pecuária (UA/ITR), PGPM, ZARC + PROAGRO e ITR.
+- **Modo Técnico (ATER / Contador Rural):** acesso direto aos 18 módulos, Calendário `.ics`, relatório A4 imprimível, compartilhamento `#s=` + QR Code offline e servidor MCP (`uvx campo-br serve`).
 
 ---
 
@@ -88,17 +91,18 @@ No campo brasileiro, **offline-first** é necessidade operacional (conectividade
 - **`v0.1.0` / `v0.1.1` (MVP Virada 2027 & Safra 2026/27 — concluído):** Fundação, TOML, ETL Municipal/ZARC, 6 módulos determinísticos, CLI (`click`), Servidor MCP v2 (`stdio`, read-only), PWA offline-first, QA/Paridade, GitHub Pages live e integração no ecossistema (`PR #33`).
 - **`v0.2.0` (PRs `#34`–`#36`):** IRPF Atividade Rural (Real vs. 20%) & LCDPR (`R$ 4,8M`), Calendário Rural 2026/27 (`.ics`), Segurado Especial INSS & Trabalho Rural (`Lei 5.889/1973`), Compras Públicas (**PNAE 45%** `Lei 15.226/2025` + PAA + radar **35 editais PNCP em 11 UFs**), e ETLs/manifestos **VTN (RFB)** e **SISSER/PSR (MAPA)**.
 - **`v0.3.0` (M4):** ETL limpo **SISZARC** + auditor **AGROFIT** (`Lei 14.785/2023`), simulador **PGPM/PGPAF** (Portarias DOU, 12ª rota `/pgpm-pgpaf/` e 18ª tool MCP), dados reais **VTN 2026 (3.077 municípios / 22 UFs)** e **SISSER/PSR 2021–2026 (4.063 municípios / 15.407 séries)**, hardening SW ZARC (`bypassPathPrefixes` + `fetchVerifyAndCacheGz`) e helper compartilhado `catalog/_fs.py`.
-- **`v0.4.0` (Atual — M5 concluída):** **Contratos Agrários** (Arrendamento vs. Parceria Rural, `Lei 4.504/1964`), **PF vs. PJ Rural 2027** (`LC 224/2025`, `CBS/IBS`, dividendos `Lei 15.270/2025`) e **Renegociação & Alongamento de Crédito Rural** (`MCR 2-6-4` / `Súmula 298 STJ` + `S2iD/DOU` offline + `Lei 15.577/2026` / `Res. CMN 5.360/2026`), totalizando **15 rotas SEO / 16 OG cards**, **17 tools WebMCP** e **21 tools MCP read-only**.
+- **`v0.4.0` (M5):** **Contratos Agrários** (Arrendamento vs. Parceria Rural, `Lei 4.504/1964`), **PF vs. PJ Rural 2027** (`LC 224/2025`, `CBS/IBS`, dividendos `Lei 15.270/2025`) e **Renegociação & Alongamento de Crédito Rural** (`MCR 2-6-4` / `Súmula 298 STJ` + `S2iD/DOU` offline + `Lei 15.577/2026` / `Res. CMN 5.360/2026`), totalizando 15 rotas SEO / 16 OG cards, 17 tools WebMCP e 21 tools MCP read-only.
+- **`v0.5.0` (Atual — M6 concluída):** **Romaneio & Desconto de Grãos** (`Lei 9.972/2000`, INs MAPA), **Pecuária (Corte & Leite) + Lotação ITR** (`IN SRF 256/2002`, `UA/ha`) e **Canivete Agronômico Offline** (calagem IAC/5ª Aprox., semeadura, calibração hidráulica `Lei 14.785/2023` com guarda estrita anti-receituário e medidas agrárias regionais), totalizando **18 rotas SEO / 19 OG cards**, **20 tools WebMCP** e **24 tools MCP read-only**.
 - **`Normativa 2027-01 / 2027-03`:** Consolidação de atos definitivos (IN RFB FUNRURAL `LC 239/2026`, referendo STF CBS/IBS/CNPJ técnico `01/03/2027`, Decreto Salário Mínimo 2027).
 
 ---
 
 ## English Summary
 
-**`campo-br` `v0.4.0`** is an **MIT-licensed, deterministic, 100% offline-first (PWA), Zero-PII civic-tech engine and read-only MCP server** for Brazilian rural producers (family farmers to mid-sized farms), rural extension agents (ATER), and rural accountants — part of **[Ecossistema Aberto BR (`vstiago`)](https://github.com/vstiago)** and live at [vstiago.github.io/campo-br](https://vstiago.github.io/campo-br/).
+**`campo-br` `v0.5.0`** is an **MIT-licensed, deterministic, 100% offline-first (PWA), Zero-PII civic-tech engine and read-only MCP server** for Brazilian rural producers (family farmers to mid-sized farms), rural extension agents (ATER), and rural accountants — part of **[Ecossistema Aberto BR (`vstiago`)](https://github.com/vstiago)** and live at [vstiago.github.io/campo-br](https://vstiago.github.io/campo-br/).
 
-- **15 modules & SEO routes:** `raio-x`, `zarc`, `funrural`, `reforma-rural`, `credito-safra`, `terra-itr`, `irpf-lcdpr`, `calendario-campo`, `segurado-especial`, `trabalho-rural`, `compras-publicas`, `pgpm-pgpaf`, `contratos-agrarios` (land lease vs. partnership ceilings & false-partnership check), `pf-vs-pj-rural` (PF vs. PJ 2027 tax comparison), and `renegociacao-credito` (MCR 2-6-4 / STJ Súmula 298 debt rescheduling with offline S2iD/DOU context).
-- **21 read-only MCP tools (`uvx campo-br serve`):** strictly offline (`openWorldHint=false`), exact decimal string outputs, 4 prompts, and 3 resources.
+- **18 modules & SEO routes:** `raio-x`, `zarc`, `funrural`, `reforma-rural`, `credito-safra`, `terra-itr`, `irpf-lcdpr`, `calendario-campo`, `segurado-especial`, `trabalho-rural`, `compras-publicas`, `pgpm-pgpaf`, `contratos-agrarios`, `pf-vs-pj-rural`, `renegociacao-credito`, `romaneio-graos` (MAPA grain dockage), `pecuaria` (beef/dairy & ITR stocking rate), and `campo-util` (liming, seeding, hydraulic calibration with anti-prescription guard, and regional unit conversions).
+- **24 read-only MCP tools (`uvx campo-br serve`):** strictly offline (`openWorldHint=false`), exact decimal string outputs, 4 prompts, and 3 resources.
 - **Public data & honesty:** 5,573 IBGE municipalities embedded, 27 SHA-256 ZARC state shards on demand (bypassing SW pre-verification cache), **35 real PNCP notices across 11 states**, **VTN 2026 (RFB)** covering **3,077 municipalities in 22 states**, **SISSER/PSR (MAPA, 2021–2026)** aggregated across **4,063 municipalities / 15,407 crop series** (zero personal/policy identifiers), and **SISZARC cultivars** ETL ready with an honest `aguardando_coleta` manifest.
 - **Architecture:** Python `>=3.12` (`Decimal`, Pydantic v2 `extra="forbid"`, `click`, `mcp>=2.3.0`) paired with Vanilla JS ES Modules (`BigInt`, `SubtleCrypto` SHA-256, `DecompressionStream`), Zero-CDN audited via `ecobr-kit`.
 - **Planning & Tracking:** See [docs/WBS.md](docs/WBS.md) and [GitHub Issues](https://github.com/vstiago/campo-br/issues).

@@ -516,7 +516,7 @@ def test_mcp_annotations_prompts_and_resources_catalog() -> None:
     async def _run() -> None:
         server = create_mcp_server()
         tools = await server.list_tools()
-        assert len(tools) == 23
+        assert len(tools) == 24
         assert tuple(t.name for t in tools) == MCP_TOOL_NAMES
         for tool in tools:
             assert tool.annotations is not None
@@ -1054,6 +1054,15 @@ def test_mcp_top_level_extra_forbid_all_tools(tmp_path: Path) -> None:
                     "code_muni": IBGE_SORRISO_MT,
                     "area_pastagem_ha": "400.00",
                     "vacas": 60,
+                }
+            },
+            "calcular_campo_util": {
+                "entrada": {
+                    "conversao": {
+                        "categoria": "area",
+                        "valor": "1",
+                        "unidade_origem": "alqueire_paulista",
+                    }
                 }
             },
             "consultar_vtn_municipio": {"entrada": {"code_muni": IBGE_SORRISO_MT}},
@@ -1596,7 +1605,7 @@ def test_cli_mcp_webmcp_pgpm_pgpaf() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 19
+    assert info["count"] == 20
     assert info["bonus"] == "3332.70"
 
 
@@ -1716,7 +1725,7 @@ def test_cli_mcp_webmcp_contratos_agrarios(tmp_path: Path) -> None:
         check=True,
     )
     info2 = json.loads(proc.stdout)
-    assert info2["count"] == 19
+    assert info2["count"] == 20
     assert info2["excede"] is True
     assert info2["risco"] == "medio"
 
@@ -1814,7 +1823,7 @@ def test_cli_mcp_webmcp_pf_vs_pj_rural() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 19
+    assert info["count"] == 20
     assert info["baseIrpj"] == "488000.00"
     assert info["excedente"] == "1000000.00"
 
@@ -1940,7 +1949,7 @@ def test_cli_mcp_webmcp_renegociacao_credito() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 19
+    assert info["count"] == 20
     assert info["status"] == "elegivel_com_requisitos"
     assert info["economia"] == "9000.00"
 
@@ -2059,7 +2068,7 @@ def test_cli_mcp_webmcp_romaneio_graos() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 19
+    assert info["count"] == 20
     assert info["peso_liquido_kg"] == "27808.18"
     assert info["status"] == "desconto_maior_no_romaneio"
 
@@ -2192,7 +2201,127 @@ def test_cli_mcp_webmcp_pecuaria() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 19
+    assert info["count"] == 20
     assert info["ua_total"] == "82.00"
     assert info["cab_ajust"] == "85.00"
     assert info["aceita"] == "340.00"
+
+
+def test_cli_mcp_webmcp_campo_util() -> None:
+    runner = CliRunner()
+    res_json = runner.invoke(
+        cli_main,
+        [
+            "campo-util",
+            "--v1-pct",
+            "35",
+            "--v2-pct",
+            "60",
+            "--ctc",
+            "8",
+            "--prnt-pct",
+            "80",
+            "--calagem-area-ha",
+            "50",
+            "--conv-categoria",
+            "area",
+            "--conv-valor",
+            "1",
+            "--conv-origem",
+            "alqueire_paulista",
+            "--json",
+        ],
+    )
+    assert res_json.exit_code == 0, res_json.output
+    data = json.loads(res_json.output)
+    assert data["calagem"]["necessidade_t_ha"] == "2.5000"
+    assert data["calagem"]["necessidade_total_t"] == "125.0000"
+    assert data["conversao"]["valor_base"] == "2.420000"
+
+    res_txt = runner.invoke(
+        cli_main,
+        [
+            "campo-util",
+            "--vazao-bico-l-min",
+            "0.80",
+            "--velocidade-km-h",
+            "6.00",
+            "--espacamento-bicos-m",
+            "0.50",
+            "--volume-tanque-l",
+            "2000",
+            "--calibracao-area-ha",
+            "50",
+        ],
+    )
+    assert res_txt.exit_code == 0, res_txt.output
+    assert "160,0000 L/ha" in res_txt.output
+    assert "14.785/2023" in res_txt.output
+
+    async def _run_mcp() -> None:
+        server = create_mcp_server()
+        res = await server.call_tool(
+            "calcular_campo_util",
+            {
+                "entrada": {
+                    "calagem": {
+                        "metodo": "saturacao_bases",
+                        "v1_pct": "35.00",
+                        "v2_pct": "60.00",
+                        "ctc_cmolc_dm3": "8.00",
+                        "prnt_pct": "80.00",
+                        "area_ha": "50.00",
+                    }
+                }
+            },
+        )
+        payload = _parse_mcp_tool_json(res)
+        assert payload["calagem"]["necessidade_t_ha"] == "2.5000"
+        assert payload["calagem"]["necessidade_total_t"] == "125.0000"
+
+    asyncio.run(_run_mcp())
+
+    node = shutil.which("node")
+    assert node is not None
+    root = Path(__file__).resolve().parent.parent
+    js_check = """
+    import fs from "node:fs";
+    import { registerCampoWebMcpTools } from "./web/js/webmcp.js";
+
+    const registered = new Map();
+    Object.defineProperty(globalThis, "navigator", {
+      value: { modelContext: { registerTool: async (t) => registered.set(t.name, t) } },
+      configurable: true,
+    });
+    const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+    await registerCampoWebMcpTools(params, { byCode: new Map() });
+    const tool = registered.get("calcular_campo_util");
+    if (!tool) throw new Error("calcular_campo_util não registrada no WebMCP");
+    const out = await tool.execute({
+      calagem: {
+        metodo: "saturacao_bases",
+        v1_pct: "35.00",
+        v2_pct: "60.00",
+        ctc_cmolc_dm3: "8.00",
+        prnt_pct: "80.00",
+        area_ha: "50.00",
+      },
+    });
+    if (!out?.ok) throw new Error("WebMCP retornou ok=false");
+    console.log(JSON.stringify({
+      count: registered.size,
+      nc: out.resultado.calagem.necessidade_t_ha,
+      total: out.resultado.calagem.necessidade_total_t,
+    }));
+    """
+    proc = subprocess.run(
+        [node, "--input-type=module", "-e", js_check],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    info = json.loads(proc.stdout)
+    assert info["count"] == 20
+    assert info["nc"] == "2.5000"
+    assert info["total"] == "125.0000"

@@ -116,10 +116,10 @@ campo-br
 │   ├── 9.2 Comparador Integrado PF vs. PJ Rural 2027 (IRPF + FUNRURAL + IBS/CBS) ..... [#41 ✅]
 │   └── 9.3 Renegociação & Alongamento de Crédito Rural (MCR 2-6-4 / Súmula 298 STJ) .. [#42 ✅]
 │
-├── 10. Balança, Pecuária & Uso Diário Offline no Campo [M6: v0.5.0]
-│   ├── 10.1 Conferência de Romaneio & Desconto de Grãos (INs MAPA) ................... [#43 📋]
-│   ├── 10.2 Pecuária (Corte & Leite) + Taxa de Lotação Mínima do ITR (UA/ha) ......... [#44 📋]
-│   └── 10.3 Canivete Agronômico Offline (Calagem, Semeadura, Calibração & Medidas) ... [#45 📋]
+├── 10. Balança, Pecuária & Uso Diário Offline no Campo [M6: v0.5.0 — Concluído]
+│   ├── 10.1 Conferência de Romaneio & Desconto de Grãos (INs MAPA) ................... [#43 ✅]
+│   ├── 10.2 Pecuária (Corte & Leite) + Taxa de Lotação Mínima do ITR (UA/ha) ......... [#44 ✅]
+│   └── 10.3 Canivete Agronômico Offline (Calagem, Semeadura, Calibração & Medidas) ... [#45 ✅]
 │
 └── 11. Energia Rural, Clima Operacional & Raio-X v2 [M7: v0.6.0]
     ├── 11.1 Energia Elétrica Rural & Irrigação Noturna (ANEEL REN 1.000/2021) ........ [#46 📋]
@@ -262,19 +262,19 @@ campo-br
 
 ### Release 6 — `M6: v0.5.0 — Balança, Pecuária & Uso Diário Offline no Campo`
 
-- `[ ]` **10.1 Conferência de Romaneio & Desconto de Grãos (INs MAPA)** *(Issue `#43`)*
-  - `[ ]` `10.1.1` TOML com padrões oficiais MAPA: Soja (`IN 11/2007`), Milho (`IN 60/2011`), Arroz (`IN 6/2009`), Feijão (`IN 12/2008`) e Trigo (`IN 38/2010`).
-  - `[ ]` `10.1.2` Motor `Decimal` ↔ `BigInt`: `QU = ((Ui - Uf)/(100 - Uf)) × 100`, impureza, avariados, quebra técnica mensal (`0,3%/mês`), sacas de `60 kg` e divergência em `R$`.
-  - `[ ]` `10.1.3` Exposição em CLI, MCP read-only (`conferir_romaneio_graos`), WebMCP, PWA offline mobile e rota SEO `/romaneio-graos/`.
-- `[ ]` **10.2 Pecuária (Corte & Leite) + Taxa de Lotação Mínima do ITR (`UA/ha`)** *(Issue `#44`)*
-  - `[ ]` `10.2.1` Coeficientes `UA` (`450 kg`) e tabela oficial RFB/INCRA de lotação mínima por zona pecuária integrada ao GU do `terra-itr`.
-  - `[ ]` `10.2.2` Motor `Decimal` ↔ `BigInt`: `UA/ha`, área aceita no ITR, boi gordo (rendimento de carcaça, `@` líquidas, quebra de transporte) e margem do leite (`R$/L`).
-  - `[ ]` `10.2.3` Exposição em CLI, MCP read-only (`calcular_pecuaria`), WebMCP, PWA e rota SEO `/pecuaria/`.
-- `[ ]` **10.3 Canivete Agronômico Offline (Calagem, Semeadura, Calibração & Medidas)** *(Issue `#45`)*
-  - `[ ]` `10.3.1` Necessidade de calagem (`V%`/CTC/PRNT e `Al³⁺/Ca+Mg`) em `t/ha` e total.
-  - `[ ]` `10.3.2` Taxa de semeadura (`G%`, `P%`, `PMS`, sementes/metro e `kg/ha`).
-  - `[ ]` `10.3.3` Calibração física de volume de calda (`L/ha`) com guarda estrita anti-receituário (`Lei 14.785/2023`).
-  - `[ ]` `10.3.4` Conversor exato de medidas regionais brasileiras + CLI, MCP read-only (`calcular_campo_util`), WebMCP, PWA e rota SEO `/campo-util/`.
+- `[x]` **10.1 Conferência de Romaneio & Desconto de Grãos (INs MAPA)** *(Issue `#43`)*
+  - `[x]` `10.1.1` TOML com padrões oficiais MAPA: Soja (`IN 11/2007`), Milho (`IN 60/2011`), Arroz (`IN 6/2009`), Feijão (`IN 12/2008`) e Trigo (`IN 38/2010`).
+  - `[x]` `10.1.2` Motor `Decimal` ↔ `BigInt`: `QU = ((Ui - Uf)/(100 - Uf)) × 100`, impureza, avariados, quebra técnica mensal (`0,3%/mês`), sacas de `60 kg` e divergência em `R$`.
+  - `[x]` `10.1.3` Exposição em CLI, MCP read-only (`conferir_romaneio_graos`, 22 tools), WebMCP (18 tools), PWA offline mobile e rota SEO `/romaneio-graos/`.
+- `[x]` **10.2 Pecuária (Corte & Leite) + Taxa de Lotação Mínima do ITR (`UA/ha`)** *(Issue `#44`)*
+  - `[x]` `10.2.1` Coeficientes `UA` (`450 kg`) e tabela oficial RFB/INCRA de lotação mínima por zona pecuária integrada ao GU do `terra-itr`.
+  - `[x]` `10.2.2` Motor `Decimal` ↔ `BigInt`: `UA/ha`, área aceita no ITR, boi gordo (rendimento de carcaça, `@` líquidas, quebra de transporte) e margem do leite (`R$/L`).
+  - `[x]` `10.2.3` Exposição em CLI, MCP read-only (`calcular_pecuaria`, 23 tools), WebMCP (19 tools), PWA e rota SEO `/pecuaria/`.
+- `[x]` **10.3 Canivete Agronômico Offline (Calagem, Semeadura, Calibração & Medidas)** *(Issue `#45`)*
+  - `[x]` `10.3.1` Necessidade de calagem (`V%`/CTC/PRNT em `cmolc/dm³` — IAC — e `Al³⁺/Ca+Mg` — 5ª Aproximação) em `t/ha` e total.
+  - `[x]` `10.3.2` Taxa de semeadura (`G%`, `P%`, `PMS`, sementes/metro e `kg/ha`).
+  - `[x]` `10.3.3` Calibração física de volume de calda (`L/ha`) com guarda estrita anti-receituário (`Lei 14.785/2023`).
+  - `[x]` `10.3.4` Conversor exato de medidas regionais brasileiras + CLI, MCP read-only (`calcular_campo_util`, 24 tools), WebMCP (20 tools), PWA e rota SEO `/campo-util/` (18 rotas SEO / 19 OG cards) + bump `v0.5.0`.
 
 ### Release 7 — `M7: v0.6.0 — Energia Rural, Clima Operacional (Delta-T) & Raio-X v2`
 

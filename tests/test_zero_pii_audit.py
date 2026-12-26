@@ -22,6 +22,7 @@ from campo_br.core.zero_pii import (
 )
 from campo_br.mcp_server import CultivaresZarcConsultaInput
 from campo_br.models.calendario_campo import CalendarioCampoInput
+from campo_br.models.campo_util import CampoUtilInput
 from campo_br.models.contratos_agrarios import ContratoAgrarioInput
 from campo_br.models.credito_safra import CreditoSafraInput
 from campo_br.models.funrural import FunruralInput
@@ -671,6 +672,7 @@ def test_pf_vs_pj_rural_html_citizen_language() -> None:
         "web/renegociacao-credito/index.html",
         "web/romaneio-graos/index.html",
         "web/pecuaria/index.html",
+        "web/campo-util/index.html",
     ):
         html = (root / rel).read_text(encoding="utf-8")
         assert "Zero-PII" not in html, f"Jargão técnico 'Zero-PII' visível em {rel}"
@@ -733,3 +735,94 @@ def test_pecuaria_zero_pii_model_guard() -> None:
     ):
         with pytest.raises(ValidationError):
             PecuariaInput.model_validate({**base, bad_key: bad_val})
+
+
+def test_campo_util_anti_receituario_and_zero_pii_guard() -> None:
+    base = {
+        "calibracao": {
+            "vazao_bico_l_min": "0.80",
+            "velocidade_km_h": "6.00",
+            "espacamento_bicos_m": "0.50",
+        }
+    }
+    for bad_key, bad_val in (
+        ("defensivo", "x"),
+        ("agrotoxico", "x"),
+        ("agrotóxico", "x"),
+        ("principio_ativo", "x"),
+        ("ingrediente_ativo", "x"),
+        ("receita_agronomica", "x"),
+        ("receituario", "x"),
+        ("produto_comercial", "x"),
+        ("marca_comercial", "x"),
+        ("dose_produto", "x"),
+        ("dose_ia", "x"),
+        ("laudo_pdf", "x"),
+        ("nome_comercial", "x"),
+        ("calda_receita", "x"),
+        ("herbicida", "x"),
+        ("inseticida", "x"),
+        ("fungicida", "x"),
+        ("cpf", "123.456.789-01"),
+        ("codigo_car", "MT-5107925-1A2B3C4D5E6F78901234567890ABCDEF"),
+    ):
+        with pytest.raises(ValidationError):
+            CampoUtilInput.model_validate({**base, bad_key: bad_val})
+
+
+def test_anti_receituario_direct_guards_and_no_false_positives() -> None:
+    safe_payload = {
+        "receita_bruta_anual_brl": "500000.00",
+        "produto_nome": "Soja em grão",
+        "cultura": "milho",
+    }
+    assert_no_pii_in_mapping(safe_payload)
+
+    blocked_keys = (
+        "defensivo",
+        "agrotoxico",
+        "agrotóxico",
+        "meu_principio_ativo",
+        "ingrediente_ativo_x",
+        "receita_agronomica",
+        "receituario_agronomico",
+        "produto_comercial",
+        "marca_comercial",
+        "dose_produto",
+        "dose_ia_l_ha",
+        "laudo_pdf",
+        "nome_comercial",
+        "calda_receita",
+        "herbicida",
+        "inseticida",
+        "fungicida",
+    )
+    for bad_key in blocked_keys:
+        with pytest.raises(ValueError):
+            assert_no_pii_in_mapping({bad_key: "valor"})
+
+    node = shutil.which("node")
+    assert node is not None
+    root = Path(__file__).resolve().parent.parent
+    js_code = """
+    import fs from "node:fs";
+    import { containsRuralPii } from "./web/js/pii.js";
+    const { safePayload, blockedKeys } = JSON.parse(fs.readFileSync(0, "utf8"));
+    const safeHit = containsRuralPii(safePayload);
+    const blockedHits = Object.fromEntries(
+      blockedKeys.map((k) => [k, Boolean(containsRuralPii({ [k]: "valor" }))]),
+    );
+    console.log(JSON.stringify({ safeHit, blockedHits }));
+    """
+    proc = subprocess.run(
+        [node, "--input-type=module", "-e", js_code],
+        cwd=root,
+        input=json.dumps({"safePayload": safe_payload, "blockedKeys": list(blocked_keys)}),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    out = json.loads(proc.stdout)
+    assert out["safeHit"] is None, f"Falso positivo JS: {out['safeHit']}"
+    for bad_key in blocked_keys:
+        assert out["blockedHits"][bad_key] is True, f"JS não bloqueou chave '{bad_key}'"

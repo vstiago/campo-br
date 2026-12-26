@@ -28,6 +28,7 @@ from campo_br.core.zero_pii import assert_no_pii_in_mapping, detect_pii_in_strin
 from campo_br.dados_status import collect_dados_status
 from campo_br.models._base import StrictInputModel, UfBrasil
 from campo_br.models.calendario_campo import CalendarioCampoInput
+from campo_br.models.campo_util import CampoUtilInput
 from campo_br.models.contratos_agrarios import ContratoAgrarioInput
 from campo_br.models.credito_safra import CreditoSafraInput
 from campo_br.models.funrural import FunruralInput
@@ -46,6 +47,7 @@ from campo_br.models.trabalho_rural import TrabalhoRuralInput
 from campo_br.models.zarc import ZarcInput
 from campo_br.params import load_all_parameter_versions, load_params
 from campo_br.rules.calendario_campo import gerar_calendario_campo as _gerar_calendario_campo
+from campo_br.rules.campo_util import calcular_campo_util as _calcular_campo_util
 from campo_br.rules.contratos_agrarios import (
     analisar_contrato_agrario as _analisar_contrato_agrario,
 )
@@ -106,6 +108,7 @@ MCP_TOOL_NAMES: tuple[str, ...] = (
     "avaliar_renegociacao_credito",
     "conferir_romaneio_graos",
     "calcular_pecuaria",
+    "calcular_campo_util",
     "consultar_vtn_municipio",
     "consultar_sisser_municipio",
     "consultar_cultivares_zarc",
@@ -133,7 +136,7 @@ _INSTRUCTIONS = (
     "monetários em string decimal exata, categorias e flags booleanas). NUNCA envie CPF, CNPJ, "
     "código CAR, CCIR, NIRF/CIB, número de CAF/DAP, matrícula, chave NF-e/NFP-e, dados bancários, "
     "nome ou coordenadas exatas de propriedade privada - entradas com PII são rejeitadas sem ecoar "
-    "o dado. Todas as 23 tools operam estritamente offline (`openWorldHint=false`) com saídas "
+    "o dado. Todas as 24 tools operam estritamente offline (`openWorldHint=false`) com saídas "
     "decimais exatas em string e citações legais. Resultados são informativos/educacionais e não "
     "substituem agrônomo, contador rural, EMATER/ATER ou instituição financeira."
 )
@@ -902,6 +905,23 @@ def create_mcp_server(
         """
         try:
             return _calcular_pecuaria(entrada).model_dump(mode="json")
+        except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
+            raise _safe_tool_error(exc) from exc
+
+    @server.tool(
+        name="calcular_campo_util",
+        title="Canivete Agronômico Offline (Calagem, Semeadura, Calibração e Medidas)",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def calcular_campo_util(entrada: CampoUtilInput) -> dict[str, Any]:
+        """Calcula calagem (saturação por bases IAC e Al³⁺ / Ca+Mg 5ª Aproximação),
+        semeadura (valor cultural, sementes/m, kg/ha e total), calibração estritamente
+        física/hidráulica de pulverizador (L/ha, autonomia e viagens — Lei nº 14.785/2023)
+        e conversão exata de medidas agrárias regionais (área em ha; massa em kg).
+        Zero-PII e anti-receituário: nunca envie defensivos, princípios ativos ou doses.
+        """
+        try:
+            return _calcular_campo_util(entrada).model_dump(mode="json")
         except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
             raise _safe_tool_error(exc) from exc
 
