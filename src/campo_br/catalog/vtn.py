@@ -15,6 +15,7 @@ import json
 import os
 import re
 from decimal import Decimal
+from functools import lru_cache
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
@@ -112,29 +113,7 @@ def get_vtn_manifest(*, local_dir: Path | None = None) -> VtnManifest:
     return VtnManifest.model_validate_json(raw)
 
 
-def _load_vtn_map(*, local_dir: Path | None = None) -> tuple[VtnManifest, dict[str, Any]]:
-    manifest = get_vtn_manifest(local_dir=local_dir)
-    resolved = _resolve_local_dir(local_dir)
-    gz_bytes: bytes | None = None
-
-    if resolved is not None:
-        data_path = resolved / manifest.filename
-        if data_path.exists() or data_path.is_symlink():
-            gz_bytes = _read_regular_file_nofollow(data_path, MAX_VTN_GZ_BYTES)
-
-    if gz_bytes is None:
-        pkg_resource = files("campo_br.data").joinpath(manifest.filename)
-        if pkg_resource.is_file():
-            gz_bytes = pkg_resource.read_bytes()
-        else:
-            repo_web = Path(__file__).resolve().parents[3] / "web" / "data" / "vtn"
-            fallback = repo_web / manifest.filename
-            if fallback.exists() or fallback.is_symlink():
-                gz_bytes = _read_regular_file_nofollow(fallback, MAX_VTN_GZ_BYTES)
-
-    if gz_bytes is None:
-        return manifest, {}
-
+def _verify_and_parse_vtn(manifest: VtnManifest, gz_bytes: bytes) -> dict[str, Any]:
     if len(gz_bytes) != manifest.size_bytes:
         raise ValueError(
             f"Tamanho inválido para {manifest.filename}: esperado {manifest.size_bytes} bytes, "
@@ -158,7 +137,53 @@ def _load_vtn_map(*, local_dir: Path | None = None) -> tuple[VtnManifest, dict[s
     payload = json.loads(decompressed.decode("utf-8"))
     if not isinstance(payload, dict):
         raise ValueError("Formato inválido na base VTN.")
-    return manifest, payload
+    return payload
+
+
+def _read_embedded_vtn_bytes(filename: str) -> bytes | None:
+    pkg_resource = files("campo_br.data").joinpath(filename)
+    if pkg_resource.is_file():
+        return pkg_resource.read_bytes()
+    repo_web = Path(__file__).resolve().parents[3] / "web" / "data" / "vtn"
+    fallback = repo_web / filename
+    if fallback.exists() or fallback.is_symlink():
+        return _read_regular_file_nofollow(fallback, MAX_VTN_GZ_BYTES)
+    return None
+
+
+@lru_cache(maxsize=1)
+def _load_vtn_map_embedded() -> tuple[VtnManifest, dict[str, Any]]:
+    manifest = get_vtn_manifest(local_dir=None)
+    gz_bytes = _read_embedded_vtn_bytes(manifest.filename)
+    if gz_bytes is None:
+        return manifest, {}
+    return manifest, _verify_and_parse_vtn(manifest, gz_bytes)
+
+
+def clear_vtn_cache() -> None:
+    """Limpa o cache em memória do snapshot embutido de VTN."""
+    _load_vtn_map_embedded.cache_clear()
+
+
+def _load_vtn_map(*, local_dir: Path | None = None) -> tuple[VtnManifest, dict[str, Any]]:
+    resolved = _resolve_local_dir(local_dir)
+    if resolved is None:
+        return _load_vtn_map_embedded()
+
+    manifest = get_vtn_manifest(local_dir=resolved)
+    gz_bytes: bytes | None = None
+
+    data_path = resolved / manifest.filename
+    if data_path.exists() or data_path.is_symlink():
+        gz_bytes = _read_regular_file_nofollow(data_path, MAX_VTN_GZ_BYTES)
+
+    if gz_bytes is None:
+        gz_bytes = _read_embedded_vtn_bytes(manifest.filename)
+
+    if gz_bytes is None:
+        return manifest, {}
+
+    return manifest, _verify_and_parse_vtn(manifest, gz_bytes)
 
 
 def _normalize_ibge(codigo_ibge: int | str) -> str:
@@ -201,6 +226,7 @@ __all__ = [
     "ReferenciaVtnRfb",
     "VtnAptidoesBrlHa",
     "VtnManifest",
+    "clear_vtn_cache",
     "get_vtn_manifest",
     "get_vtn_municipio",
 ]

@@ -38,6 +38,7 @@ from campo_br.models.pnae_paa import PnaePaaInput
 from campo_br.models.raio_x import RaioXProdutorInput
 from campo_br.models.reforma_rural import ReformaRuralInput
 from campo_br.models.renegociacao_credito import RenegociacaoCreditoInput
+from campo_br.models.romaneio_graos import RomaneioGraosInput
 from campo_br.models.segurado_especial import SeguradoEspecialInput
 from campo_br.models.terra_itr import CodeMuniInput, TerraItrInput
 from campo_br.models.trabalho_rural import TrabalhoRuralInput
@@ -57,6 +58,9 @@ from campo_br.rules.raio_x import calcular_raio_x
 from campo_br.rules.reforma_rural import calcular_reforma_rural
 from campo_br.rules.renegociacao_credito import (
     avaliar_renegociacao_credito as _avaliar_renegociacao_credito,
+)
+from campo_br.rules.romaneio_graos import (
+    conferir_romaneio_graos as _conferir_romaneio_graos,
 )
 from campo_br.rules.segurado_especial import (
     avaliar_segurado_especial as _avaliar_segurado_especial,
@@ -98,6 +102,7 @@ MCP_TOOL_NAMES: tuple[str, ...] = (
     "analisar_contrato_agrario",
     "comparar_pf_vs_pj_rural",
     "avaliar_renegociacao_credito",
+    "conferir_romaneio_graos",
     "consultar_vtn_municipio",
     "consultar_sisser_municipio",
     "consultar_cultivares_zarc",
@@ -125,7 +130,7 @@ _INSTRUCTIONS = (
     "monetários em string decimal exata, categorias e flags booleanas). NUNCA envie CPF, CNPJ, "
     "código CAR, CCIR, NIRF/CIB, número de CAF/DAP, matrícula, chave NF-e/NFP-e, dados bancários, "
     "nome ou coordenadas exatas de propriedade privada - entradas com PII são rejeitadas sem ecoar "
-    "o dado. Todas as 21 tools operam estritamente offline (`openWorldHint=false`) com saídas "
+    "o dado. Todas as 22 tools operam estritamente offline (`openWorldHint=false`) com saídas "
     "decimais exatas em string e citações legais. Resultados são informativos/educacionais e não "
     "substituem agrônomo, contador rural, EMATER/ATER ou instituição financeira."
 )
@@ -526,7 +531,7 @@ def create_mcp_server(
     zarc_cache_dir: Path | None = None,
     zarc_local_dir: Path | None = None,
 ) -> MCPServer:
-    """Constrói e registra 20 tools read-only, 4 prompts e 3 resources no ``MCPServer`` v2."""
+    """Constrói e registra 22 tools read-only, 4 prompts e 3 resources no ``MCPServer`` v2."""
     server = _StrictMCPServer(
         name="campo-br",
         title="campo-br (Ferramentas Rurais BR - Zero-PII)",
@@ -861,6 +866,22 @@ def create_mcp_server(
         """
         try:
             return _avaliar_renegociacao_credito(entrada).model_dump(mode="json")
+        except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
+            raise _safe_tool_error(exc) from exc
+
+    @server.tool(
+        name="conferir_romaneio_graos",
+        title="Conferir Romaneio e Desconto de Grãos (Lei nº 9.972/2000)",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def conferir_romaneio_graos(entrada: RomaneioGraosInput) -> dict[str, Any]:
+        """Confere descontos físicos de umidade ((Ui-Uf)/(100-Uf)), impureza, avariados e
+        quebra técnica mensal composta em soja, milho, arroz, feijão e trigo, com comparativo
+        cascata vs. linear e divergência contra o peso líquido do romaneio (kg, sacas de 60 kg
+        e R$). Não substitui laudo oficial de classificação MAPA nem pesagem INMETRO. Zero-PII.
+        """
+        try:
+            return _conferir_romaneio_graos(entrada).model_dump(mode="json")
         except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
             raise _safe_tool_error(exc) from exc
 

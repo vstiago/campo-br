@@ -548,6 +548,43 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
             ),
         ),
     ),
+    RouteSpec(
+        slug="romaneio-graos",
+        short_title="Conferência de Romaneio & Desconto de Grãos",
+        category="Comercialização & Armazenagem",
+        title="Conferência de Romaneio e Desconto de Grãos (Umidade/Impureza) — campo-br",
+        description=(
+            "Confira na fila da balança os descontos de umidade, impureza, avariados e "
+            "quebra técnica mensal em soja, milho, arroz, feijão e trigo, comparando "
+            "cascata vs. soma linear e o peso líquido em kg, sacas de 60 kg e R$."
+        ),
+        hero_title="Conferência de Romaneio & Desconto de Grãos",
+        hero_description=(
+            "Aplique a fórmula física oficial de umidade (Ui - Uf) / (100 - Uf), compare "
+            "o método sequencial (cascata) contra a soma linear e aponte divergências "
+            "direto no celular, 100% offline e sem cadastro."
+        ),
+        pills=("Lei nº 9.972/2000", "Cascata vs. Linear", "5 Grãos MAPA"),
+        legal_summary=(
+            "Lei nº 9.972/2000, IN MAPA nº 11/2007 (alt. IN nº 37/2007 — Soja), "
+            "IN MAPA nº 60/2011 (Milho), IN MAPA nº 6/2009 (Arroz), "
+            "IN MAPA nº 12/2008 (Feijão) e IN MAPA nº 38/2010 (Trigo)."
+        ),
+        faqs=(
+            (
+                "Por que o desconto em cascata é diferente da soma linear?",
+                "No desconto em cascata, cada etapa incide sobre o peso já descontado pela "
+                "etapa anterior, refletindo a perda física real de massa. A soma linear aplica "
+                "todas as taxas sobre o peso bruto da carga, tendendo a descontar mais peso.",
+            ),
+            (
+                "Este cálculo substitui o laudo de classificação do armazém?",
+                "Não. Trata-se de conferência educativa e rápida. A classificação oficial "
+                "depende de amostragem representativa e laudo emitido por entidade credenciada "
+                "no MAPA (Lei nº 9.972/2000), com pesagem aferida pelo INMETRO.",
+            ),
+        ),
+    ),
 )
 
 

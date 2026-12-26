@@ -39,6 +39,7 @@ import { simularPnaePaa } from "./pnae-paa.js";
 import { calcularRaioX, parseSafeDeeplinkHash } from "./raio-x.js";
 import { calcularReformaRural } from "./reforma-rural.js";
 import { avaliarRenegociacaoCredito } from "./renegociacao-credito.js";
+import { conferirRomaneioGraos } from "./romaneio-graos.js";
 import { avaliarSeguradoEspecial } from "./segurado-especial.js";
 import { calcularTerraItr } from "./terra-itr.js";
 import { calcularTrabalhoRural } from "./trabalho-rural.js";
@@ -68,6 +69,7 @@ const VALID_TABS = [
   "contratos-agrarios",
   "pf-vs-pj-rural",
   "renegociacao-credito",
+  "romaneio-graos",
 ];
 const TAB_LABELS = {
   "raio-x": "Raio-X 60s",
@@ -85,6 +87,7 @@ const TAB_LABELS = {
   "contratos-agrarios": "Contratos Agrários",
   "pf-vs-pj-rural": "PF vs. PJ Rural",
   "renegociacao-credito": "Renegociação Rural",
+  "romaneio-graos": "Romaneio de Grãos",
 };
 const MESES_SIGLA = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
@@ -3122,6 +3125,266 @@ function buildPanelRenegociacaoCredito() {
   return el("section", { id: "panel-renegociacao-credito" }, [form, resultBox]);
 }
 
+function buildPanelRomaneioGraos() {
+  const form = el("form", { className: "panel" });
+  const resultBox = el("div", { id: "romaneio-graos-result" });
+
+  form.appendChild(
+    el("div", { className: "panel-header" }, [
+      el("h3", { text: "Conferência de Romaneio & Desconto de Grãos" }),
+      el("span", { className: "badge", text: "Offline · Fila da balança" }),
+    ]),
+  );
+  form.appendChild(
+    el("p", {
+      className: "small-muted",
+      text: "Confira rapidamente os descontos de umidade, impureza, avariados e quebra técnica direto no celular. Não informe placa, motorista, nome de fazenda, CNPJ do armazém, número do romaneio ou chave de nota fiscal.",
+    }),
+  );
+
+  form.appendChild(
+    el("div", { className: "form-grid mt-sm" }, [
+      el("div", { className: "field" }, [
+        el("label", { for: "rg-cultura", text: "Cultura" }),
+        el("select", { id: "rg-cultura", name: "cultura" }, [
+          el("option", { value: "soja", text: "Soja (IN MAPA nº 11/2007)" }),
+          el("option", { value: "milho", text: "Milho (IN MAPA nº 60/2011)" }),
+          el("option", { value: "arroz", text: "Arroz em casca (IN MAPA nº 6/2009)" }),
+          el("option", { value: "feijao", text: "Feijão comum (IN MAPA nº 12/2008)" }),
+          el("option", { value: "trigo", text: "Trigo (IN MAPA nº 38/2010)" }),
+        ]),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rg-bruto", text: "Peso bruto (kg)" }),
+        el("input", { id: "rg-bruto", name: "peso_bruto_kg", type: "text", inputmode: "decimal", value: "42000,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rg-tara", text: "Tara do veículo (kg)" }),
+        el("input", { id: "rg-tara", name: "tara_kg", type: "text", inputmode: "decimal", value: "12000,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rg-umidade", text: "Umidade apurada (%)" }),
+        el("input", { id: "rg-umidade", name: "umidade_pct", type: "text", inputmode: "decimal", value: "18,50" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rg-impureza", text: "Impureza (%)" }),
+        el("input", { id: "rg-impureza", name: "impureza_pct", type: "text", inputmode: "decimal", value: "2,20" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rg-avariados", text: "Avariados (%)" }),
+        el("input", { id: "rg-avariados", name: "avariados_pct", type: "text", inputmode: "decimal", value: "9,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rg-preco", text: "Preço da saca 60 kg (R$, opcional)" }),
+        el("input", { id: "rg-preco", name: "preco_saca_brl", type: "text", inputmode: "decimal", value: "130,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rg-romaneio", text: "Peso líquido no romaneio (kg, opcional)" }),
+        el("input", { id: "rg-romaneio", name: "peso_liquido_romaneio_kg", type: "text", inputmode: "decimal", placeholder: "Ex.: 27650,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rg-modo", text: "Modo de desconto" }),
+        el("select", { id: "rg-modo", name: "modo_desconto" }, [
+          el("option", { value: "cascata", text: "Cascata (físico oficial, padrão)" }),
+          el("option", { value: "linear", text: "Linear (soma simples educativa)" }),
+        ]),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rg-ordem", text: "Ordem na tabela" }),
+        el("select", { id: "rg-ordem", name: "ordem_aplicacao" }, [
+          el("option", { value: "umidade_impureza_avariados", text: "Umidade → Impureza → Avariados" }),
+          el("option", { value: "impureza_umidade_avariados", text: "Impureza → Umidade → Avariados" }),
+        ]),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rg-meses", text: "Meses armazenados (quebra técnica)" }),
+        el("input", { id: "rg-meses", name: "meses_armazenagem", type: "number", min: "0", max: "60", step: "1", value: "0" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rg-qt", text: "Quebra técnica mensal (%, opcional)" }),
+        el("input", { id: "rg-qt", name: "quebra_tecnica_mensal_pct", type: "text", inputmode: "decimal", placeholder: "0,30 (padrão)" }),
+      ]),
+    ]),
+  );
+
+  const advDetails = el("details", { className: "mt-sm" }, [
+    el("summary", { text: "Ajustes contratuais e alertas de classificação (opcional)" }),
+    el("div", { className: "form-grid mt-sm" }, [
+      el("div", { className: "field" }, [
+        el("label", { for: "rg-ubase", text: "Umidade base contratual (%, opcional)" }),
+        el("input", { id: "rg-ubase", name: "umidade_base_pct", type: "text", inputmode: "decimal", placeholder: "Padrão MAPA" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rg-ibase", text: "Impureza base contratual (%, opcional)" }),
+        el("input", { id: "rg-ibase", name: "impureza_base_pct", type: "text", inputmode: "decimal", placeholder: "Padrão MAPA" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rg-abase", text: "Avariados base contratual (%, opcional)" }),
+        el("input", { id: "rg-abase", name: "avariados_base_pct", type: "text", inputmode: "decimal", placeholder: "Padrão MAPA" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rg-ardidos", text: "Ardidos/queimados (%, só alerta)" }),
+        el("input", { id: "rg-ardidos", name: "ardidos_pct", type: "text", inputmode: "decimal", value: "0,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rg-esverdeados", text: "Esverdeados (%, só alerta)" }),
+        el("input", { id: "rg-esverdeados", name: "esverdeados_pct", type: "text", inputmode: "decimal", value: "0,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rg-quebrados", text: "Quebrados/partidos (%, só alerta)" }),
+        el("input", { id: "rg-quebrados", name: "quebrados_pct", type: "text", inputmode: "decimal", value: "0,00" }),
+      ]),
+    ]),
+  ]);
+  form.appendChild(advDetails);
+
+  form.appendChild(
+    el("div", { className: "btn-row mt-md" }, [
+      el("button", { type: "submit", className: "btn btn-primary", text: "Conferir romaneio" }),
+    ]),
+  );
+
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const fd = new FormData(form);
+    const optStr = (k) => {
+      const v = String(fd.get(k) || "").trim();
+      return v || null;
+    };
+    const mesesRaw = Number(fd.get("meses_armazenagem") || 0);
+    try {
+      const res = conferirRomaneioGraos(
+        {
+          cultura: String(fd.get("cultura") || "soja"),
+          peso_bruto_kg: String(fd.get("peso_bruto_kg") || "").trim(),
+          tara_kg: String(fd.get("tara_kg") || "0").trim(),
+          umidade_pct: String(fd.get("umidade_pct") || "").trim(),
+          impureza_pct: String(fd.get("impureza_pct") || "0").trim(),
+          avariados_pct: String(fd.get("avariados_pct") || "0").trim(),
+          ardidos_pct: String(fd.get("ardidos_pct") || "0").trim(),
+          esverdeados_pct: String(fd.get("esverdeados_pct") || "0").trim(),
+          quebrados_pct: String(fd.get("quebrados_pct") || "0").trim(),
+          modo_desconto: String(fd.get("modo_desconto") || "cascata"),
+          ordem_aplicacao: String(fd.get("ordem_aplicacao") || "umidade_impureza_avariados"),
+          umidade_base_pct: optStr("umidade_base_pct"),
+          impureza_base_pct: optStr("impureza_base_pct"),
+          avariados_base_pct: optStr("avariados_base_pct"),
+          quebra_tecnica_mensal_pct: optStr("quebra_tecnica_mensal_pct"),
+          meses_armazenagem: mesesRaw,
+          preco_saca_brl: optStr("preco_saca_brl"),
+          peso_liquido_romaneio_kg: optStr("peso_liquido_romaneio_kg"),
+          competencia: appState.version === "2026-12" || appState.version === "2027-01" ? appState.version : null,
+        },
+        appState.params,
+        appState.version,
+      );
+
+      clear(resultBox);
+      const card = el("div", { className: "panel mt-md" });
+      const statusBadgeMap = {
+        compativel: { label: "Romaneio compatível", cls: "badge" },
+        desconto_maior_no_romaneio: { label: "Desconto maior no romaneio", cls: "badge badge-warn" },
+        desconto_menor_no_romaneio: { label: "Desconto menor no romaneio", cls: "badge" },
+        nao_informado: { label: res.enquadramento_mapa.norma, cls: "badge" },
+      };
+      const st = statusBadgeMap[res.conferencia.status_conferencia];
+
+      card.appendChild(
+        el("div", { className: "panel-header" }, [
+          el("h3", { text: `${res.enquadramento_mapa.cultura_nome}` }),
+          el("span", { className: st.cls, text: st.label }),
+        ]),
+      );
+
+      const kpis = [
+        makeKpi(
+          "Peso líquido calculado",
+          `${formatDecBr(res.peso_liquido_kg, 2)} kg`,
+          `${formatDecBr(res.sacas_liquidas, 4)} sc de 60 kg`,
+          true,
+        ),
+        makeKpi(
+          "Desconto total",
+          `${formatDecBr(res.desconto_total_kg, 2)} kg`,
+          `${fmtPctBr(res.desconto_total_pct)}% · ${formatDecBr(res.sacas_descontadas, 4)} sc`,
+        ),
+        makeKpi(
+          "Peso da carga",
+          `${formatDecBr(res.peso_carga_kg, 2)} kg`,
+          `${formatDecBr(res.sacas_carga, 4)} sc (bruto − tara)`,
+        ),
+      ];
+      if (res.valor_liquido_brl !== null) {
+        kpis.push(
+          makeKpi(
+            "Valor líquido estimado",
+            rFormatBrl(res.valor_liquido_brl),
+            `Desconto: ${rFormatBrl(res.valor_descontado_brl)}`,
+          ),
+        );
+      }
+      card.appendChild(el("div", { className: "kpi-grid" }, kpis));
+
+      if (res.conferencia.status_conferencia !== "nao_informado") {
+        const cls = res.conferencia.status_conferencia === "desconto_maior_no_romaneio" ? "alert-box is-warning mt-sm" : "alert-box is-info mt-sm";
+        const extraBrl = res.conferencia.divergencia_brl !== null ? ` (diferença financeira: ${rFormatBrl(res.conferencia.divergencia_brl)})` : "";
+        card.appendChild(el("div", { className: cls, text: `${res.conferencia.resumo}${extraBrl}` }));
+      }
+
+      const comp = res.comparativo_cascata_linear;
+      const diffBrlTxt = comp.diferenca_cascata_vs_linear_brl !== null ? ` · ${rFormatBrl(comp.diferenca_cascata_vs_linear_brl)}` : "";
+      card.appendChild(
+        el("div", {
+          className: "alert-box is-info mt-sm",
+          text: `Comparativo Cascata vs. Linear: cascata preserva ${formatDecBr(comp.diferenca_cascata_vs_linear_kg, 2)} kg (${formatDecBr(comp.diferenca_cascata_vs_linear_sacas, 4)} sc${diffBrlTxt}) a mais do que a soma linear simples.`,
+        }),
+      );
+
+      card.appendChild(el("h4", { className: "mt-md", text: "Passo a passo dos descontos" }));
+      const tableWrap = el("div", { className: "table-wrap" });
+      tableWrap.appendChild(
+        el("table", {}, [
+          el("thead", {}, [
+            el("tr", {}, [
+              el("th", { text: "Etapa" }),
+              el("th", { text: "Antes (kg)" }),
+              el("th", { text: "Taxa (%)" }),
+              el("th", { text: "Desconto (kg)" }),
+              el("th", { text: "Depois (kg)" }),
+            ]),
+          ]),
+          el(
+            "tbody",
+            {},
+            res.etapas.map((et) =>
+              el("tr", {}, [
+                el("td", { text: et.etapa }),
+                el("td", { text: formatDecBr(et.peso_antes_kg, 2) }),
+                el("td", { text: `${fmtPctBr(et.taxa_pct_precisa)}%` }),
+                el("td", { text: `−${formatDecBr(et.desconto_kg, 2)}` }),
+                el("td", { text: formatDecBr(et.peso_depois_kg, 2) }),
+              ]),
+            ),
+          ),
+        ]),
+      );
+      card.appendChild(tableWrap);
+
+      card.appendChild(el("p", { className: "small-muted mt-sm", text: res.enquadramento_mapa.observacao }));
+      const alertsEl = makeAlertsList(res.alertas);
+      if (alertsEl) card.appendChild(alertsEl);
+      card.appendChild(el("p", { className: "small-muted mt-sm", text: res.aviso_legal }));
+      const cits = makeCitationsBlock(res.citacoes);
+      if (cits) card.appendChild(cits);
+      resultBox.appendChild(card);
+    } catch (err) {
+      showPiiError(resultBox, err.message);
+    }
+  });
+
+  return el("section", { id: "panel-romaneio-graos" }, [form, resultBox]);
+}
+
 function switchTab(tabId) {
   const target = VALID_TABS.includes(tabId) ? tabId : "raio-x";
   appState.activeTab = target;
@@ -3147,6 +3410,7 @@ function switchTab(tabId) {
   else if (target === "contratos-agrarios") host.appendChild(buildPanelContratosAgrarios());
   else if (target === "pf-vs-pj-rural") host.appendChild(buildPanelPfVsPjRural());
   else if (target === "renegociacao-credito") host.appendChild(buildPanelRenegociacaoCredito());
+  else if (target === "romaneio-graos") host.appendChild(buildPanelRomaneioGraos());
 }
 
 function syncTrackButtons() {

@@ -34,6 +34,20 @@ export const RURAL_PROHIBITED_KEYS = new Set([
   "talao_produtor",
   "chave_nfpe",
   "numero_nfpe",
+  // Transporte, armazenagem e identificação de carga/romaneio
+  "placa",
+  "placa_veiculo",
+  "placa_caminhao",
+  "motorista",
+  "nome_motorista",
+  "cerealista",
+  "nome_cerealista",
+  "armazem_cnpj",
+  "cnpj_armazem",
+  "romaneio_numero",
+  "numero_romaneio",
+  "fazenda",
+  "nome_fazenda",
   // Fundiários / cadastrais rurais
   "car",
   "codigo_car",
@@ -155,6 +169,10 @@ const PROHIBITED_KEY_TOKENS = new Set([
   "titular",
   "arrendatario",
   "conjuge",
+  "placa",
+  "motorista",
+  "cerealista",
+  "fazenda",
 ]);
 
 const ALLOWED_BOOLEAN_COMPOSITE_KEYS = new Set([

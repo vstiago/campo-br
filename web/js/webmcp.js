@@ -23,6 +23,7 @@ import { simularPnaePaa } from "./pnae-paa.js";
 import { calcularRaioX } from "./raio-x.js";
 import { calcularReformaRural } from "./reforma-rural.js";
 import { avaliarRenegociacaoCredito } from "./renegociacao-credito.js";
+import { conferirRomaneioGraos } from "./romaneio-graos.js";
 import { avaliarSeguradoEspecial } from "./segurado-especial.js";
 import { calcularTerraItr } from "./terra-itr.js";
 import { calcularTrabalhoRural } from "./trabalho-rural.js";
@@ -585,6 +586,44 @@ export async function registerCampoWebMcpTools(paramsPayload, muniCatalog) {
         guardRuralPii(args);
         const muni = getMuniOrThrow(byCode, args.code_muni);
         return avaliarRenegociacaoCredito(args, muni, paramsPayload, args.versao_parametros || null);
+      },
+    },
+    {
+      name: "conferir_romaneio_graos",
+      description:
+        "Confere romaneio e desconto de grãos (soja, milho, arroz, feijão e trigo) em aritmética exata BigInt: umidade oficial (Ui-Uf)/(100-Uf), impureza, avariados, cascata vs. linear, quebra técnica mensal e divergência em kg, sacas de 60 kg e R$ (sem substituir laudo MAPA nem pesagem INMETRO).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          cultura: { type: "string", enum: ["soja", "milho", "arroz", "feijao", "trigo"] },
+          peso_bruto_kg: { type: "string" },
+          tara_kg: { type: "string" },
+          umidade_pct: { type: "string" },
+          impureza_pct: { type: "string" },
+          avariados_pct: { type: "string" },
+          ardidos_pct: { type: "string" },
+          esverdeados_pct: { type: "string" },
+          quebrados_pct: { type: "string" },
+          modo_desconto: { type: "string", enum: ["cascata", "linear"] },
+          ordem_aplicacao: {
+            type: "string",
+            enum: ["umidade_impureza_avariados", "impureza_umidade_avariados"],
+          },
+          umidade_base_pct: { type: "string" },
+          impureza_base_pct: { type: "string" },
+          avariados_base_pct: { type: "string" },
+          quebra_tecnica_mensal_pct: { type: "string" },
+          meses_armazenagem: { type: "integer", minimum: 0, maximum: 60 },
+          preco_saca_brl: { type: "string" },
+          peso_liquido_romaneio_kg: { type: "string" },
+          competencia: { type: "string", enum: ["2026-12", "2027-01"] },
+        },
+        required: ["cultura", "peso_bruto_kg", "umidade_pct"],
+        additionalProperties: false,
+      },
+      execute: async (args) => {
+        guardRuralPii(args);
+        return conferirRomaneioGraos(args, paramsPayload, args.competencia || null);
       },
     },
   ];

@@ -42,6 +42,7 @@ from campo_br.models.renegociacao_credito import (
     RenegociacaoCreditoInput,
     RenegociacaoCreditoResult,
 )
+from campo_br.models.romaneio_graos import RomaneioGraosInput, RomaneioGraosResult
 from campo_br.models.segurado_especial import SeguradoEspecialInput, SeguradoEspecialResult
 from campo_br.models.terra_itr import TerraItrInput, TerraItrResult
 from campo_br.models.trabalho_rural import TrabalhoRuralInput, TrabalhoRuralResult
@@ -58,6 +59,7 @@ from campo_br.rules.pnae_paa import simular_pnae_paa
 from campo_br.rules.raio_x import calcular_raio_x
 from campo_br.rules.reforma_rural import calcular_reforma_rural
 from campo_br.rules.renegociacao_credito import avaliar_renegociacao_credito
+from campo_br.rules.romaneio_graos import conferir_romaneio_graos
 from campo_br.rules.segurado_especial import avaliar_segurado_especial
 from campo_br.rules.terra_itr import calcular_terra_itr
 from campo_br.rules.trabalho_rural import calcular_trabalho_rural
@@ -1959,6 +1961,237 @@ def cmd_renegociacao_credito(
             _emit_json(res)
         else:
             _render_renegociacao_credito(res)
+
+    _run_safe(_exec)
+
+
+def _render_romaneio_graos(res: RomaneioGraosResult) -> None:
+    click.echo(
+        f"Conferência de Romaneio & Desconto de Grãos — {res.enquadramento_mapa.cultura_nome}"
+    )
+    click.echo(
+        f"Parâmetros: {res.versao_parametros}{_format_provisional_tag(res.provisional)} | "
+        f"Norma: {res.enquadramento_mapa.norma}"
+    )
+    click.echo(
+        f"Modo: {res.modo_desconto} | Ordem: {res.ordem_aplicacao} | "
+        f"Saca: {_fmt_dec_br(res.saca_kg)} kg"
+    )
+    click.echo("\nResumo de Pesos e Sacas:")
+    click.echo(
+        f"  Peso bruto: {_fmt_dec_br(res.peso_bruto_kg)} kg | "
+        f"Tara: {_fmt_dec_br(res.tara_kg)} kg | "
+        f"Peso da carga: {_fmt_dec_br(res.peso_carga_kg)} kg "
+        f"({_fmt_dec_br(res.sacas_carga)} sc)"
+    )
+    click.echo(
+        f"  Desconto total: {_fmt_dec_br(res.desconto_total_kg)} kg "
+        f"({_fmt_dec_br(res.desconto_total_pct)}% | {_fmt_dec_br(res.sacas_descontadas)} sc)"
+    )
+    click.echo(
+        f"  PESO LÍQUIDO: {_fmt_dec_br(res.peso_liquido_kg)} kg "
+        f"({_fmt_dec_br(res.sacas_liquidas)} sc)"
+    )
+    if (
+        res.preco_saca_brl is not None
+        and res.valor_bruto_carga_brl is not None
+        and res.valor_descontado_brl is not None
+        and res.valor_liquido_brl is not None
+    ):
+        click.echo(
+            f"  Financeiro (saca {format_brl(res.preco_saca_brl)}): "
+            f"Bruto {format_brl(res.valor_bruto_carga_brl)} | "
+            f"Desconto {format_brl(res.valor_descontado_brl)} | "
+            f"Líquido {format_brl(res.valor_liquido_brl)}"
+        )
+
+    click.echo("\nÍndices Apurados vs. Base:")
+    click.echo(
+        f"  Umidade: {_fmt_dec_br(res.umidade_apurada_pct)}% "
+        f"(base {_fmt_dec_br(res.umidade_base_pct)}%) -> "
+        f"QU {_fmt_dec_br(res.quebra_umidade_pct_precisa)}%"
+    )
+    click.echo(
+        f"  Impureza: {_fmt_dec_br(res.impureza_apurada_pct)}% "
+        f"(base {_fmt_dec_br(res.impureza_base_pct)}%) -> "
+        f"excesso {_fmt_dec_br(res.excesso_impureza_pct)}%"
+    )
+    click.echo(
+        f"  Avariados: {_fmt_dec_br(res.avariados_apurada_pct)}% "
+        f"(base {_fmt_dec_br(res.avariados_base_pct)}%) -> "
+        f"excesso {_fmt_dec_br(res.excesso_avariados_pct)}%"
+    )
+    if res.meses_armazenagem > 0:
+        click.echo(
+            f"  Quebra técnica: {_fmt_dec_br(res.quebra_tecnica_mensal_pct)}%/mês x "
+            f"{res.meses_armazenagem} mês(es) -> "
+            f"acumulada {_fmt_dec_br(res.quebra_tecnica_acumulada_pct)}%"
+        )
+
+    click.echo("\nEtapas de Desconto:")
+    for etapa in res.etapas:
+        click.echo(
+            f"  - {etapa.etapa}: {_fmt_dec_br(etapa.peso_antes_kg)} kg -> "
+            f"-{_fmt_dec_br(etapa.desconto_kg)} kg ({_fmt_dec_br(etapa.taxa_pct_precisa)}%) -> "
+            f"{_fmt_dec_br(etapa.peso_depois_kg)} kg"
+        )
+
+    comp = res.comparativo_cascata_linear
+    diff_brl = (
+        f" | {format_brl(comp.diferenca_cascata_vs_linear_brl)}"
+        if comp.diferenca_cascata_vs_linear_brl is not None
+        else ""
+    )
+    click.echo(
+        f"\nComparativo Cascata vs. Linear: cascata {_fmt_dec_br(comp.peso_liquido_cascata_kg)} kg "
+        f"vs. linear {_fmt_dec_br(comp.peso_liquido_linear_kg)} kg "
+        f"(diferença +{_fmt_dec_br(comp.diferenca_cascata_vs_linear_kg)} kg | "
+        f"{_fmt_dec_br(comp.diferenca_cascata_vs_linear_sacas)} sc{diff_brl})"
+    )
+
+    click.echo(f"\nConferência com romaneio ({res.conferencia.status_conferencia}):")
+    click.echo(f"  {res.conferencia.resumo}")
+    if res.conferencia.divergencia_brl is not None:
+        click.echo(f"  Divergência financeira: {format_brl(res.conferencia.divergencia_brl)}")
+
+    if res.alertas:
+        click.echo("\nAlertas:")
+        for alerta in res.alertas:
+            click.echo(f"  ! {alerta}")
+
+    click.echo(f"\nAviso legal: {res.aviso_legal}")
+
+
+@main.command(
+    "romaneio-graos",
+    help="Confere descontos de umidade, impureza, avariados e quebra técnica em romaneio.",
+)
+@click.option(
+    "--cultura",
+    required=True,
+    type=click.Choice(["soja", "milho", "arroz", "feijao", "trigo"]),
+    help="Cultura do lote.",
+)
+@click.option("--peso-bruto", required=True, type=str, help="Peso bruto da carga (kg).")
+@click.option("--tara", default="0.00", show_default=True, type=str, help="Tara do veículo (kg).")
+@click.option("--umidade", required=True, type=str, help="Umidade apurada (%).")
+@click.option("--impureza", default="0.00", show_default=True, type=str, help="Impureza (%).")
+@click.option("--avariados", default="0.00", show_default=True, type=str, help="Avariados (%).")
+@click.option(
+    "--ardidos",
+    default="0.00",
+    show_default=True,
+    type=str,
+    help="Ardidos/queimados (%) — apenas alerta, sem dupla contagem.",
+)
+@click.option(
+    "--esverdeados",
+    default="0.00",
+    show_default=True,
+    type=str,
+    help="Esverdeados (%) — apenas alerta.",
+)
+@click.option(
+    "--quebrados",
+    default="0.00",
+    show_default=True,
+    type=str,
+    help="Quebrados/partidos (%) — apenas alerta.",
+)
+@click.option(
+    "--modo",
+    default="cascata",
+    show_default=True,
+    type=click.Choice(["cascata", "linear"]),
+    help="Modo de desconto.",
+)
+@click.option(
+    "--ordem",
+    default="umidade_impureza_avariados",
+    show_default=True,
+    type=click.Choice(["umidade_impureza_avariados", "impureza_umidade_avariados"]),
+    help="Ordem de aplicação das etapas na cascata.",
+)
+@click.option("--umidade-base", default=None, type=str, help="Umidade base contratual (%).")
+@click.option("--impureza-base", default=None, type=str, help="Impureza base contratual (%).")
+@click.option("--avariados-base", default=None, type=str, help="Avariados base contratual (%).")
+@click.option(
+    "--quebra-tecnica-mensal",
+    default=None,
+    type=str,
+    help="Quebra técnica mensal composta (% a.m., padrão TOML 0,30).",
+)
+@click.option(
+    "--meses-armazenagem",
+    default=0,
+    show_default=True,
+    type=int,
+    help="Meses de armazenagem (0 a 60).",
+)
+@click.option("--preco-saca", default=None, type=str, help="Preço da saca de 60 kg (R$).")
+@click.option(
+    "--peso-romaneio",
+    default=None,
+    type=str,
+    help="Peso líquido informado no romaneio (kg) para conferência.",
+)
+@click.option(
+    "--competencia",
+    default=None,
+    type=click.Choice(["2026-12", "2027-01"]),
+    help="Versão normativa opcional.",
+)
+@click.option("--json", "as_json", is_flag=True, help="Emite saída JSON exata.")
+def cmd_romaneio_graos(
+    cultura: str,
+    peso_bruto: str,
+    tara: str,
+    umidade: str,
+    impureza: str,
+    avariados: str,
+    ardidos: str,
+    esverdeados: str,
+    quebrados: str,
+    modo: str,
+    ordem: str,
+    umidade_base: str | None,
+    impureza_base: str | None,
+    avariados_base: str | None,
+    quebra_tecnica_mensal: str | None,
+    meses_armazenagem: int,
+    preco_saca: str | None,
+    peso_romaneio: str | None,
+    competencia: str | None,
+    as_json: bool,
+) -> None:
+    def _exec() -> None:
+        raw: dict[str, Any] = {
+            "cultura": cultura,
+            "peso_bruto_kg": peso_bruto,
+            "tara_kg": tara,
+            "umidade_pct": umidade,
+            "impureza_pct": impureza,
+            "avariados_pct": avariados,
+            "ardidos_pct": ardidos,
+            "esverdeados_pct": esverdeados,
+            "quebrados_pct": quebrados,
+            "modo_desconto": modo,
+            "ordem_aplicacao": ordem,
+            "umidade_base_pct": umidade_base,
+            "impureza_base_pct": impureza_base,
+            "avariados_base_pct": avariados_base,
+            "quebra_tecnica_mensal_pct": quebra_tecnica_mensal,
+            "meses_armazenagem": meses_armazenagem,
+            "preco_saca_brl": preco_saca,
+            "peso_liquido_romaneio_kg": peso_romaneio,
+            "competencia": competencia,
+        }
+        payload = RomaneioGraosInput.model_validate(raw)
+        res = conferir_romaneio_graos(payload, version_or_date=competencia)
+        if as_json:
+            _emit_json(res)
+        else:
+            _render_romaneio_graos(res)
 
     _run_safe(_exec)
 

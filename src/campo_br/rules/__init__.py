@@ -23,6 +23,7 @@ from campo_br.rules.pgpm_pgpaf import (
 from campo_br.rules.raio_x import SAFE_DEEPLINK_KEYS, calcular_raio_x
 from campo_br.rules.reforma_rural import calcular_reforma_rural
 from campo_br.rules.renegociacao_credito import avaliar_renegociacao_credito
+from campo_br.rules.romaneio_graos import conferir_romaneio_graos
 from campo_br.rules.segurado_especial import avaliar_segurado_especial
 from campo_br.rules.terra_itr import calcular_terra_itr
 from campo_br.rules.trabalho_rural import calcular_trabalho_rural
@@ -51,6 +52,7 @@ __all__ = [
     "calcular_terra_itr",
     "calcular_trabalho_rural",
     "comparar_pf_vs_pj_rural",
+    "conferir_romaneio_graos",
     "consultar_zarc",
     "descrever_decendio",
     "gerar_calendario_campo",

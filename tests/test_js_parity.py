@@ -27,6 +27,7 @@ from campo_br.models.pnae_paa import PnaePaaInput
 from campo_br.models.raio_x import RaioXProdutorInput
 from campo_br.models.reforma_rural import ReformaRuralInput
 from campo_br.models.renegociacao_credito import RenegociacaoCreditoInput
+from campo_br.models.romaneio_graos import RomaneioGraosInput
 from campo_br.models.segurado_especial import SeguradoEspecialInput
 from campo_br.models.terra_itr import TerraItrInput
 from campo_br.models.trabalho_rural import TrabalhoRuralInput
@@ -42,6 +43,7 @@ from campo_br.rules.pnae_paa import simular_pnae_paa
 from campo_br.rules.raio_x import calcular_raio_x
 from campo_br.rules.reforma_rural import calcular_reforma_rural
 from campo_br.rules.renegociacao_credito import avaliar_renegociacao_credito
+from campo_br.rules.romaneio_graos import conferir_romaneio_graos
 from campo_br.rules.segurado_especial import avaliar_segurado_especial
 from campo_br.rules.terra_itr import calcular_terra_itr
 from campo_br.rules.trabalho_rural import calcular_trabalho_rural
@@ -2476,6 +2478,178 @@ def test_renegociacao_credito_js_strict_validation() -> None:
         console.log(JSON.stringify(out));
         """,
         {"muni": muni, "cases": invalid_cases},
+    )
+    for name, _ in invalid_cases:
+        assert results[name]["rejected"] is True, f"JS deveria ter rejeitado '{name}'"
+
+
+# romaneio-graos (WBS 10.1 — Lei nº 9.972/2000 & INs MAPA)
+def test_parity_romaneio_graos() -> None:
+    cases: list[dict[str, Any]] = [
+        {
+            "cultura": "soja",
+            "peso_bruto_kg": "42000.00",
+            "tara_kg": "12000.00",
+            "umidade_pct": "18.50",
+            "impureza_pct": "2.20",
+            "avariados_pct": "9.00",
+            "ardidos_pct": "5.00",
+            "esverdeados_pct": "9.00",
+            "quebrados_pct": "31.00",
+            "preco_saca_brl": "130.00",
+            "peso_liquido_romaneio_kg": "27650.00",
+            "competencia": "2026-12",
+        },
+        {
+            "cultura": "milho",
+            "peso_bruto_kg": "35000.00",
+            "tara_kg": "10000.00",
+            "umidade_pct": "17.00",
+            "impureza_pct": "2.50",
+            "avariados_pct": "7.00",
+            "ordem_aplicacao": "impureza_umidade_avariados",
+            "modo_desconto": "linear",
+            "meses_armazenagem": 3,
+            "preco_saca_brl": "65.50",
+            "peso_liquido_romaneio_kg": "23000.00",
+            "competencia": "2027-01",
+        },
+        {
+            "cultura": "arroz",
+            "peso_bruto_kg": "18500.50",
+            "tara_kg": "4500.50",
+            "umidade_pct": "20.00",
+            "impureza_pct": "1.80",
+            "avariados_pct": "2.50",
+            "meses_armazenagem": 6,
+            "quebra_tecnica_mensal_pct": "0.25",
+            "preco_saca_brl": "110.00",
+            "competencia": "2026-12",
+        },
+        {
+            "cultura": "feijao",
+            "peso_bruto_kg": "10000.00",
+            "tara_kg": "0.00",
+            "umidade_pct": "14.00",
+            "impureza_pct": "0.50",
+            "avariados_pct": "2.00",
+            "ardidos_pct": "0.80",
+            "competencia": "2026-12",
+        },
+        {
+            "cultura": "trigo",
+            "peso_bruto_kg": "25000.00",
+            "tara_kg": "5000.00",
+            "umidade_pct": "15.20",
+            "impureza_pct": "1.40",
+            "avariados_pct": "2.10",
+            "umidade_base_pct": "13.50",
+            "impureza_base_pct": "1.00",
+            "avariados_base_pct": "1.50",
+            "peso_liquido_romaneio_kg": "19450.00",
+            "competencia": "2027-01",
+        },
+        {
+            "cultura": "soja",
+            "peso_bruto_kg": "30000.00",
+            "tara_kg": "0.00",
+            "umidade_pct": "16.25",
+            "impureza_pct": "3.555",
+            "avariados_pct": "9.125",
+            "competencia": "2026-12",
+        },
+        {
+            "cultura": "milho",
+            "peso_bruto_kg": "50000.00",
+            "tara_kg": "10000.00",
+            "umidade_pct": "14.00",
+            "impureza_pct": "1.00",
+            "avariados_pct": "6.00",
+            "meses_armazenagem": 60,
+            "preco_saca_brl": "72.35",
+            "competencia": "2026-12",
+        },
+        {
+            "cultura": "soja",
+            "peso_bruto_kg": "10000.00",
+            "tara_kg": "0.00",
+            "umidade_pct": "80.00",
+            "umidade_base_pct": "14.00",
+            "impureza_pct": "30.00",
+            "avariados_pct": "20.00",
+            "modo_desconto": "linear",
+            "preco_saca_brl": "120.00",
+            "competencia": "2026-12",
+        },
+    ]
+    js_outputs = _run_node(
+        """
+        import fs from "node:fs";
+        import { conferirRomaneioGraos } from "./web/js/romaneio-graos.js";
+        const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+        const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+        console.log(JSON.stringify(payload.cases.map((c) => conferirRomaneioGraos(c, params))));
+        """,
+        {"cases": cases},
+    )
+    for case, js_out in zip(cases, js_outputs, strict=True):
+        py_out = conferir_romaneio_graos(RomaneioGraosInput.model_validate(case)).model_dump(
+            mode="json"
+        )
+        assert js_out == py_out
+
+
+def test_romaneio_graos_js_strict_validation() -> None:
+    base: dict[str, Any] = {
+        "cultura": "soja",
+        "peso_bruto_kg": "30000.00",
+        "umidade_pct": "16.00",
+    }
+    invalid_cases: list[tuple[str, dict[str, Any]]] = [
+        ("bad_cultura", {**base, "cultura": "cafe"}),
+        ("float_peso", {**base, "peso_bruto_kg": 30000.5}),
+        ("tara_ge_bruto", {**base, "tara_kg": "30000.00"}),
+        ("peso_empty", {**base, "peso_bruto_kg": ""}),
+        ("peso_nan", {**base, "peso_bruto_kg": "NaN"}),
+        ("peso_inf", {**base, "peso_bruto_kg": "Infinity"}),
+        ("peso_sci", {**base, "peso_bruto_kg": "1e4"}),
+        ("peso_multi_comma", {**base, "peso_bruto_kg": "1,2,3"}),
+        ("peso_multi_dot", {**base, "peso_bruto_kg": "1.2.3"}),
+        ("peso_underscore", {**base, "peso_bruto_kg": "30_000"}),
+        ("peso_neg", {**base, "peso_bruto_kg": "-1"}),
+        ("peso_gt_max", {**base, "peso_bruto_kg": "1000000.01"}),
+        ("umidade_pct_sign", {**base, "umidade_pct": "16%"}),
+        ("umidade_100", {**base, "umidade_pct": "100.00"}),
+        ("umidade_base_100", {**base, "umidade_base_pct": "100.00"}),
+        ("romaneio_zero", {**base, "peso_liquido_romaneio_kg": "0"}),
+        ("meses_neg", {**base, "meses_armazenagem": -1}),
+        ("meses_bool", {**base, "meses_armazenagem": True}),
+        ("meses_float", {**base, "meses_armazenagem": 1.5}),
+        ("meses_str", {**base, "meses_armazenagem": "3"}),
+        ("meses_61", {**base, "meses_armazenagem": 61}),
+        ("extra_field", {**base, "campo_extra": "x"}),
+        ("pii_placa", {**base, "placa": "ABC1D23"}),
+        ("pii_motorista", {**base, "motorista": "Joao"}),
+        ("pii_fazenda", {**base, "fazenda": "Boa Vista"}),
+    ]
+    results = _run_node(
+        """
+        import fs from "node:fs";
+        import { conferirRomaneioGraos } from "./web/js/romaneio-graos.js";
+        const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+        const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+        const out = {};
+        for (const [name, inp] of payload.cases) {
+          try {
+            conferirRomaneioGraos(inp, params);
+            out[name] = { rejected: false };
+          } catch (err) {
+            out[name] = { rejected: true, msg: String(err?.message ?? err) };
+          }
+        }
+        console.log(JSON.stringify(out));
+        """,
+        {"cases": invalid_cases},
     )
     for name, _ in invalid_cases:
         assert results[name]["rejected"] is True, f"JS deveria ter rejeitado '{name}'"
