@@ -1877,6 +1877,7 @@ function buildPanelComprasPublicas() {
           "Para consultar outros direitos e benefícios sociais ligados ao PAA, acesse o ",
           el("a", {
             href: res.cross_link_direitos_br,
+            rel: "noopener noreferrer",
             text: "portal direitos-br",
           }),
           ".",

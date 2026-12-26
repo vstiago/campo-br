@@ -67,7 +67,7 @@ class SeguradoEspecialInput(StrictInputModel):
         default=False,
         description=(
             "Indica outra fonte de renda que afasta o regime de economia familiar "
-            "(exceto hipóteses preservadas pelo § 10º do art. 11 da Lei nº 8.213/1991)."
+            "(exceto hipóteses preservadas pelo art. 11, §§ 8º e 9º da Lei nº 8.213/1991)."
         ),
     )
     sexo: SexoPrevidenciario = Field(

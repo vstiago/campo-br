@@ -128,7 +128,7 @@ function buildCitacoes(sp) {
   return [
     {
       norma: "Lei nº 8.213/1991",
-      dispositivo: "Art. 11, VII; § 9º; § 10º; art. 39, I; art. 48, § 1º",
+      dispositivo: "Art. 11, VII, §§ 7º, 8º, 9º e 14; art. 39, I; art. 48, § 1º",
       url_oficial: URL_LEI_8213,
       resumo:
         "Define o segurado especial (até 4 MF, auxílio eventual até 120 pessoas-dia/ano, atividade urbana até 120 dias/ano) e a aposentadoria por idade rural (60 anos homem, 55 anos mulher, 180 meses de efetivo exercício).",
@@ -239,7 +239,7 @@ export function avaliarSeguradoEspecial(input, municipio, paramsPayload, version
   }
   if (pessoasDiaEventual > sp.max_pessoas_dia_ano) {
     riscos.push(
-      `Auxílio eventual de terceiros (${pessoasDiaEventual} pessoas-dia/ano) excede o teto legal de ${sp.max_pessoas_dia_ano} pessoas-dia por ano civil (Lei nº 8.213/1991, art. 11, VII).`,
+      `Auxílio eventual de terceiros (${pessoasDiaEventual} pessoas-dia/ano) excede o teto legal de ${sp.max_pessoas_dia_ano} pessoas-dia por ano civil (Lei nº 8.213/1991, art. 11, VII c/c § 7º).`,
     );
   }
   if (diasAtividadeUrbana > sp.max_dias_atividade_urbana_ano) {
@@ -249,12 +249,12 @@ export function avaliarSeguradoEspecial(input, municipio, paramsPayload, version
   }
   if (possuiCnpjOuEmpresa) {
     riscos.push(
-      "Existência de registro empresarial ou participação societária gera risco real de descaracterização do regime de economia familiar. Exceção educativa: o art. 11, § 10º da Lei nº 8.213/1991 preserva o segurado especial em hipóteses restritas (como atividade artesanal com matéria-prima própria, turismo rural até 120 dias/ano ou MEI rural dentro dos requisitos legais) — confirme no INSS ou com advogado.",
+      "Existência de registro empresarial ou participação societária gera risco real de descaracterização do regime de economia familiar (Lei nº 8.213/1991, art. 11, § 14). Exceção educativa: o art. 11, §§ 8º e 9º da Lei nº 8.213/1991 preserva o segurado especial em hipóteses restritas (como atividade artesanal com matéria-prima própria, turismo rural até 120 dias/ano ou atividade remunerada até 120 dias/ano), e MEI rural/sociedade rural deve ser analisado com cautela — confirme no INSS ou com advogado.",
     );
   }
   if (outraFonteRenda) {
     riscos.push(
-      "Outra fonte de renda não excetuada pelo art. 11, § 10º da Lei nº 8.213/1991 afasta o enquadramento como segurado especial.",
+      "Outra fonte de renda não excetuada pelo art. 11, §§ 8º e 9º da Lei nº 8.213/1991 afasta o enquadramento como segurado especial.",
     );
   }
 
