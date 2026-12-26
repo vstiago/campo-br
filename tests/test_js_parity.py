@@ -940,6 +940,131 @@ def test_parity_raio_x_archetypes_and_offline_qr() -> None:
     assert js_out["qr"]["pathLen"] > 100
 
 
+def test_parity_raio_x_v2_legacy_and_full() -> None:
+    from campo_br.catalog.municipios import search_municipios
+    from campo_br.params import load_pgpm_pgpaf_params
+
+    catalog = load_pgpm_pgpaf_params()
+    pg_sample = next(
+        e for e in catalog.pgpaf if e.bonus_pct > Decimal("0") and e.produto != "Cesta de produtos"
+    )
+    pg_muni = search_municipios("", uf=pg_sample.uf, limit=1)[0]
+
+    cases: list[tuple[str, dict[str, Any], str]] = [
+        (
+            "legacy_v01_minimal",
+            {
+                "code_muni": 3550308,  # São Paulo/SP
+                "area_total_ha": "10",
+                "receita_bruta_anual_brl": "80000",
+                "perfil_produtor": "pf_familiar_caf",
+            },
+            "2026-12",
+        ),
+        (
+            "full_v2_all_modules",
+            {
+                "code_muni": pg_muni.code_muni,
+                "area_total_ha": "200",
+                "receita_bruta_anual_brl": "150000",
+                "perfil_produtor": "pf_familiar_caf",
+                "cultura_principal": pg_sample.produto,
+                "folha_salarial_anual_brl": "0",
+                "tem_contrato_parceria": True,
+                "cota_parte_parceria_pct": "35",
+                "modalidade_parceria": "terra_nua",
+                "incluir_pf_vs_pj": True,
+                "despesas_dedutiveis_anual_brl": "90000",
+                "saldo_devedor_rural_brl": "80000",
+                "taxa_contratual_anual_pct": "8.00",
+                "area_pastagem_ha": "100",
+                "vacas_adultas": 10,
+                "bois_terminacao": 5,
+                "potencia_irrigacao_cv": "30",
+                "horas_irrigacao_dia": "10",
+            },
+            "2027-01",
+        ),
+    ]
+
+    py_rows = []
+    js_cases = []
+    for name, raw, ver in cases:
+        muni = get_municipio(raw["code_muni"])
+        py_res = calcular_raio_x(
+            RaioXProdutorInput.model_validate(raw),
+            version_or_date=ver,
+            zarc_local_dir=ZARC_DIR,
+        )
+        py_rows.append((name, py_res))
+        js_cases.append({"name": name, "input": raw, "muni": _muni_to_js(muni), "ver": ver})
+
+    js_code = """
+    import fs from "node:fs";
+    import { calcularRaioX, parseSafeDeeplinkHash } from "./web/js/raio-x.js";
+
+    const { params, cases } = JSON.parse(fs.readFileSync(0, "utf8"));
+    const legacyHash = parseSafeDeeplinkHash(
+      "#s=m=3550308&a=10&r=80000.00&pr=100&pf=segurado_especial" +
+        "&tp=pf&cfv=1&crv=0&yr=2026&v=2026-12&t=familiar",
+    );
+    const results = cases.map((c) => {
+      const r = calcularRaioX(c.input, c.muni, params, null, { versionOrDate: c.ver });
+      return { name: c.name, res: r, parsedHash: parseSafeDeeplinkHash(r.share_hash) };
+    });
+    console.log(JSON.stringify({ legacyHash, results }));
+    """
+    js_out = _run_node(js_code, {"params": PARAMS_PAYLOAD, "cases": js_cases})
+
+    assert js_out["legacyHash"]["m"] == "3550308"
+    assert js_out["legacyHash"]["t"] == "familiar"
+
+    for (name, py_r), js_row in zip(py_rows, js_out["results"], strict=True):
+        js_r = js_row["res"]
+        py_v2 = {
+            (
+                op.modulo,
+                op.severidade,
+                op.titulo,
+                str(op.data_limite) if op.data_limite is not None else None,
+                op.provisional,
+                op.regime_sugerido,
+            )
+            for op in py_r.modulos_complementares_v2
+        }
+        js_v2 = {
+            (
+                op["modulo"],
+                op["severidade"],
+                op["titulo"],
+                op["data_limite"],
+                op["provisional"],
+                op["regime_sugerido"],
+            )
+            for op in js_r["modulos_complementares_v2"]
+        }
+        assert py_v2 == js_v2, f"{name}.v2 divergência:\nPY={py_v2}\nJS={js_v2}"
+
+        py_by_mod = {op.modulo: op for op in py_r.modulos_complementares_v2}
+        js_by_mod = {op["modulo"]: op for op in js_r["modulos_complementares_v2"]}
+        for mod, py_op in py_by_mod.items():
+            if py_op.economia_estimada_brl is not None:
+                _assert_same_dec(
+                    py_op.economia_estimada_brl,
+                    js_by_mod[mod]["economia_estimada_brl"],
+                    f"{name}.{mod}.economia",
+                )
+        if name == "full_v2_all_modules":
+            assert {
+                "contratos-agrarios",
+                "pf-vs-pj-rural",
+                "renegociacao-credito",
+                "pecuaria",
+                "pgpm-pgpaf",
+                "energia-irrigacao",
+            } == set(py_by_mod)
+
+
 # ---------------------------------------------------------------------------
 # 7. irpf-lcdpr
 # ---------------------------------------------------------------------------

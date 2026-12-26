@@ -187,6 +187,44 @@ def test_cli_raio_x_human_and_json_matches_engine(tmp_path: Path) -> None:
     assert isinstance(cli_data["funrural"]["comercializacao_total_brl"], str)
 
 
+def test_cli_raio_x_v2_optional_flags(tmp_path: Path) -> None:
+    runner = CliRunner()
+    res_json = runner.invoke(
+        cli_main,
+        [
+            "raio-x",
+            "--code-muni",
+            "2200053",
+            "--area-ha",
+            "200",
+            "--receita-anual",
+            "150000.00",
+            "--perfil",
+            "pf_familiar_caf",
+            "--params-version",
+            "2027-01",
+            "--zarc-dir",
+            str(tmp_path),
+            "--tem-contrato-parceria",
+            "--cota-parte-parceria-pct",
+            "35",
+            "--saldo-devedor-rural",
+            "80000.00",
+            "--taxa-contratual-pct",
+            "8.0",
+            "--potencia-irrigacao-cv",
+            "30",
+            "--horas-irrigacao-dia",
+            "10",
+            "--json",
+        ],
+    )
+    assert res_json.exit_code == 0, res_json.output
+    data = json.loads(res_json.output)
+    mods = {op["modulo"] for op in data["modulos_complementares_v2"]}
+    assert {"contratos-agrarios", "renegociacao-credito", "energia-irrigacao"}.issubset(mods)
+
+
 def test_cli_funrural_exact_decimal_human_and_json() -> None:
     runner = CliRunner()
     args = [
@@ -508,7 +546,7 @@ def test_cli_zero_pii_and_error_hygiene() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Servidor MCP v2 (20 tools, 4 prompts, 3 resources)
+# Servidor MCP v2 (26 tools, 7 prompts, 5 resources)
 # ---------------------------------------------------------------------------
 
 
@@ -527,11 +565,11 @@ def test_mcp_annotations_prompts_and_resources_catalog() -> None:
             assert tool.input_schema.get("additionalProperties") is False
 
         prompts = await server.list_prompts()
-        assert len(prompts) == 4
+        assert len(prompts) == 7
         assert tuple(p.name for p in prompts) == MCP_PROMPT_NAMES
 
         resources = await server.list_resources()
-        assert len(resources) == 3
+        assert len(resources) == 5
         assert tuple(str(r.uri) for r in resources) == MCP_RESOURCE_URIS
 
     asyncio.run(_run())
@@ -808,12 +846,15 @@ def test_mcp_prompts_and_resources_end_to_end() -> None:
     async def _run() -> None:
         server = create_mcp_server()
 
-        # 4 prompts
+        # 7 prompts
         for prompt_name, args in (
             ("planejar_safra_familiar", {"code_muni": IBGE_QUIXADA_CE}),
             ("comparar_funrural_2027", {"perfil": "pj_rural"}),
             ("avaliar_reforma_tributaria_rural", {"tipo_pessoa": "pf"}),
             ("checar_zarc_e_risco_climatico", {"code_muni": IBGE_SORRISO_MT}),
+            ("auditoria-contrato-agrario", {"cota_parte_pct": "35"}),
+            ("planejamento-pf-vs-pj-2027", {"receita_bruta_anual_brl": "3000000"}),
+            ("conferencia-romaneio-safra", {"cultura": "soja"}),
         ):
             res = await server.get_prompt(prompt_name, args)
             assert isinstance(res, GetPromptResult)
@@ -832,7 +873,12 @@ def test_mcp_prompts_and_resources_end_to_end() -> None:
         assert "Zero-PII" in str(exc_prompt.value)
         assert FAKE_CPF not in str(exc_prompt.value)
 
-        # 2 resources + glossário (3 resources no total)
+        with pytest.raises(MCPError) as exc_prompt_v2:
+            await server.get_prompt("conferencia-romaneio-safra", {"cultura": FAKE_CPF})
+        assert exc_prompt_v2.value.code == INVALID_PARAMS
+        assert FAKE_CPF not in str(exc_prompt_v2.value)
+
+        # 5 resources (parametros, zarc, sisser, vtn, glossario)
         params_payload = _parse_resource_text(
             await server.read_resource("campo://parametros/vigentes")
         )
@@ -844,6 +890,22 @@ def test_mcp_prompts_and_resources_end_to_end() -> None:
         zarc_payload = _parse_resource_text(await server.read_resource("campo://zarc/manifesto"))
         assert zarc_payload["resumo"]["total_ufs"] == 27
         assert len(zarc_payload["manifesto"]["ufs"]) == 27
+
+        from campo_br.catalog.sisser import get_sisser_manifest
+        from campo_br.catalog.vtn import get_vtn_manifest
+
+        sisser_payload = _parse_resource_text(
+            await server.read_resource("campo://sisser/manifesto")
+        )
+        assert sisser_payload["manifesto"] == get_sisser_manifest().model_dump(mode="json")
+        assert sisser_payload["manifesto"]["status"] == "ok"
+        assert "aviso_legal" in sisser_payload
+
+        vtn_payload = _parse_resource_text(await server.read_resource("campo://vtn/manifesto"))
+        assert vtn_payload["manifesto"] == get_vtn_manifest().model_dump(mode="json")
+        assert vtn_payload["manifesto"]["status"] == "ok"
+        assert "aviso_vtn" in vtn_payload
+        assert "aviso_legal" in vtn_payload
 
         glossario_payload = _parse_resource_text(await server.read_resource("campo://glossario"))
         assert glossario_payload["total_termos"] >= 19
