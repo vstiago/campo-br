@@ -90,4 +90,10 @@
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
   </url>
+  <url>
+    <loc>https://vstiago.github.io/campo-br/renegociacao-credito/</loc>
+    <lastmod>2026-12-26</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
 </urlset>

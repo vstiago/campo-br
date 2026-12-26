@@ -31,6 +31,7 @@ from campo_br.models.pgpm_pgpaf import PgpmPgpafInput
 from campo_br.models.pnae_paa import PnaePaaInput
 from campo_br.models.raio_x import RaioXProdutorInput
 from campo_br.models.reforma_rural import ReformaRuralInput
+from campo_br.models.renegociacao_credito import RenegociacaoCreditoInput
 from campo_br.models.segurado_especial import SeguradoEspecialInput
 from campo_br.models.terra_itr import TerraItrInput
 from campo_br.models.trabalho_rural import TrabalhoRuralInput
@@ -662,7 +663,30 @@ def test_static_manifests_and_configs_have_no_pii_secrets_or_local_paths() -> No
 
 def test_pf_vs_pj_rural_html_citizen_language() -> None:
     root = Path(__file__).resolve().parent.parent
-    for rel in ("web/index.html", "web/pf-vs-pj-rural/index.html"):
+    for rel in (
+        "web/index.html",
+        "web/pf-vs-pj-rural/index.html",
+        "web/renegociacao-credito/index.html",
+    ):
         html = (root / rel).read_text(encoding="utf-8")
         assert "Zero-PII" not in html, f"Jargão técnico 'Zero-PII' visível em {rel}"
         assert 'target="_blank"' not in html, f"target='_blank' proibido encontrado em {rel}"
+
+
+def test_renegociacao_credito_zero_pii_model_guard() -> None:
+    base = {
+        "code_muni": 5107925,
+        "saldo_devedor_brl": "100000.00",
+        "taxa_contratual_anual_pct": "8.00",
+    }
+    for bad_key, bad_val in (
+        ("cpf", "123.456.789-01"),
+        ("cnpj", "12.345.678/0001-95"),
+        ("agencia", "0001"),
+        ("numero_conta", "12345-6"),
+        ("nome", "Produtor Teste"),
+        ("numero_ccr", "CCR-2026-0001"),
+        ("codigo_car", "MT-5107925-1A2B3C4D5E6F78901234567890ABCDEF"),
+    ):
+        with pytest.raises(ValidationError):
+            RenegociacaoCreditoInput.model_validate({**base, bad_key: bad_val})

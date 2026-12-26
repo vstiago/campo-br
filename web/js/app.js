@@ -38,6 +38,7 @@ import {
 import { simularPnaePaa } from "./pnae-paa.js";
 import { calcularRaioX, parseSafeDeeplinkHash } from "./raio-x.js";
 import { calcularReformaRural } from "./reforma-rural.js";
+import { avaliarRenegociacaoCredito } from "./renegociacao-credito.js";
 import { avaliarSeguradoEspecial } from "./segurado-especial.js";
 import { calcularTerraItr } from "./terra-itr.js";
 import { calcularTrabalhoRural } from "./trabalho-rural.js";
@@ -66,6 +67,7 @@ const VALID_TABS = [
   "pgpm-pgpaf",
   "contratos-agrarios",
   "pf-vs-pj-rural",
+  "renegociacao-credito",
 ];
 const TAB_LABELS = {
   "raio-x": "Raio-X 60s",
@@ -82,6 +84,7 @@ const TAB_LABELS = {
   "pgpm-pgpaf": "PGPM & PGPAF",
   "contratos-agrarios": "Contratos Agrários",
   "pf-vs-pj-rural": "PF vs. PJ Rural",
+  "renegociacao-credito": "Renegociação Rural",
 };
 const MESES_SIGLA = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
@@ -2879,6 +2882,246 @@ function buildPanelPfVsPjRural() {
   return el("section", { id: "panel-pf-vs-pj-rural" }, [form, resultBox]);
 }
 
+function buildPanelRenegociacaoCredito() {
+  const form = el("form", { className: "panel" });
+  const resultBox = el("div", { id: "renegociacao-credito-result" });
+  let localMuni = appState.selectedMuni;
+
+  form.appendChild(
+    el("div", { className: "panel-header" }, [
+      el("h3", { text: "Renegociação & Alongamento de Crédito Rural (MCR 2-6-4 / Súmula 298 STJ)" }),
+      el("span", { className: "badge", text: "S2iD/DOU · Sem cadastro" }),
+    ]),
+  );
+  form.appendChild(
+    el("p", {
+      className: "small-muted",
+      text: "Avalie requisitos legais de prorrogação, histórico climático municipal e simule novo cronograma SAC ou Price. Não informe CPF, CNPJ, nome, agência/conta nem número da cédula rural.",
+    }),
+  );
+
+  const picker = makeMuniPicker("rc", localMuni, (m) => {
+    localMuni = m;
+    appState.selectedMuni = m;
+  });
+  form.appendChild(el("div", { className: "form-grid" }, [picker.element]));
+
+  form.appendChild(
+    el("div", { className: "form-grid mt-sm" }, [
+      el("div", { className: "field" }, [
+        el("label", { for: "rc-saldo", text: "Saldo devedor total (R$)" }),
+        el("input", { id: "rc-saldo", name: "saldo_devedor_brl", type: "text", value: "200000,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rc-parcela", text: "Valor da parcela vencendo (R$, opcional)" }),
+        el("input", { id: "rc-parcela", name: "valor_parcela_vencendo_brl", type: "text", value: "50000,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rc-taxa", text: "Taxa efetiva contratual (% a.a.)" }),
+        el("input", { id: "rc-taxa", name: "taxa_contratual_anual_pct", type: "text", value: "8,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rc-prazo", text: "Novo prazo total (anos)" }),
+        el("input", { id: "rc-prazo", name: "prazo_anos", type: "number", min: "1", max: "30", step: "1", value: "5" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rc-carencia", text: "Carência (anos)" }),
+        el("input", { id: "rc-carencia", name: "carencia_anos", type: "number", min: "0", max: "10", step: "1", value: "1" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rc-sistema", text: "Sistema de amortização" }),
+        el("select", { id: "rc-sistema", name: "sistema_amortizacao" }, [
+          el("option", { value: "sac", text: "SAC (amortização constante)" }),
+          el("option", { value: "price", text: "Price (parcela fixa)" }),
+        ]),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rc-juros-carencia", text: "Juros na carência" }),
+        el("select", { id: "rc-juros-carencia", name: "juros_na_carencia" }, [
+          el("option", { value: "pagar", text: "Pagar mensalmente" }),
+          el("option", { value: "capitalizar", text: "Capitalizar no saldo" }),
+        ]),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rc-venc", text: "Vencimento da parcela (opcional)" }),
+        el("input", { id: "rc-venc", name: "data_vencimento_parcela", type: "date" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rc-prot", text: "Protocolo previsto (opcional)" }),
+        el("input", { id: "rc-prot", name: "data_protocolo_previsto", type: "date" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rc-inad", text: "Mora ilustrativa (% a.a., opcional)" }),
+        el("input", { id: "rc-inad", name: "taxa_inadimplencia_anual_pct", type: "text", placeholder: "12,00 (padrão)" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rc-multa", text: "Multa de atraso (%, opcional)" }),
+        el("input", { id: "rc-multa", name: "multa_atraso_pct", type: "text", placeholder: "2,00 (padrão)" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "rc-versao", text: "Base normativa" }),
+        el("select", { id: "rc-versao", name: "versao_parametros" }, [
+          el("option", { value: "2027-01", text: "2027-01 (atual)", selected: appState.version === "2027-01" }),
+          el("option", { value: "2026-12", text: "2026-12", selected: appState.version === "2026-12" }),
+        ]),
+      ]),
+    ]),
+  );
+
+  const mkCheck = (id, name, label, checked = false) =>
+    el("label", { className: "check-row", for: id }, [
+      el("input", { id, name, type: "checkbox", checked }),
+      el("span", { text: label }),
+    ]);
+
+  form.appendChild(
+    el("div", { className: "mt-sm" }, [
+      el("strong", { text: "Hipóteses legais do MCR 2-6-4 (basta marcar ao menos 1):" }),
+      mkCheck("rc-hip-com", "dificuldade_comercializacao", "Dificuldade temporária de comercialização dos produtos"),
+      mkCheck("rc-hip-safra", "frustracao_safra", "Frustração de safra por fatores adversos", true),
+      mkCheck("rc-hip-ocorr", "ocorrencia_prejudicial", "Ocorrência prejudicial ao desenvolvimento da exploração"),
+    ]),
+  );
+
+  form.appendChild(
+    el("div", { className: "mt-sm" }, [
+      el("strong", { text: "Requisitos complementares:" }),
+      mkCheck("rc-cap", "capacidade_pagamento_futura", "Capacidade de pagamento futura demonstrada (fluxo de caixa projetado)", true),
+      mkCheck("rc-prot-flag", "protocolo_antes_vencimento", "Protocolo administrativo formal antes do vencimento (quando não informar ambas as datas)", true),
+      mkCheck("rc-proagro", "vinculado_zarc_proagro", "Operação de custeio vinculada a ZARC / PROAGRO (Res. CMN nº 5.315/2026)"),
+    ]),
+  );
+
+  form.appendChild(
+    el("div", { className: "actions-row mt-md" }, [
+      el("button", { type: "submit", className: "btn-primary", text: "Avaliar alongamento e simular" }),
+    ]),
+  );
+
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const piiErr = guardFormTextInputs(form);
+    if (piiErr) {
+      showPiiError(resultBox, piiErr);
+      return;
+    }
+    const fd = new FormData(form);
+    const codeRaw = String(fd.get("code_muni") || "").trim();
+    const muni = localMuni || (codeRaw && appState.munis?.byCode.get(Number(codeRaw)));
+    if (!muni) {
+      showPiiError(resultBox, "Selecione um município IBGE válido na lista acima.");
+      return;
+    }
+    const vParcela = String(fd.get("valor_parcela_vencendo_brl") || "").trim();
+    const vInad = String(fd.get("taxa_inadimplencia_anual_pct") || "").trim();
+    const vMulta = String(fd.get("multa_atraso_pct") || "").trim();
+    const vVenc = String(fd.get("data_vencimento_parcela") || "").trim();
+    const vProt = String(fd.get("data_protocolo_previsto") || "").trim();
+    try {
+      const res = avaliarRenegociacaoCredito(
+        {
+          code_muni: muni.code_muni,
+          saldo_devedor_brl: String(fd.get("saldo_devedor_brl") || "0").trim(),
+          valor_parcela_vencendo_brl: vParcela || null,
+          taxa_contratual_anual_pct: String(fd.get("taxa_contratual_anual_pct") || "0").trim(),
+          prazo_anos: Number(fd.get("prazo_anos") || 5),
+          carencia_anos: Number(fd.get("carencia_anos") || 0),
+          sistema_amortizacao: String(fd.get("sistema_amortizacao") || "sac"),
+          juros_na_carencia: String(fd.get("juros_na_carencia") || "pagar"),
+          dificuldade_comercializacao: form.querySelector("#rc-hip-com").checked,
+          frustracao_safra: form.querySelector("#rc-hip-safra").checked,
+          ocorrencia_prejudicial: form.querySelector("#rc-hip-ocorr").checked,
+          capacidade_pagamento_futura: form.querySelector("#rc-cap").checked,
+          data_vencimento_parcela: vVenc || null,
+          data_protocolo_previsto: vProt || null,
+          protocolo_antes_vencimento: form.querySelector("#rc-prot-flag").checked,
+          taxa_inadimplencia_anual_pct: vInad || null,
+          multa_atraso_pct: vMulta || null,
+          vinculado_zarc_proagro: form.querySelector("#rc-proagro").checked,
+        },
+        muni,
+        appState.params,
+        String(fd.get("versao_parametros") || appState.version),
+      );
+
+      clear(resultBox);
+      const statusLabel = {
+        elegivel_com_requisitos: "Elegível com requisitos preenchidos",
+        elegivel_com_ressalvas: "Elegível com ressalvas / pendências",
+        nao_enquadrado: "Não enquadrado no MCR 2-6-4",
+      }[res.status_enquadramento];
+      const sim = res.simulacao_alongada;
+      const comp = res.comparativo_inadimplencia;
+      const ctx = res.contexto_climatico;
+
+      const card = el("div", { className: "panel mt-md" });
+      card.appendChild(
+        el("div", { className: "panel-header" }, [
+          el("h3", { text: `${res.municipio_nome}/${res.municipio_uf} — ${statusLabel}` }),
+          el("span", {
+            className: res.status_enquadramento === "elegivel_com_requisitos" ? "badge" : "badge badge-warn",
+            text: `Hipóteses: ${res.hipoteses_atendidas_count}/3`,
+          }),
+        ]),
+      );
+
+      card.appendChild(
+        el("div", { className: "kpi-grid" }, [
+          makeKpi(
+            "1ª prestação (amort.)",
+            rFormatBrl(sim.primeira_prestacao_amortizacao_brl),
+            `${sim.sistema_amortizacao.toUpperCase()} · ${sim.prazo_total_meses}m (carência ${sim.carencia_meses}m)`,
+            true,
+          ),
+          makeKpi(
+            "Juros totais no alongamento",
+            rFormatBrl(sim.total_juros_brl),
+            `Taxa ${fmtPctBr(sim.taxa_efetiva_anual_pct)}% a.a.`,
+          ),
+          makeKpi(
+            "Total inadimplência (12m ilus.)",
+            rFormatBrl(comp.encargos_inadimplencia_12m_total_brl),
+            `Mora ${fmtPctBr(comp.taxa_inadimplencia_anual_pct)}% + multa ${fmtPctBr(comp.multa_atraso_pct)}%`,
+          ),
+          makeKpi(
+            "Diferença estimada (12m)",
+            rFormatBrl(comp.economia_estimada_12m_brl),
+            `Contratual 12m: ${rFormatBrl(comp.juros_contratuais_12m_brl)}`,
+          ),
+        ]),
+      );
+
+      card.appendChild(el("div", { className: "alert-box is-info mt-sm", text: res.resumo_sumula_298 }));
+      card.appendChild(el("div", { className: "alert-box is-info mt-sm", text: `Contexto climático S2iD/DOU: ${ctx.resumo_contexto}` }));
+      card.appendChild(el("div", { className: "alert-box is-warning mt-sm", text: res.nota_extraordinaria_2026.resumo }));
+
+      card.appendChild(el("h4", { className: "mt-md", text: "Checklist documental (protocolar ANTES do vencimento)" }));
+      card.appendChild(
+        el(
+          "ul",
+          {},
+          res.checklist_documental.map((item) => el("li", { text: item })),
+        ),
+      );
+
+      const alertsEl = makeAlertsList(res.alertas);
+      if (alertsEl) card.appendChild(alertsEl);
+
+      card.appendChild(el("p", { className: "small-muted mt-sm", text: comp.nota_cenario_ilustrativo }));
+      card.appendChild(el("p", { className: "small-muted mt-sm", text: res.aviso_legal }));
+
+      const cits = makeCitationsBlock(res.citacoes);
+      if (cits) card.appendChild(cits);
+
+      resultBox.appendChild(card);
+    } catch (err) {
+      showPiiError(resultBox, err.message);
+    }
+  });
+
+  return el("section", { id: "panel-renegociacao-credito" }, [form, resultBox]);
+}
+
 function switchTab(tabId) {
   const target = VALID_TABS.includes(tabId) ? tabId : "raio-x";
   appState.activeTab = target;
@@ -2903,6 +3146,7 @@ function switchTab(tabId) {
   else if (target === "pgpm-pgpaf") host.appendChild(buildPanelPgpmPgpaf());
   else if (target === "contratos-agrarios") host.appendChild(buildPanelContratosAgrarios());
   else if (target === "pf-vs-pj-rural") host.appendChild(buildPanelPfVsPjRural());
+  else if (target === "renegociacao-credito") host.appendChild(buildPanelRenegociacaoCredito());
 }
 
 function syncTrackButtons() {

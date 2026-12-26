@@ -492,6 +492,20 @@ class PjRuralParams(StrictOutputModel):
         return self
 
 
+class RenegociacaoCreditoParams(StrictOutputModel):
+    """Parâmetros normativos para renegociação/alongamento rural (MCR 2-6-4)."""
+
+    taxa_inadimplencia_default_anual_pct: StrictDecimal = Field(ge=0, le=200)
+    multa_atraso_default_pct: StrictDecimal = Field(ge=0, le=50)
+    nota_extraordinaria_lei: str = Field(min_length=1)
+    nota_extraordinaria_resolucao: str = Field(min_length=1)
+    nota_extraordinaria_prazo_contratacao: date
+    proagro_resolucao: str = Field(min_length=1)
+    nota_encargos_ilustrativo: str = Field(min_length=1)
+    provisional: bool
+    legal_basis: str = Field(min_length=1)
+
+
 class StatutoryParams(StrictOutputModel):
     """Conjunto completo e imutável de parâmetros normativos de uma versão."""
 
@@ -511,6 +525,7 @@ class StatutoryParams(StrictOutputModel):
     pnae_paa: PnaePaaParams
     contratos_agrarios: ContratosAgrariosParams
     pj_rural: PjRuralParams
+    renegociacao_credito: RenegociacaoCreditoParams
 
 
 class PgpaFMeta(StrictOutputModel):
@@ -724,6 +739,7 @@ __all__ = [
     "PnaePaaParams",
     "ProagroParams",
     "ReformaRuralParams",
+    "RenegociacaoCreditoParams",
     "SalarioMinimoParams",
     "SeguradoEspecialParams",
     "StatutoryParams",

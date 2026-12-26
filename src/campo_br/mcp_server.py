@@ -37,6 +37,7 @@ from campo_br.models.pgpm_pgpaf import PgpmPgpafInput
 from campo_br.models.pnae_paa import PnaePaaInput
 from campo_br.models.raio_x import RaioXProdutorInput
 from campo_br.models.reforma_rural import ReformaRuralInput
+from campo_br.models.renegociacao_credito import RenegociacaoCreditoInput
 from campo_br.models.segurado_especial import SeguradoEspecialInput
 from campo_br.models.terra_itr import CodeMuniInput, TerraItrInput
 from campo_br.models.trabalho_rural import TrabalhoRuralInput
@@ -54,6 +55,9 @@ from campo_br.rules.pgpm_pgpaf import simular_pgpm_pgpaf as _simular_pgpm_pgpaf
 from campo_br.rules.pnae_paa import simular_pnae_paa as _simular_pnae_paa
 from campo_br.rules.raio_x import calcular_raio_x
 from campo_br.rules.reforma_rural import calcular_reforma_rural
+from campo_br.rules.renegociacao_credito import (
+    avaliar_renegociacao_credito as _avaliar_renegociacao_credito,
+)
 from campo_br.rules.segurado_especial import (
     avaliar_segurado_especial as _avaliar_segurado_especial,
 )
@@ -93,6 +97,7 @@ MCP_TOOL_NAMES: tuple[str, ...] = (
     "simular_pgpm_pgpaf",
     "analisar_contrato_agrario",
     "comparar_pf_vs_pj_rural",
+    "avaliar_renegociacao_credito",
     "consultar_vtn_municipio",
     "consultar_sisser_municipio",
     "consultar_cultivares_zarc",
@@ -120,7 +125,7 @@ _INSTRUCTIONS = (
     "monetários em string decimal exata, categorias e flags booleanas). NUNCA envie CPF, CNPJ, "
     "código CAR, CCIR, NIRF/CIB, número de CAF/DAP, matrícula, chave NF-e/NFP-e, dados bancários, "
     "nome ou coordenadas exatas de propriedade privada - entradas com PII são rejeitadas sem ecoar "
-    "o dado. Todas as 20 tools operam estritamente offline (`openWorldHint=false`) com saídas "
+    "o dado. Todas as 21 tools operam estritamente offline (`openWorldHint=false`) com saídas "
     "decimais exatas em string e citações legais. Resultados são informativos/educacionais e não "
     "substituem agrônomo, contador rural, EMATER/ATER ou instituição financeira."
 )
@@ -839,6 +844,23 @@ def create_mcp_server(
         """
         try:
             return _comparar_pf_vs_pj_rural(entrada).model_dump(mode="json")
+        except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
+            raise _safe_tool_error(exc) from exc
+
+    @server.tool(
+        name="avaliar_renegociacao_credito",
+        title="Avaliar Renegociação e Alongamento de Crédito Rural (MCR 2-6-4)",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def avaliar_renegociacao_credito(entrada: RenegociacaoCreditoInput) -> dict[str, Any]:
+        """Avalia requisitos do MCR 2-6-4 (Lei nº 4.829/1965) e Súmula 298 do STJ, cruza offline
+        com histórico climático S2iD/DOU e AdaptaBrasil, simula novo cronograma SAC/Price
+        (Decimal exato), compara juros contratuais vs. cenário ilustrativo de inadimplência e
+        emite checklist documental para protocolo antes do vencimento. Não constitui parecer
+        jurídico nem garante deferimento automático. Zero-PII e estritamente offline.
+        """
+        try:
+            return _avaliar_renegociacao_credito(entrada).model_dump(mode="json")
         except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
             raise _safe_tool_error(exc) from exc
 

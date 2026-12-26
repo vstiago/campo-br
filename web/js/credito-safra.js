@@ -99,45 +99,44 @@ function selecionarLinha(linhaCodigo, enquadramento, elegivelGrupoB, linhasPorCo
   return byEnq || Object.values(linhasPorCodigo)[0];
 }
 
-function simularAmortizacao(input, linha, linhaAvaliada, ps, alertas) {
-  const hasOverride =
-    input.taxa_anual_override_pct !== null &&
-    input.taxa_anual_override_pct !== undefined &&
-    input.taxa_anual_override_pct !== "";
-  const taxaNominal = hasOverride ? rat(input.taxa_anual_override_pct) : rat(linha.juros_anual_pct);
-
-  const aplicarDesc = input.aplicar_descontos_sustentaveis !== false;
-  const descontoCar =
-    aplicarDesc && input.possui_car_validado ? rat(ps.desconto_car_regular_pp) : R_ZERO;
-  const descontoPrat =
-    aplicarDesc && input.adota_praticas_sustentaveis
-      ? rat(ps.desconto_praticas_sustentaveis_pp)
-      : R_ZERO;
-  const descontoTotal = rAdd(descontoCar, descontoPrat);
-  const taxaEfetivaBruta = rSub(taxaNominal, descontoTotal);
-
-  let taxaEfetivaAnual;
-  let pisoZeroAplicado = false;
-  if (rCmp(taxaEfetivaBruta, R_ZERO) < 0) {
-    taxaEfetivaAnual = R_ZERO;
-    pisoZeroAplicado = true;
-    alertas.push(
-      `Piso zero aplicado: taxa nominal de ${fmtPctBr(rFixed(taxaNominal, 2))}% a.a. menos descontos de ${fmtPctBr(rFixed(descontoTotal, 2))} p.p. foi limitada a 0,00% a.a.`,
-    );
-  } else {
-    taxaEfetivaAnual = taxaEfetivaBruta;
-  }
+/**
+ * Calcula cronograma exato SAC/Price com carência em BigInt (zero float).
+ * Espelho direto de `simular_cronograma_amortizacao` em `credito_safra.py`.
+ */
+export function simularCronogramaAmortizacao({
+  principal_brl,
+  taxa_efetiva_anual_pct,
+  prazo_total_meses,
+  carencia_meses,
+  sistema_amortizacao,
+  juros_na_carencia,
+  linha_codigo,
+  linha_nome,
+  linha_enquadramento,
+  linha_elegivel,
+  motivos_inelegibilidade_linha = [],
+  taxa_nominal_anual_pct = null,
+  desconto_car_pp = R_ZERO,
+  desconto_praticas_pp = R_ZERO,
+  desconto_total_aplicado_pp = R_ZERO,
+  taxa_piso_zero_aplicado = false,
+}) {
+  const taxaEfetivaAnual = rat(taxa_efetiva_anual_pct);
+  const taxaNominal = taxa_nominal_anual_pct !== null ? rat(taxa_nominal_anual_pct) : taxaEfetivaAnual;
+  const descontoCar = rat(desconto_car_pp);
+  const descontoPrat = rat(desconto_praticas_pp);
+  const descontoTotal = rat(desconto_total_aplicado_pp);
 
   const calcBase = getCalcBase();
   const iMScaled = taxaAnualParaMensalEfetivaScaled(taxaEfetivaAnual);
   const iMPctStr = fromScaled(divHalfUpBigInt(iMScaled * 100n, 10n ** BigInt(CALC_SCALE - 6)), 6);
 
-  const principalInicialCents = rToScaled(rat(input.valor_financiado_brl), 2);
-  const prazoTotal = Math.max(1, Math.trunc(Number(input.prazo_total_meses ?? 12)));
-  const carencia = Math.max(0, Math.min(prazoTotal - 1, Math.trunc(Number(input.carencia_meses ?? 0))));
+  const principalInicialCents = rToScaled(rat(principal_brl), 2);
+  const prazoTotal = Math.max(1, Math.trunc(Number(prazo_total_meses)));
+  const carencia = Math.max(0, Math.min(prazoTotal - 1, Math.trunc(Number(carencia_meses ?? 0))));
   const mesesAmort = prazoTotal - carencia;
-  const sistema = input.sistema_amortizacao === "price" ? "price" : "sac";
-  const jurosNaCarencia = input.juros_na_carencia === "capitalizar" ? "capitalizar" : "pagar";
+  const sistema = sistema_amortizacao === "price" ? "price" : "sac";
+  const jurosNaCarencia = juros_na_carencia === "capitalizar" ? "capitalizar" : "pagar";
 
   const parcelas = [];
   let saldoCents = principalInicialCents;
@@ -231,11 +230,11 @@ function simularAmortizacao(input, linha, linhaAvaliada, ps, alertas) {
   }
 
   return {
-    linha_codigo: linha.codigo,
-    linha_nome: linha.nome,
-    linha_enquadramento: linha.enquadramento,
-    linha_elegivel: linhaAvaliada.elegivel,
-    motivos_inelegibilidade_linha: linhaAvaliada.motivos_inelegibilidade,
+    linha_codigo,
+    linha_nome,
+    linha_enquadramento,
+    linha_elegivel: Boolean(linha_elegivel),
+    motivos_inelegibilidade_linha: [...motivos_inelegibilidade_linha],
     sistema_amortizacao: sistema,
     juros_na_carencia: jurosNaCarencia,
     prazo_total_meses: prazoTotal,
@@ -248,7 +247,7 @@ function simularAmortizacao(input, linha, linhaAvaliada, ps, alertas) {
     desconto_praticas_pp: rFixed(descontoPrat, 2),
     desconto_total_aplicado_pp: rFixed(descontoTotal, 2),
     taxa_efetiva_anual_pct: rFixed(taxaEfetivaAnual, 2),
-    taxa_piso_zero_aplicado: pisoZeroAplicado,
+    taxa_piso_zero_aplicado: Boolean(taxa_piso_zero_aplicado),
     taxa_efetiva_mensal_pct: iMPctStr,
     formula_taxa_mensal: "i_m = (1 + i_a)^(1/12) - 1 (Newton-Raphson BigInt 40 dígitos, zero float)",
     juros_carencia_brl: fromScaled(jurosCarenciaCents, 2),
@@ -261,6 +260,55 @@ function simularAmortizacao(input, linha, linhaAvaliada, ps, alertas) {
     ultima_prestacao_brl: parcelas[parcelas.length - 1].prestacao_brl,
     parcelas,
   };
+}
+
+function simularAmortizacao(input, linha, linhaAvaliada, ps, alertas) {
+  const hasOverride =
+    input.taxa_anual_override_pct !== null &&
+    input.taxa_anual_override_pct !== undefined &&
+    input.taxa_anual_override_pct !== "";
+  const taxaNominal = hasOverride ? rat(input.taxa_anual_override_pct) : rat(linha.juros_anual_pct);
+
+  const aplicarDesc = input.aplicar_descontos_sustentaveis !== false;
+  const descontoCar =
+    aplicarDesc && input.possui_car_validado ? rat(ps.desconto_car_regular_pp) : R_ZERO;
+  const descontoPrat =
+    aplicarDesc && input.adota_praticas_sustentaveis
+      ? rat(ps.desconto_praticas_sustentaveis_pp)
+      : R_ZERO;
+  const descontoTotal = rAdd(descontoCar, descontoPrat);
+  const taxaEfetivaBruta = rSub(taxaNominal, descontoTotal);
+
+  let taxaEfetivaAnual;
+  let pisoZeroAplicado = false;
+  if (rCmp(taxaEfetivaBruta, R_ZERO) < 0) {
+    taxaEfetivaAnual = R_ZERO;
+    pisoZeroAplicado = true;
+    alertas.push(
+      `Piso zero aplicado: taxa nominal de ${fmtPctBr(rFixed(taxaNominal, 2))}% a.a. menos descontos de ${fmtPctBr(rFixed(descontoTotal, 2))} p.p. foi limitada a 0,00% a.a.`,
+    );
+  } else {
+    taxaEfetivaAnual = taxaEfetivaBruta;
+  }
+
+  return simularCronogramaAmortizacao({
+    principal_brl: input.valor_financiado_brl,
+    taxa_efetiva_anual_pct: taxaEfetivaAnual,
+    prazo_total_meses: input.prazo_total_meses ?? 12,
+    carencia_meses: input.carencia_meses ?? 0,
+    sistema_amortizacao: input.sistema_amortizacao,
+    juros_na_carencia: input.juros_na_carencia,
+    linha_codigo: linha.codigo,
+    linha_nome: linha.nome,
+    linha_enquadramento: linha.enquadramento,
+    linha_elegivel: linhaAvaliada.elegivel,
+    motivos_inelegibilidade_linha: linhaAvaliada.motivos_inelegibilidade,
+    taxa_nominal_anual_pct: taxaNominal,
+    desconto_car_pp: descontoCar,
+    desconto_praticas_pp: descontoPrat,
+    desconto_total_aplicado_pp: descontoTotal,
+    taxa_piso_zero_aplicado: pisoZeroAplicado,
+  });
 }
 
 function avaliarProagro(input, pr, alertas) {

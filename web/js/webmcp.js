@@ -22,6 +22,7 @@ import { simularPgpmPgpaf } from "./pgpm-pgpaf.js";
 import { simularPnaePaa } from "./pnae-paa.js";
 import { calcularRaioX } from "./raio-x.js";
 import { calcularReformaRural } from "./reforma-rural.js";
+import { avaliarRenegociacaoCredito } from "./renegociacao-credito.js";
 import { avaliarSeguradoEspecial } from "./segurado-especial.js";
 import { calcularTerraItr } from "./terra-itr.js";
 import { calcularTrabalhoRural } from "./trabalho-rural.js";
@@ -548,6 +549,42 @@ export async function registerCampoWebMcpTools(paramsPayload, muniCatalog) {
       execute: async (args) => {
         guardRuralPii(args);
         return compararPfVsPjRural(args, paramsPayload, args.versao_normativa || null);
+      },
+    },
+    {
+      name: "avaliar_renegociacao_credito",
+      description:
+        "Avalia alongamento de crédito rural (MCR 2-6-4 / Súmula 298 STJ), cruza S2iD/DOU offline, simula SAC/Price em BigInt, compara juros contratuais vs. inadimplência ilustrativa e gera checklist documental (sem parecer jurídico nem garantia de deferimento).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          code_muni: { type: "integer" },
+          saldo_devedor_brl: { type: "string" },
+          valor_parcela_vencendo_brl: { type: "string" },
+          taxa_contratual_anual_pct: { type: "string" },
+          prazo_anos: { type: "integer", minimum: 1, maximum: 30 },
+          carencia_anos: { type: "integer", minimum: 0, maximum: 10 },
+          sistema_amortizacao: { type: "string", enum: ["sac", "price"] },
+          juros_na_carencia: { type: "string", enum: ["pagar", "capitalizar"] },
+          dificuldade_comercializacao: { type: "boolean" },
+          frustracao_safra: { type: "boolean" },
+          ocorrencia_prejudicial: { type: "boolean" },
+          capacidade_pagamento_futura: { type: "boolean" },
+          data_vencimento_parcela: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+          data_protocolo_previsto: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+          protocolo_antes_vencimento: { type: "boolean" },
+          taxa_inadimplencia_anual_pct: { type: "string" },
+          multa_atraso_pct: { type: "string" },
+          vinculado_zarc_proagro: { type: "boolean" },
+          versao_parametros: { type: "string", enum: ["2026-12", "2027-01"] },
+        },
+        required: ["code_muni", "saldo_devedor_brl", "taxa_contratual_anual_pct"],
+        additionalProperties: false,
+      },
+      execute: async (args) => {
+        guardRuralPii(args);
+        const muni = getMuniOrThrow(byCode, args.code_muni);
+        return avaliarRenegociacaoCredito(args, muni, paramsPayload, args.versao_parametros || null);
       },
     },
   ];

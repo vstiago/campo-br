@@ -512,6 +512,42 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
             ),
         ),
     ),
+    RouteSpec(
+        slug="renegociacao-credito",
+        short_title="Renegociação Rural (MCR 2-6-4)",
+        category="Crédito & Defesa do Produtor",
+        title="Renegociação e Alongamento de Crédito Rural (MCR 2-6-4 / Súmula 298) — campo-br",
+        description=(
+            "Validador dos requisitos do MCR 2-6-4 e Súmula 298 do STJ com cruzamento "
+            "offline S2iD/DOU, simulador SAC/Price de cronograma alongado, comparativo "
+            "com encargos de inadimplência e checklist documental pré-vencimento."
+        ),
+        hero_title="Renegociação & Alongamento de Crédito Rural (MCR 2-6-4)",
+        hero_description=(
+            "Confira as 3 hipóteses legais da Lei nº 4.829/1965, protocolo antes do "
+            "vencimento, histórico climático municipal S2iD/DOU e novo cronograma "
+            "SAC/Price exato — sem parecer jurídico nem garantia de deferimento automático."
+        ),
+        pills=("MCR 2-6-4", "Súmula 298 STJ", "S2iD/DOU Offline"),
+        legal_summary=(
+            "Lei nº 4.829/1965, MCR 2-6-4, Súmula 298 do STJ, Resolução CMN nº 5.315/2026, "
+            "Lei nº 15.577/2026 (MP 1.376/2026) e Resolução CMN nº 5.360/2026."
+        ),
+        faqs=(
+            (
+                "Por que o protocolo deve ser feito antes do vencimento da parcela?",
+                "O pedido formal escrito com número de protocolo ou AR antes do vencimento "
+                "comprova tempestividade administrativa no MCR 2-6-4 e evita que a operação "
+                "entre em mora antes da análise técnica pela instituição financeira.",
+            ),
+            (
+                "O histórico municipal S2iD/DOU dispensa o laudo agronômico?",
+                "Não. Decretos municipais de estiagem/seca ou excesso hídrico reforçam o "
+                "contexto documental, mas o laudo agronômico individualizado da lavoura "
+                "com ART continua indispensável para comprovar a perda na propriedade.",
+            ),
+        ),
+    ),
 )
 
 
@@ -593,12 +629,12 @@ def _generate_og_images() -> list[Path]:
         slug="home",
         title="campo-br — Calculadoras do Produtor Rural",
         subtitle=(
-            "14 calculadoras offline e sem cadastro: Raio-X 60s, ZARC, FUNRURAL 2027, LC 214, "
+            "15 calculadoras offline e sem cadastro: Raio-X 60s, ZARC, FUNRURAL 2027, LC 214, "
             "Plano Safra, Terra/ITR, IRPF/LCDPR, .ics, Segurado Especial, Trabalho Rural, "
-            "PNAE 45%/PAA, PGPM/PGPAF, Contratos Agrários e PF vs. PJ Rural."
+            "PNAE 45%/PAA, PGPM/PGPAF, Contratos Agrários, PF vs. PJ Rural e Renegociação Rural."
         ),
-        category="Ecossistema Aberto BR · v0.3.0",
-        pills=("14 Calculadoras", "5.573 Municípios", "ZARC & PNCP SHA-256"),
+        category="Ecossistema Aberto BR · v0.4.0",
+        pills=("15 Calculadoras", "5.573 Municípios", "ZARC & PNCP SHA-256"),
         brand_name="campo-br",
         accent_hex=ACCENT_HEX,
         accent_soft_hex=ACCENT_SOFT_HEX,

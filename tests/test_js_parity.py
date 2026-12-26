@@ -26,6 +26,7 @@ from campo_br.models.pgpm_pgpaf import PgpmPgpafInput
 from campo_br.models.pnae_paa import PnaePaaInput
 from campo_br.models.raio_x import RaioXProdutorInput
 from campo_br.models.reforma_rural import ReformaRuralInput
+from campo_br.models.renegociacao_credito import RenegociacaoCreditoInput
 from campo_br.models.segurado_especial import SeguradoEspecialInput
 from campo_br.models.terra_itr import TerraItrInput
 from campo_br.models.trabalho_rural import TrabalhoRuralInput
@@ -40,6 +41,7 @@ from campo_br.rules.pgpm_pgpaf import simular_pgpm_pgpaf
 from campo_br.rules.pnae_paa import simular_pnae_paa
 from campo_br.rules.raio_x import calcular_raio_x
 from campo_br.rules.reforma_rural import calcular_reforma_rural
+from campo_br.rules.renegociacao_credito import avaliar_renegociacao_credito
 from campo_br.rules.segurado_especial import avaliar_segurado_especial
 from campo_br.rules.terra_itr import calcular_terra_itr
 from campo_br.rules.trabalho_rural import calcular_trabalho_rural
@@ -2254,3 +2256,226 @@ def test_parity_pf_vs_pj_rural() -> None:
         )
         assert js_res["custos_omitidos"] == py_res.custos_omitidos, name
         assert js_res["alertas"] == py_res.alertas, name
+
+
+# ---------------------------------------------------------------------------
+# renegociacao-credito (WBS 9.3 — MCR 2-6-4 / Súmula 298 STJ)
+# ---------------------------------------------------------------------------
+def test_parity_renegociacao_credito() -> None:
+    cases: list[tuple[str, dict[str, Any], str]] = [
+        (
+            "quixada_elegivel_sac_proagro",
+            {
+                "code_muni": 2311306,
+                "saldo_devedor_brl": "200000.00",
+                "valor_parcela_vencendo_brl": "50000.00",
+                "taxa_contratual_anual_pct": "8.00",
+                "prazo_anos": 5,
+                "carencia_anos": 1,
+                "sistema_amortizacao": "sac",
+                "juros_na_carencia": "pagar",
+                "frustracao_safra": True,
+                "capacidade_pagamento_futura": True,
+                "data_vencimento_parcela": "2027-03-15",
+                "data_protocolo_previsto": "2027-03-01",
+                "vinculado_zarc_proagro": True,
+            },
+            "2027-01",
+        ),
+        (
+            "sorriso_ressalvas_mesmo_dia_inconsistente",
+            {
+                "code_muni": 5107925,
+                "saldo_devedor_brl": "100000.00",
+                "taxa_contratual_anual_pct": "9.00",
+                "prazo_anos": 3,
+                "carencia_anos": 0,
+                "sistema_amortizacao": "sac",
+                "juros_na_carencia": "pagar",
+                "dificuldade_comercializacao": True,
+                "capacidade_pagamento_futura": True,
+                "data_vencimento_parcela": "2027-03-10",
+                "data_protocolo_previsto": "2027-03-10",
+                "protocolo_antes_vencimento": True,
+            },
+            "2026-12",
+        ),
+        (
+            "sorriso_nao_enquadrado_price_capitalizar",
+            {
+                "code_muni": 5107925,
+                "saldo_devedor_brl": "150000.00",
+                "taxa_contratual_anual_pct": "10.50",
+                "prazo_anos": 4,
+                "carencia_anos": 1,
+                "sistema_amortizacao": "price",
+                "juros_na_carencia": "capitalizar",
+                "taxa_inadimplencia_anual_pct": "18.00",
+                "multa_atraso_pct": "2.50",
+                "protocolo_antes_vencimento": False,
+            },
+            "2027-01",
+        ),
+    ]
+
+    for name, raw, version in cases:
+        py_in = RenegociacaoCreditoInput.model_validate(raw)
+        py_r = avaliar_renegociacao_credito(py_in, version_or_date=version)
+        muni = get_municipio(py_in.code_muni)
+        js_r = _run_node(
+            """
+            import fs from "node:fs";
+            import { avaliarRenegociacaoCredito } from "./web/js/renegociacao-credito.js";
+            const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+            const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+            const out = avaliarRenegociacaoCredito(
+              payload.input,
+              payload.muni,
+              params,
+              payload.version,
+            );
+            console.log(JSON.stringify(out));
+            """,
+            {"input": raw, "muni": _muni_to_js(muni), "version": version},
+        )
+        assert js_r["status_enquadramento"] == py_r.status_enquadramento, name
+        assert js_r["enquadrado_mcr_2_6_4"] == py_r.enquadrado_mcr_2_6_4, name
+        assert js_r["hipoteses_atendidas"] == py_r.hipoteses_atendidas, name
+        assert js_r["protocolo_antes_vencimento"] == py_r.protocolo_antes_vencimento, name
+        assert js_r["dias_ate_vencimento"] == py_r.dias_ate_vencimento, name
+        assert js_r["direito_subjetivo_sumula_298"] == py_r.direito_subjetivo_sumula_298, name
+        assert js_r["contexto_climatico"]["resumo_contexto"] == (
+            py_r.contexto_climatico.resumo_contexto
+        ), name
+        _assert_same_dec(
+            py_r.simulacao_alongada.total_juros_brl,
+            js_r["simulacao_alongada"]["total_juros_brl"],
+            f"{name}.total_juros",
+        )
+        _assert_same_dec(
+            py_r.simulacao_alongada.total_pago_brl,
+            js_r["simulacao_alongada"]["total_pago_brl"],
+            f"{name}.total_pago",
+        )
+        _assert_same_dec(
+            py_r.simulacao_alongada.primeira_prestacao_amortizacao_brl,
+            js_r["simulacao_alongada"]["primeira_prestacao_amortizacao_brl"],
+            f"{name}.primeira_prest",
+        )
+        _assert_same_dec(
+            py_r.comparativo_inadimplencia.juros_contratuais_12m_brl,
+            js_r["comparativo_inadimplencia"]["juros_contratuais_12m_brl"],
+            f"{name}.juros_contr",
+        )
+        _assert_same_dec(
+            py_r.comparativo_inadimplencia.juros_mora_inadimplencia_12m_brl,
+            js_r["comparativo_inadimplencia"]["juros_mora_inadimplencia_12m_brl"],
+            f"{name}.juros_mora",
+        )
+        _assert_same_dec(
+            py_r.comparativo_inadimplencia.multa_atraso_brl,
+            js_r["comparativo_inadimplencia"]["multa_atraso_brl"],
+            f"{name}.multa",
+        )
+        _assert_same_dec(
+            py_r.comparativo_inadimplencia.encargos_inadimplencia_12m_total_brl,
+            js_r["comparativo_inadimplencia"]["encargos_inadimplencia_12m_total_brl"],
+            f"{name}.encargos_total",
+        )
+        _assert_same_dec(
+            py_r.comparativo_inadimplencia.economia_estimada_12m_brl,
+            js_r["comparativo_inadimplencia"]["economia_estimada_12m_brl"],
+            f"{name}.economia_12m",
+        )
+        assert py_r.checklist_documental == js_r["checklist_documental"], (
+            f"{name}.checklist_documental"
+        )
+        assert js_r["alertas"] == py_r.alertas, f"{name}.alertas"
+        assert js_r["nota_extraordinaria_2026"]["resumo"] == (
+            py_r.nota_extraordinaria_2026.resumo
+        ), f"{name}.nota_extraordinaria"
+        assert js_r["comparativo_inadimplencia"]["nota_cenario_ilustrativo"] == (
+            py_r.comparativo_inadimplencia.nota_cenario_ilustrativo
+        ), f"{name}.nota_cenario"
+
+
+def test_parity_renegociacao_credito_partial_custom_notes() -> None:
+    muni = get_municipio(5107925)
+    for name, override in (
+        ("mora_only", {"taxa_inadimplencia_anual_pct": "15.00"}),
+        ("multa_only", {"multa_atraso_pct": "3.00"}),
+    ):
+        raw: dict[str, Any] = {
+            "code_muni": 5107925,
+            "saldo_devedor_brl": "100000.00",
+            "taxa_contratual_anual_pct": "8.00",
+            "frustracao_safra": True,
+            **override,
+        }
+        py_r = avaliar_renegociacao_credito(
+            RenegociacaoCreditoInput.model_validate(raw),
+            version_or_date="2027-01",
+        )
+        js_r = _run_node(
+            """
+            import fs from "node:fs";
+            import { avaliarRenegociacaoCredito } from "./web/js/renegociacao-credito.js";
+            const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+            const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+            console.log(JSON.stringify(
+              avaliarRenegociacaoCredito(payload.input, payload.muni, params, "2027-01"),
+            ));
+            """,
+            {"input": raw, "muni": _muni_to_js(muni)},
+        )
+        assert js_r["comparativo_inadimplencia"]["nota_cenario_ilustrativo"] == (
+            py_r.comparativo_inadimplencia.nota_cenario_ilustrativo
+        ), name
+
+
+def test_renegociacao_credito_js_strict_validation() -> None:
+    muni = _muni_to_js(get_municipio(5107925))
+    base: dict[str, Any] = {
+        "code_muni": 5107925,
+        "saldo_devedor_brl": "100000.00",
+        "taxa_contratual_anual_pct": "8.00",
+    }
+    invalid_cases: list[tuple[str, dict[str, Any]]] = [
+        ("venc_feb_30", {**base, "data_vencimento_parcela": "2027-02-30"}),
+        ("venc_feb_31", {**base, "data_vencimento_parcela": "2027-02-31"}),
+        ("prot_feb_30", {**base, "data_protocolo_previsto": "2027-02-30"}),
+        ("prot_apr_31", {**base, "data_protocolo_previsto": "2027-04-31"}),
+        ("taxa_contratual_neg", {**base, "taxa_contratual_anual_pct": "-5.00"}),
+        ("taxa_contratual_gt100", {**base, "taxa_contratual_anual_pct": "150.00"}),
+        ("parcela_neg", {**base, "valor_parcela_vencendo_brl": "-100.00"}),
+        ("inad_neg", {**base, "taxa_inadimplencia_anual_pct": "-10.00"}),
+        ("inad_gt200", {**base, "taxa_inadimplencia_anual_pct": "201.00"}),
+        ("multa_neg", {**base, "multa_atraso_pct": "-2.00"}),
+        ("multa_gt50", {**base, "multa_atraso_pct": "51.00"}),
+        ("prazo_float", {**base, "prazo_anos": 2.9}),
+        ("carencia_bool", {**base, "carencia_anos": True}),
+        ("saldo_gt_max", {**base, "saldo_devedor_brl": "1000000000000.01"}),
+        ("bool_string", {**base, "frustracao_safra": "true"}),
+        ("protocolo_flag_str", {**base, "protocolo_antes_vencimento": "sim"}),
+    ]
+    results = _run_node(
+        """
+        import fs from "node:fs";
+        import { avaliarRenegociacaoCredito } from "./web/js/renegociacao-credito.js";
+        const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+        const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+        const out = {};
+        for (const [name, inp] of payload.cases) {
+          try {
+            avaliarRenegociacaoCredito(inp, payload.muni, params, "2027-01");
+            out[name] = { rejected: false };
+          } catch (err) {
+            out[name] = { rejected: true, msg: String(err?.message ?? err) };
+          }
+        }
+        console.log(JSON.stringify(out));
+        """,
+        {"muni": muni, "cases": invalid_cases},
+    )
+    for name, _ in invalid_cases:
+        assert results[name]["rejected"] is True, f"JS deveria ter rejeitado '{name}'"

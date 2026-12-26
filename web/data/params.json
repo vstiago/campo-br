@@ -1998,6 +1998,17 @@
         "provisional": false,
         "redutor_agro_alimentos_pct": "60.00"
       },
+      "renegociacao_credito": {
+        "legal_basis": "Lei nº 4.829/1965; MCR 2-6-4; Súmula 298 do STJ; Resolução CMN nº 5.315/2026 (vínculo ZARC/PROAGRO); Lei nº 15.577/2026 (MP nº 1.376/2026) e Resolução CMN nº 5.360/2026 (linha extraordinária de composição de dívidas até 16/04/2027)",
+        "multa_atraso_default_pct": "2.00",
+        "nota_encargos_ilustrativo": "Cenário ilustrativo de encargos de inadimplência (juros moratórios de 12,00% a.a. + multa de 2,00% sobre a parcela vencida). Não representa tabela específica de nenhum banco; os encargos reais constam na cédula rural e variam conforme a instituição financeira.",
+        "nota_extraordinaria_lei": "Lei nº 15.577/2026 (conversão da MP nº 1.376/2026)",
+        "nota_extraordinaria_prazo_contratacao": "2027-04-16",
+        "nota_extraordinaria_resolucao": "Resolução CMN nº 5.360/2026",
+        "proagro_resolucao": "Resolução CMN nº 5.315/2026",
+        "provisional": false,
+        "taxa_inadimplencia_default_anual_pct": "12.00"
+      },
       "salario_minimo": {
         "legal_basis": "Decreto nº 12.797/2025 (Salário Mínimo Nacional vigente em 2026)",
         "provisional": false,
@@ -2458,6 +2469,17 @@
         "nota_transicao": "Acordo STF de 21/12/2026 (pendente de referendo) propõe adiar cobrança efetiva (CBS 10,40% + IBS 0,10%) e CNPJ técnico para 01/03/2027. Percentual C de crédito presumido (art. 168) parametrizável em 0,00% até ato conjunto MF/CGIBS.",
         "provisional": true,
         "redutor_agro_alimentos_pct": "60.00"
+      },
+      "renegociacao_credito": {
+        "legal_basis": "Lei nº 4.829/1965; MCR 2-6-4; Súmula 298 do STJ; Resolução CMN nº 5.315/2026 (vínculo ZARC/PROAGRO); Lei nº 15.577/2026 (MP nº 1.376/2026) e Resolução CMN nº 5.360/2026 (linha extraordinária de composição de dívidas até 16/04/2027)",
+        "multa_atraso_default_pct": "2.00",
+        "nota_encargos_ilustrativo": "Cenário ilustrativo de encargos de inadimplência (juros moratórios de 12,00% a.a. + multa de 2,00% sobre a parcela vencida). Não representa tabela específica de nenhum banco; os encargos reais constam na cédula rural e variam conforme a instituição financeira.",
+        "nota_extraordinaria_lei": "Lei nº 15.577/2026 (conversão da MP nº 1.376/2026)",
+        "nota_extraordinaria_prazo_contratacao": "2027-04-16",
+        "nota_extraordinaria_resolucao": "Resolução CMN nº 5.360/2026",
+        "proagro_resolucao": "Resolução CMN nº 5.315/2026",
+        "provisional": false,
+        "taxa_inadimplencia_default_anual_pct": "12.00"
       },
       "salario_minimo": {
         "legal_basis": "Provisório (MPO/Agência Brasil 18/12/2026: R$ 1.743,00 — aguarda Decreto Presidencial no DOU)",

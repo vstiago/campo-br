@@ -516,7 +516,7 @@ def test_mcp_annotations_prompts_and_resources_catalog() -> None:
     async def _run() -> None:
         server = create_mcp_server()
         tools = await server.list_tools()
-        assert len(tools) == 20
+        assert len(tools) == 21
         assert tuple(t.name for t in tools) == MCP_TOOL_NAMES
         for tool in tools:
             assert tool.annotations is not None
@@ -1033,6 +1033,13 @@ def test_mcp_top_level_extra_forbid_all_tools(tmp_path: Path) -> None:
             },
             "comparar_pf_vs_pj_rural": {
                 "entrada": {"receita_bruta_anual_brl": "5000000.00"},
+            },
+            "avaliar_renegociacao_credito": {
+                "entrada": {
+                    "code_muni": IBGE_QUIXADA_CE,
+                    "saldo_devedor_brl": "200000.00",
+                    "taxa_contratual_anual_pct": "8.00",
+                }
             },
             "consultar_vtn_municipio": {"entrada": {"code_muni": IBGE_SORRISO_MT}},
             "consultar_sisser_municipio": {"entrada": {"code_muni": IBGE_SORRISO_MT}},
@@ -1574,7 +1581,7 @@ def test_cli_mcp_webmcp_pgpm_pgpaf() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 16
+    assert info["count"] == 17
     assert info["bonus"] == "3332.70"
 
 
@@ -1694,7 +1701,7 @@ def test_cli_mcp_webmcp_contratos_agrarios(tmp_path: Path) -> None:
         check=True,
     )
     info2 = json.loads(proc.stdout)
-    assert info2["count"] == 16
+    assert info2["count"] == 17
     assert info2["excede"] is True
     assert info2["risco"] == "medio"
 
@@ -1792,6 +1799,132 @@ def test_cli_mcp_webmcp_pf_vs_pj_rural() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 16
+    assert info["count"] == 17
     assert info["baseIrpj"] == "488000.00"
     assert info["excedente"] == "1000000.00"
+
+
+def test_cli_mcp_webmcp_renegociacao_credito() -> None:
+    runner = CliRunner()
+    res_json = runner.invoke(
+        cli_main,
+        [
+            "renegociacao-credito",
+            "--codigo-ibge",
+            IBGE_QUIXADA_CE,
+            "--saldo-devedor",
+            "200000.00",
+            "--valor-parcela",
+            "50000.00",
+            "--taxa-anual",
+            "8.00",
+            "--frustracao-safra",
+            "--capacidade-futura",
+            "--data-vencimento",
+            "2027-03-15",
+            "--data-protocolo",
+            "2027-03-01",
+            "--vinculado-zarc-proagro",
+            "--versao",
+            "2027-01",
+            "--json",
+        ],
+    )
+    assert res_json.exit_code == 0, res_json.output
+    cli_payload = json.loads(res_json.output)
+    assert cli_payload["status_enquadramento"] == "elegivel_com_requisitos"
+    assert cli_payload["direito_subjetivo_sumula_298"] is True
+    assert cli_payload["comparativo_inadimplencia"]["multa_atraso_brl"] == "1000.00"
+
+    res_txt = runner.invoke(
+        cli_main,
+        [
+            "renegociacao-credito",
+            "--codigo-ibge",
+            IBGE_QUIXADA_CE,
+            "--saldo-devedor",
+            "200000.00",
+            "--taxa-anual",
+            "8.00",
+            "--frustracao-safra",
+        ],
+    )
+    assert res_txt.exit_code == 0, res_txt.output
+    assert "MCR 2-6-4" in res_txt.output
+    assert "Súmula 298" in res_txt.output
+    assert "15.577/2026" in res_txt.output
+
+    async def _run_mcp() -> None:
+        server = create_mcp_server()
+        res = await server.call_tool(
+            "avaliar_renegociacao_credito",
+            {
+                "entrada": {
+                    "code_muni": int(IBGE_QUIXADA_CE),
+                    "saldo_devedor_brl": "200000.00",
+                    "valor_parcela_vencendo_brl": "50000.00",
+                    "taxa_contratual_anual_pct": "8.00",
+                    "frustracao_safra": True,
+                    "capacidade_pagamento_futura": True,
+                    "data_vencimento_parcela": "2027-03-15",
+                    "data_protocolo_previsto": "2027-03-01",
+                }
+            },
+        )
+        payload = _parse_mcp_tool_json(res)
+        assert payload["status_enquadramento"] == "elegivel_com_requisitos"
+        assert payload["comparativo_inadimplencia"]["economia_estimada_12m_brl"] == "9000.00"
+
+    asyncio.run(_run_mcp())
+
+    node = shutil.which("node")
+    assert node is not None
+    root = Path(__file__).resolve().parent.parent
+    from campo_br.catalog.municipios import get_municipio
+
+    quixada_js = get_municipio(int(IBGE_QUIXADA_CE)).model_dump(mode="json")
+    js_check = """
+    import fs from "node:fs";
+    import { registerCampoWebMcpTools } from "./web/js/webmcp.js";
+
+    const registered = new Map();
+    Object.defineProperty(globalThis, "navigator", {
+      value: { modelContext: { registerTool: async (t) => registered.set(t.name, t) } },
+      configurable: true,
+    });
+    const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+    const muni = JSON.parse(fs.readFileSync(0, "utf8"));
+    const byCode = new Map([[muni.code_muni, muni]]);
+    await registerCampoWebMcpTools(params, { byCode });
+    const tool = registered.get("avaliar_renegociacao_credito");
+    if (!tool) throw new Error("avaliar_renegociacao_credito não registrada no WebMCP");
+    const out = await tool.execute({
+      code_muni: 2311306,
+      saldo_devedor_brl: "200000.00",
+      valor_parcela_vencendo_brl: "50000.00",
+      taxa_contratual_anual_pct: "8.00",
+      frustracao_safra: true,
+      capacidade_pagamento_futura: true,
+      data_vencimento_parcela: "2027-03-15",
+      data_protocolo_previsto: "2027-03-01",
+      versao_parametros: "2027-01",
+    });
+    if (!out?.ok) throw new Error("WebMCP retornou ok=false");
+    console.log(JSON.stringify({
+      count: registered.size,
+      status: out.resultado.status_enquadramento,
+      economia: out.resultado.comparativo_inadimplencia.economia_estimada_12m_brl,
+    }));
+    """
+    proc = subprocess.run(
+        [node, "--input-type=module", "-e", js_check],
+        input=json.dumps(quixada_js),
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    info = json.loads(proc.stdout)
+    assert info["count"] == 17
+    assert info["status"] == "elegivel_com_requisitos"
+    assert info["economia"] == "9000.00"

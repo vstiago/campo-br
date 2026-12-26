@@ -409,5 +409,13 @@ nota_normativa = "Base consolidada 2026: PIS/COFINS cumulativo (3,65%) no Lucro 
 provisional = false
 legal_basis = "Lei nº 9.249/1995 (arts. 15 e 20); Lei nº 9.430/1996; LC nº 224/2025; Lei nº 10.637/2002 e Lei nº 10.833/2003 (PIS/COFINS); Lei nº 9.718/1998; Lei nº 15.270/2025 (art. 6º-A da Lei nº 9.250/1995 — IRRF dividendos e IRPFM); Lei nº 8.212/1991 e Lei nº 8.870/1994; Portaria Interministerial MPS/MF nº 13/2026 (teto RGPS 2026)"
 
-
-
+[renegociacao_credito]
+taxa_inadimplencia_default_anual_pct = "12.00"
+multa_atraso_default_pct = "2.00"
+nota_extraordinaria_lei = "Lei nº 15.577/2026 (conversão da MP nº 1.376/2026)"
+nota_extraordinaria_resolucao = "Resolução CMN nº 5.360/2026"
+nota_extraordinaria_prazo_contratacao = "2027-04-16"
+proagro_resolucao = "Resolução CMN nº 5.315/2026"
+nota_encargos_ilustrativo = "Cenário ilustrativo de encargos de inadimplência (juros moratórios de 12,00% a.a. + multa de 2,00% sobre a parcela vencida). Não representa tabela específica de nenhum banco; os encargos reais constam na cédula rural e variam conforme a instituição financeira."
+provisional = false
+legal_basis = "Lei nº 4.829/1965; MCR 2-6-4; Súmula 298 do STJ; Resolução CMN nº 5.315/2026 (vínculo ZARC/PROAGRO); Lei nº 15.577/2026 (MP nº 1.376/2026) e Resolução CMN nº 5.360/2026 (linha extraordinária de composição de dívidas até 16/04/2027)"
