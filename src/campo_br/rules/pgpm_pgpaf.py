@@ -355,12 +355,15 @@ def simular_pgpm_pgpaf(payload: PgpmPgpafInput) -> PgpmPgpafResult:
                 f"{_fmt_pct_br(payload.participacao_produto_renda_pct)}% ficou abaixo de "
                 f"{_fmt_pct_br(corte)}%: aplicada a cesta oficial de 4 produtos."
             )
+        if not encontrado:
+            alertas.append(
+                f"A cesta oficial não consta para a UF {payload.uf} na {meta.portaria}; "
+                "o bônus vigente considerado na tabela é 0,00%."
+            )
     else:
         criterio = "produto_principal"
         if not prod_raw:
-            raise ValueError(
-                "Informe 'produto_pgpaf' ou marque 'usar_cesta_investimento' para investimento."
-            )
+            raise ValueError("Informe 'produto_pgpaf' para modalidade custeio.")
         entry = _find_pgpaf_entry(catalog, payload.uf, prod_raw)
         if entry is not None:
             produto_considerado = entry.produto
@@ -376,6 +379,12 @@ def simular_pgpm_pgpaf(payload: PgpmPgpafInput) -> PgpmPgpafResult:
             if _normalize_text(entry.produto) == _CESTA_OFFICIAL_NAME:
                 criterio = "cesta_oficial"
                 _, _, cesta_componentes, cesta_regra_nota = _resolve_cesta_uf(catalog, payload.uf)
+                if payload.modalidade == "custeio":
+                    alertas.append(
+                        "A 'Cesta de produtos' destina-se às operações de investimento "
+                        "(quando nenhum produto atinge 35% da renda); confirme o enquadramento "
+                        "com a instituição financeira."
+                    )
         else:
             produto_considerado = prod_raw
             unidade = None

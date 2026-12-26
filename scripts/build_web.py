@@ -410,8 +410,8 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         category="Preços & Crédito Rural",
         title="Simulador PGPAF (Portaria 380/2026) & Comparador PGPM — campo-br",
         description=(
-            "Simule o desconto PGPAF no Pronaf (tetos R$ 5.000 custeio e R$ 2.000 investimento, "
-            "cesta de 4 produtos) e compare seu preço com o mínimo oficial da PGPM."
+            "Simule o desconto PGPAF no Pronaf (tetos R$ 5.000,00 custeio e R$ 2.000,00 "
+            "investimento, cesta de 4 produtos) e compare seu preço com o mínimo oficial da PGPM."
         ),
         hero_title="Simulador PGPAF e Comparador de Preço Mínimo PGPM",
         hero_description=(

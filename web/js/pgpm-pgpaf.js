@@ -9,6 +9,7 @@ import {
   R_ZERO,
   formatDateBr,
   normalizeText,
+  rAdd,
   rCmp,
   rDiv,
   rFixed,
@@ -16,6 +17,7 @@ import {
   rMin,
   rMul,
   rSub,
+  rToPlainString,
   rat,
 } from "./money.js";
 
@@ -147,7 +149,7 @@ function resolveCestaUf(catalog, uf) {
       }
       const chosenBonus = rat(chosen.bonus_pct);
       const contribExact = rat(rFixed(rDiv(rMul(chosenBonus, pesoPct), R_CEM), 4));
-      somaContrib = rat(rFixed(rat({ n: somaContrib.n * contribExact.d + contribExact.n * somaContrib.d, d: somaContrib.d * contribExact.d }), 4));
+      somaContrib = rat(rFixed(rAdd(somaContrib, contribExact), 4));
       componentes.push({
         componente: comp,
         produto_portaria: chosen.produto,
@@ -419,10 +421,15 @@ export function simularPgpmPgpaf(input, paramsPayload) {
         `No investimento, participação de ${fmtPctBr2(partRendaIn)}% ficou abaixo de ${fmtPctBr2(corte)}%: aplicada a cesta oficial de 4 produtos.`,
       );
     }
+    if (!encontrado) {
+      alertas.push(
+        `A cesta oficial não consta para a UF ${uf} na ${meta.portaria}; o bônus vigente considerado na tabela é 0,00%.`,
+      );
+    }
   } else {
     criterio = "produto_principal";
     if (!prodRaw) {
-      throw new Error("Informe 'produto_pgpaf' ou marque 'usar_cesta_investimento' para investimento.");
+      throw new Error("Informe 'produto_pgpaf' para modalidade custeio.");
     }
     const entry = findPgpafEntry(catalog, uf, prodRaw);
     if (entry !== null) {
@@ -443,6 +450,11 @@ export function simularPgpmPgpaf(input, paramsPayload) {
         const resolved = resolveCestaUf(catalog, uf);
         cestaComponentes = resolved.componentes;
         cestaRegraNota = resolved.nota;
+        if (modalidade === "custeio") {
+          alertas.push(
+            "A 'Cesta de produtos' destina-se às operações de investimento (quando nenhum produto atinge 35% da renda); confirme o enquadramento com a instituição financeira.",
+          );
+        }
       }
     } else {
       produtoConsiderado = prodRaw;
@@ -500,7 +512,7 @@ export function simularPgpmPgpaf(input, paramsPayload) {
   const limitadoTeto = elegivel && rCmp(bonusBruto, tetoReman) > 0;
   const parcelaLiquidaStr = rFixed(rMax(R_ZERO, rSub(baseCalculo, bonusEstimado)), 2);
 
-  if (rCmp(rat({ n: redProagro.n * redAdimp.d + redAdimp.n * redProagro.d, d: redProagro.d * redAdimp.d }), parcela) > 0) {
+  if (rCmp(rAdd(redProagro, redAdimp), parcela) > 0) {
     alertas.push(
       "As reduções prévias (Proagro Mais + bônus de adimplência) superaram o valor da parcela; a base de cálculo do PGPAF foi limitada a R$ 0,00.",
     );
@@ -584,7 +596,10 @@ export function simularPgpmPgpaf(input, paramsPayload) {
     let valTotalMinStr = null;
     let qtdOut = null;
     if (qtdPgpmIn !== null) {
-      qtdOut = String(input.quantidade_unidades_pgpm).trim().replace(",", ".");
+      qtdOut =
+        typeof input.quantidade_unidades_pgpm === "string"
+          ? rToPlainString(input.quantidade_unidades_pgpm.trim())
+          : rToPlainString(qtdPgpmIn);
       valTotalDifStr = rFixed(rMul(rat(difUnitStr), qtdPgpmIn), 2);
       valTotalRecStr = rFixed(rMul(pRec, qtdPgpmIn), 2);
       valTotalMinStr = rFixed(rMul(pMin, qtdPgpmIn), 2);

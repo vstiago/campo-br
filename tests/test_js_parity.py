@@ -1649,6 +1649,43 @@ def test_parity_pgpm_pgpaf() -> None:
                 "oeste_ba": True,
             },
         ),
+        (
+            "custeio_teto_excedido_ja_utilizado",
+            {
+                "uf": "SE",
+                "modalidade": "custeio",
+                "produto_pgpaf": "LARANJA",
+                "valor_parcela_brl": "5000.00",
+                "bonus_ja_utilizado_ano_brl": "5500.00",
+            },
+        ),
+        (
+            "investimento_cesta_uf_ausente",
+            {
+                "uf": "SP",
+                "modalidade": "investimento",
+                "usar_cesta_investimento": True,
+                "valor_parcela_brl": "5000.00",
+            },
+        ),
+        (
+            "custeio_cesta_explicita_alerta",
+            {
+                "uf": "BA",
+                "modalidade": "custeio",
+                "produto_pgpaf": "Cesta de produtos",
+                "valor_parcela_brl": "5000.00",
+            },
+        ),
+        (
+            "empate_round_half_up_0405",
+            {
+                "uf": "BA",
+                "modalidade": "custeio",
+                "produto_pgpaf": "ALHO",
+                "valor_parcela_brl": "25.00",
+            },
+        ),
     ]
 
     py_results = [(n, simular_pgpm_pgpaf(PgpmPgpafInput.model_validate(r))) for n, r in cases]
@@ -1731,3 +1768,82 @@ def test_parity_pgpm_pgpaf() -> None:
                     g_js["valor_total_minimo_brl"],
                     f"{name}.pgpm_tot_min",
                 )
+
+
+def test_js_pgpm_pgpaf_ptbr_quantity_and_negative_validation() -> None:
+    js_code = """
+    import fs from "node:fs";
+    import { simularPgpmPgpaf } from "./web/js/pgpm-pgpaf.js";
+
+    const { params } = JSON.parse(fs.readFileSync(0, "utf8"));
+    const ptbrRes = simularPgpmPgpaf({
+      uf: "MT",
+      modalidade: "custeio",
+      produto_pgpaf: "FEIJÃO CAUPI",
+      valor_parcela_brl: "1.000,00",
+      produto_pgpm: "Soja",
+      preco_recebido_pgpm_brl: "70,00",
+      quantidade_unidades_pgpm: "1.000,50",
+    }, params);
+
+    const invalidInputs = [
+      ["float_parcela", { uf: "BA", produto_pgpaf: "MANGA", valor_parcela_brl: 100.5 }],
+      ["negativo_parcela", { uf: "BA", produto_pgpaf: "MANGA", valor_parcela_brl: "-10.00" }],
+      [
+        "participacao_gt_100",
+        { uf: "BA", produto_pgpaf: "MANGA", participacao_produto_renda_pct: "100.01" },
+      ],
+      [
+        "qtd_zero",
+        {
+          uf: "MT",
+          produto_pgpaf: "FEIJÃO CAUPI",
+          produto_pgpm: "Soja",
+          preco_recebido_pgpm_brl: "70.00",
+          quantidade_unidades_pgpm: "0",
+        },
+      ],
+      ["custeio_sem_produto", { uf: "BA", modalidade: "custeio", valor_parcela_brl: "100.00" }],
+    ];
+    const errors = invalidInputs.map(([name, inp]) => {
+      try {
+        simularPgpmPgpaf(inp, params);
+        return { name, threw: false, msg: "" };
+      } catch (err) {
+        return { name, threw: true, msg: String(err.message) };
+      }
+    });
+
+    console.log(JSON.stringify({ pgpm: ptbrRes.pgpm, errors }));
+    """
+    out = _run_node(js_code, {"params": PARAMS_PAYLOAD})
+    assert out["pgpm"]["quantidade_unidades"] == "1000.50"
+    assert out["pgpm"]["valor_total_diferenca_brl"] == "-6343.17"
+    assert out["pgpm"]["valor_total_recebido_brl"] == "70035.00"
+    assert out["pgpm"]["valor_total_minimo_brl"] == "76378.17"
+
+    py_check = simular_pgpm_pgpaf(
+        PgpmPgpafInput.model_validate(
+            {
+                "uf": "MT",
+                "modalidade": "custeio",
+                "produto_pgpaf": "FEIJÃO CAUPI",
+                "valor_parcela_brl": "1000.00",
+                "produto_pgpm": "Soja",
+                "preco_recebido_pgpm_brl": "70.00",
+                "quantidade_unidades_pgpm": "1000.50",
+            }
+        )
+    )
+    assert py_check.pgpm is not None
+    assert str(py_check.pgpm.quantidade_unidades) == out["pgpm"]["quantidade_unidades"]
+    _assert_same_dec(
+        py_check.pgpm.valor_total_diferenca_brl,
+        out["pgpm"]["valor_total_diferenca_brl"],
+        "ptbr_qtd.dif",
+    )
+
+    for row in out["errors"]:
+        assert row["threw"] is True, f"JS não rejeitou '{row['name']}'"
+        if row["name"] == "custeio_sem_produto":
+            assert "usar_cesta_investimento" not in row["msg"]

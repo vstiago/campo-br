@@ -295,3 +295,101 @@ def test_pgpaf_rejeita_float_e_zero_pii() -> None:
         PgpmPgpafInput.model_validate({"uf": "BA", "possui_caf_ativo": "CAF/BA/2026/001"})
     with pytest.raises(ValidationError):
         PgpmPgpafInput.model_validate({"uf": "BA", "contrato": "123456"})
+
+
+def test_pgpaf_cesta_todas_27_ufs_e_alertas() -> None:
+    esperado = {
+        "AL": Decimal("6.78"),
+        "BA": Decimal("3.10"),
+        "ES": Decimal("9.92"),
+        "RJ": Decimal("2.37"),
+        "RN": Decimal("0.67"),
+    }
+    todas_ufs = (
+        "AC",
+        "AL",
+        "AM",
+        "AP",
+        "BA",
+        "CE",
+        "DF",
+        "ES",
+        "GO",
+        "MA",
+        "MG",
+        "MS",
+        "MT",
+        "PA",
+        "PB",
+        "PE",
+        "PI",
+        "PR",
+        "RJ",
+        "RN",
+        "RO",
+        "RR",
+        "RS",
+        "SC",
+        "SE",
+        "SP",
+        "TO",
+    )
+    for uf in todas_ufs:
+        res = simular_pgpm_pgpaf(
+            PgpmPgpafInput.model_validate(
+                {
+                    "uf": uf,
+                    "modalidade": "investimento",
+                    "usar_cesta_investimento": True,
+                    "valor_parcela_brl": "5000.00",
+                }
+            )
+        )
+        exp = esperado.get(uf, Decimal("0.00"))
+        assert res.pgpaf.bonus_pct_tabela == exp, uf
+        if uf in esperado:
+            assert res.pgpaf.produto_encontrado_na_portaria is True
+        else:
+            assert res.pgpaf.produto_encontrado_na_portaria is False
+            assert any("cesta oficial não consta" in a for a in res.alertas)
+
+    # Cesta selecionada explicitamente em modalidade custeio
+    res_custeio_cesta = simular_pgpm_pgpaf(
+        PgpmPgpafInput.model_validate(
+            {
+                "uf": "BA",
+                "modalidade": "custeio",
+                "produto_pgpaf": "Cesta de produtos",
+                "valor_parcela_brl": "5000.00",
+            }
+        )
+    )
+    assert res_custeio_cesta.pgpaf.criterio_calculo == "cesta_oficial"
+    assert any("destina-se às operações de investimento" in a for a in res_custeio_cesta.alertas)
+
+    # Produto vazio em custeio não cita usar_cesta_investimento
+    with pytest.raises(ValueError, match="modalidade custeio") as exc_info:
+        simular_pgpm_pgpaf(
+            PgpmPgpafInput.model_validate(
+                {"uf": "BA", "modalidade": "custeio", "valor_parcela_brl": "5000.00"}
+            )
+        )
+    assert "usar_cesta_investimento" not in str(exc_info.value)
+
+
+def test_pgpaf_empate_round_half_up_0405() -> None:
+    # 25.00 * 1.62 / 100 = 0.405 -> ROUND_HALF_UP -> 0.41
+    # ALHO/BA tem bonus_pct = 1.62% na Portaria SAF/MDA nº 380/2026
+    res = simular_pgpm_pgpaf(
+        PgpmPgpafInput.model_validate(
+            {
+                "uf": "BA",
+                "modalidade": "custeio",
+                "produto_pgpaf": "ALHO",
+                "valor_parcela_brl": "25.00",
+            }
+        )
+    )
+    assert res.pgpaf.bonus_pct_tabela == Decimal("1.62")
+    assert res.pgpaf.bonus_bruto_calculado_brl == Decimal("0.41")
+    assert res.pgpaf.bonus_estimado_brl == Decimal("0.41")

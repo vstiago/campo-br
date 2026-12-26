@@ -2282,7 +2282,11 @@ function buildPanelPgpmPgpaf() {
               ...(g.valor_total_diferenca_brl !== null
                 ? [
                     makeKpi(
-                      `Diferença total (${String(g.quantidade_unidades).replace(".", ",")} un.)`,
+                      `Diferença total (${(() => {
+                        const [intPart, fracPart] = String(g.quantidade_unidades).split(".");
+                        const intFmt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+                        return fracPart !== undefined ? `${intFmt},${fracPart}` : intFmt;
+                      })()} un.)`,
                       rFormatBrl(g.valor_total_diferenca_brl),
                       `Recebido ${rFormatBrl(g.valor_total_recebido_brl)} vs. mínimo ${rFormatBrl(g.valor_total_minimo_brl)}`,
                     ),

@@ -18,7 +18,7 @@ Licença: MIT
 - [Segurado Especial & Aposentadoria Rural](https://vstiago.github.io/campo-br/segurado-especial/): Verifique enquadramento exato até 4 módulos fiscais, limite de 120 pessoas-dia eventuais e 120 dias urbanos, riscos de descaracterização e aposentadoria rural.
 - [Trabalho Rural (Noturno & Safra)](https://vstiago.github.io/campo-br/trabalho-rural/): Calcule adicional noturno rural de 25% (hora cheia 60 min), tetos de moradia (20%) e alimentação (25%) sobre o salário mínimo e verbas de contrato de safra.
 - [Compras Públicas (PNAE 45% & PAA)](https://vstiago.github.io/campo-br/compras-publicas/): Simule a nova cota mínima de 45% do PNAE, tetos por CAF e entidade executora, acréscimo de até 30% para orgânicos, referência PAA CDS e editais abertos no PNCP.
-- [PGPAF & PGPM (Desconto Pronaf e Preço Mínimo)](https://vstiago.github.io/campo-br/pgpm-pgpaf/): Simule o desconto PGPAF no Pronaf (tetos R$ 5.000 custeio e R$ 2.000 investimento, cesta de 4 produtos) e compare seu preço com o mínimo oficial da PGPM.
+- [PGPAF & PGPM (Desconto Pronaf e Preço Mínimo)](https://vstiago.github.io/campo-br/pgpm-pgpaf/): Simule o desconto PGPAF no Pronaf (tetos R$ 5.000,00 custeio e R$ 2.000,00 investimento, cesta de 4 produtos) e compare seu preço com o mínimo oficial da PGPM.
 
 ## Dados públicos e integridade
 - Base municipal offline com 5.573 municípios IBGE (Módulos Fiscais INCRA, Biomas, Amazônia Legal, SUDENE/Semiárido, S2iD/DOU e AdaptaBrasil).
