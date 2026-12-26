@@ -230,7 +230,47 @@ def _resolve_reserva_legal_pct(
     return cf.rl_amazonia_cerrado_pct
 
 
-def _lookup_itr_faixa(
+def resolve_regiao_dispensa_itr(
+    muni: MunicipioAgro,
+) -> tuple[str, str]:
+    """Determina a macrorregião legal de dispensa de índice de lotação do ITR (IN SRF 256/2002)."""
+    if muni.uf in AMAZONIA_OCIDENTAL_UFS:
+        return (
+            "amazonia_ocidental_pantanal",
+            f"{muni.name}/{muni.uf} pertence à Amazônia Ocidental.",
+        )
+    if muni.uf in PANTANAL_UFS and muni.bioma == "Pantanal":
+        return (
+            "amazonia_ocidental_pantanal",
+            (
+                f"{muni.name}/{muni.uf} possui bioma municipal predominante 'Pantanal'. "
+                "Confirme no imóvel se a área pertence ao Pantanal "
+                "Mato-Grossense/Sul-Mato-Grossense."
+            ),
+        )
+    is_amazonia_oriental = muni.uf in AMAZONIA_ORIENTAL_UFS_INTEGRAL or (
+        muni.uf == "MA" and muni.amazonia_legal
+    )
+    if is_amazonia_oriental:
+        return (
+            "amazonia_oriental_semiarido",
+            f"{muni.name}/{muni.uf} pertence à Amazônia Oriental.",
+        )
+    if muni.semiarido:
+        return (
+            "amazonia_oriental_semiarido",
+            (
+                f"{muni.name}/{muni.uf} pertence ao Semiárido (proxy conservadora do Polígono "
+                "das Secas para a dispensa do índice de lotação do ITR)."
+            ),
+        )
+    return (
+        "demais",
+        f"{muni.name}/{muni.uf} enquadra-se na faixa geral ('demais municípios').",
+    )
+
+
+def lookup_itr_faixa(
     area_total_ha: Decimal,
     faixas: list[ItrFaixaAliquota],
 ) -> ItrFaixaAliquota:
@@ -243,7 +283,7 @@ def _lookup_itr_faixa(
     raise ValueError(f"Nenhuma faixa de alíquota do ITR encontrada para {area_total_ha} ha.")
 
 
-def _lookup_itr_aliquota(
+def lookup_itr_aliquota(
     faixa: ItrFaixaAliquota,
     area_utilizada_ha: Decimal,
     area_aproveitavel_ha: Decimal,
@@ -261,6 +301,10 @@ def _lookup_itr_aliquota(
     if util_scaled > _GU_COL_30 * area_aproveitavel_ha:
         return faixa.gu_acima_30_ate_50_pct
     return faixa.gu_ate_30_pct
+
+
+_lookup_itr_faixa = lookup_itr_faixa
+_lookup_itr_aliquota = lookup_itr_aliquota
 
 
 def calcular_terra_itr(
@@ -511,4 +555,7 @@ __all__ = [
     "PORTE_MINIFUNDIO_MAX_EXCLUSIVO_MF",
     "PORTE_PEQUENA_MAX_MF",
     "calcular_terra_itr",
+    "lookup_itr_aliquota",
+    "lookup_itr_faixa",
+    "resolve_regiao_dispensa_itr",
 ]
