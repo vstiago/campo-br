@@ -26,6 +26,7 @@ from campo_br.models.contratos_agrarios import ContratoAgrarioInput
 from campo_br.models.credito_safra import CreditoSafraInput
 from campo_br.models.funrural import FunruralInput
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput
+from campo_br.models.pf_vs_pj_rural import PfVsPjRuralInput
 from campo_br.models.pgpm_pgpaf import PgpmPgpafInput
 from campo_br.models.pnae_paa import PnaePaaInput
 from campo_br.models.raio_x import RaioXProdutorInput
@@ -352,6 +353,11 @@ MODEL_BASE_PAYLOADS: list[tuple[str, type[Any], dict[str, Any]]] = [
         {"data_inicio": "2027-01-01"},
     ),
     (
+        "PfVsPjRuralInput",
+        PfVsPjRuralInput,
+        {"receita_bruta_anual_brl": "5000000.00"},
+    ),
+    (
         "CultivaresZarcConsultaInput",
         CultivaresZarcConsultaInput,
         {"cultura": "soja", "uf": "MT"},
@@ -652,3 +658,11 @@ def test_static_manifests_and_configs_have_no_pii_secrets_or_local_paths() -> No
         assert not secret_re.search(content), f"Possível segredo/token detectado em {path.name}"
         if path.suffix == ".json":
             _check_json_obj(json.loads(content), path.name)
+
+
+def test_pf_vs_pj_rural_html_citizen_language() -> None:
+    root = Path(__file__).resolve().parent.parent
+    for rel in ("web/index.html", "web/pf-vs-pj-rural/index.html"):
+        html = (root / rel).read_text(encoding="utf-8")
+        assert "Zero-PII" not in html, f"Jargão técnico 'Zero-PII' visível em {rel}"
+        assert 'target="_blank"' not in html or "github.com" in html
