@@ -566,6 +566,7 @@ def test_static_manifests_and_configs_have_no_pii_secrets_or_local_paths() -> No
         ROOT / "web" / "data" / "pncp" / "pncp-manifest.json",
         ROOT / "web" / "data" / "vtn" / "vtn-manifest.json",
         ROOT / "web" / "data" / "sisser" / "sisser-manifest.json",
+        ROOT / "web" / "data" / "cultivares" / "cultivares-manifest.json",
         ROOT / "web" / "sw.js",
         ROOT / "server.json",
         ROOT / "glama.json",
