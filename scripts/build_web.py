@@ -404,6 +404,40 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
             ),
         ),
     ),
+    RouteSpec(
+        slug="pgpm-pgpaf",
+        short_title="PGPAF & PGPM (Desconto Pronaf e Preço Mínimo)",
+        category="Preços & Crédito Rural",
+        title="Simulador PGPAF (Portaria 380/2026) & Comparador PGPM — campo-br",
+        description=(
+            "Simule o desconto PGPAF no Pronaf (tetos R$ 5.000,00 custeio e R$ 2.000,00 "
+            "investimento, cesta de 4 produtos) e compare seu preço com o mínimo oficial da PGPM."
+        ),
+        hero_title="Simulador PGPAF e Comparador de Preço Mínimo PGPM",
+        hero_description=(
+            "Consulte os percentuais oficiais da Portaria SAF/MDA nº 380/2026 (vigência "
+            "10/12/2026 a 09/01/2027) e os preços mínimos das Portarias MAPA nº 934/2026 e "
+            "nº 895/2026 diretamente no aparelho, sem cadastro."
+        ),
+        pills=("Portaria 380/2026", "Teto R$ 5k / R$ 2k", "PGPM MAPA 934/895"),
+        legal_summary=(
+            "Lei nº 11.326/2006 (art. 3º, § 3º), Decreto nº 5.996/2006, MCR 10-15, "
+            "Resolução CMN nº 5.312/2026, Portaria SAF/MDA nº 380/2026, Decreto-Lei nº 79/1966 "
+            "e Portarias MAPA nº 934/2026 e nº 895/2026."
+        ),
+        faqs=(
+            (
+                "Qual é o limite anual de desconto do PGPAF?",
+                "Por agricultor(a), por instituição financeira e por ano civil: até R$ 5.000,00 "
+                "no custeio e até R$ 2.000,00 no investimento (orientação oficial do MDA).",
+            ),
+            (
+                "Em que ordem os descontos são abatidos da parcela?",
+                "Primeiro descontam-se o Proagro Mais e eventual bônus de adimplência da parcela; "
+                "depois aplica-se o percentual do PGPAF sobre o saldo remanescente.",
+            ),
+        ),
+    ),
 )
 
 
@@ -485,12 +519,12 @@ def _generate_og_images() -> list[Path]:
         slug="home",
         title="campo-br — Calculadoras do Produtor Rural",
         subtitle=(
-            "11 calculadoras offline e sem cadastro: Raio-X 60s, ZARC, FUNRURAL 2027, LC 214, "
-            "Plano Safra, Terra/ITR, IRPF/LCDPR, .ics, Segurado Especial, Trabalho Rural e "
-            "PNAE 45%/PAA."
+            "12 calculadoras offline e sem cadastro: Raio-X 60s, ZARC, FUNRURAL 2027, LC 214, "
+            "Plano Safra, Terra/ITR, IRPF/LCDPR, .ics, Segurado Especial, Trabalho Rural, "
+            "PNAE 45%/PAA e PGPM/PGPAF."
         ),
         category="Ecossistema Aberto BR · v0.2.0",
-        pills=("11 Calculadoras", "5.573 Municípios", "ZARC & PNCP SHA-256"),
+        pills=("12 Calculadoras", "5.573 Municípios", "ZARC & PNCP SHA-256"),
         brand_name="campo-br",
         accent_hex=ACCENT_HEX,
         accent_soft_hex=ACCENT_SOFT_HEX,

@@ -15,7 +15,7 @@ from pydantic import BeforeValidator, Field, StrictInt, model_validator
 from campo_br.models._base import StrictOutputModel, UfBrasil
 
 _CANONICAL_DECIMAL_RE = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
-_PGPM_PGPAF_VERSION_RE = re.compile(r"pgpm-pgpaf-\d{4}-\d{2}")
+_PGPM_PGPAF_VERSION_RE = re.compile(r"pgpm-pgpaf-[0-9]{4}-[0-9]{2}", re.ASCII)
 
 
 def _parse_strict_decimal(value: object) -> Decimal:
@@ -509,11 +509,35 @@ class PgpmEntry(StrictOutputModel):
         return self
 
 
+class PgpaFRegras(StrictOutputModel):
+    """Regras operacionais e tetos anuais oficiais do PGPAF (MCR 10-15 / MDA)."""
+
+    teto_anual_custeio: StrictDecimal = Field(gt=0)
+    teto_anual_investimento: StrictDecimal = Field(gt=0)
+    investimento_corte_produto_principal_pct: StrictDecimal = Field(gt=0, le=100)
+    cesta_peso_produto_pct: StrictDecimal = Field(gt=0, le=100)
+    cesta_produtos: list[str] = Field(min_length=4, max_length=4)
+    antecipacao_custeio_dias: StrictInt = Field(ge=0, le=365)
+    antecipacao_investimento_dias: StrictInt = Field(ge=0, le=365)
+    linhas_excluidas: list[str] = Field(min_length=1)
+    cesta_nota: str = Field(min_length=1)
+    provisional: bool
+    legal_basis: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _validate_cesta_weights(self) -> PgpaFRegras:
+        total = self.cesta_peso_produto_pct * Decimal(len(self.cesta_produtos))
+        if total != Decimal("100"):
+            raise ValueError(f"Soma dos pesos da cesta PGPAF deve ser 100%; obtido {total}%.")
+        return self
+
+
 class PgpmPgpafCatalog(StrictOutputModel):
     """Catálogo imutável e validado das portarias oficiais PGPAF e PGPM."""
 
     meta: MetaParams
     pgpaf_meta: PgpaFMeta
+    pgpaf_regras: PgpaFRegras | None = None
     pgpaf: list[PgpaFEntry] = Field(min_length=1)
     pgpm: list[PgpmEntry] = Field(min_length=1)
 
@@ -611,6 +635,7 @@ __all__ = [
     "MetaParams",
     "PgpaFEntry",
     "PgpaFMeta",
+    "PgpaFRegras",
     "PgpmEntry",
     "PgpmPgpafCatalog",
     "PlanoSafraLinha",

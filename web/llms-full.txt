@@ -18,6 +18,7 @@ Licença: MIT
 - [Segurado Especial & Aposentadoria Rural](https://vstiago.github.io/campo-br/segurado-especial/): Verifique enquadramento exato até 4 módulos fiscais, limite de 120 pessoas-dia eventuais e 120 dias urbanos, riscos de descaracterização e aposentadoria rural.
 - [Trabalho Rural (Noturno & Safra)](https://vstiago.github.io/campo-br/trabalho-rural/): Calcule adicional noturno rural de 25% (hora cheia 60 min), tetos de moradia (20%) e alimentação (25%) sobre o salário mínimo e verbas de contrato de safra.
 - [Compras Públicas (PNAE 45% & PAA)](https://vstiago.github.io/campo-br/compras-publicas/): Simule a nova cota mínima de 45% do PNAE, tetos por CAF e entidade executora, acréscimo de até 30% para orgânicos, referência PAA CDS e editais abertos no PNCP.
+- [PGPAF & PGPM (Desconto Pronaf e Preço Mínimo)](https://vstiago.github.io/campo-br/pgpm-pgpaf/): Simule o desconto PGPAF no Pronaf (tetos R$ 5.000,00 custeio e R$ 2.000,00 investimento, cesta de 4 produtos) e compare seu preço com o mínimo oficial da PGPM.
 
 ## Dados públicos e integridade
 - Base municipal offline com 5.573 municípios IBGE (Módulos Fiscais INCRA, Biomas, Amazônia Legal, SUDENE/Semiárido, S2iD/DOU e AdaptaBrasil).
@@ -104,6 +105,13 @@ Descrição: Simule a nova cota mínima de 45% do PNAE, tetos por CAF e entidade
 Base normativa: Lei nº 11.947/2009 (alterada pela Lei nº 15.226/2025), Resoluções CD/FNDE nº 4/2026 e nº 17/2026 e Lei nº 14.628/2023 (PAA).
 - **P:** A cota mínima do PNAE ainda é de 30%? **R:** Não. A partir de 01/01/2026, a Lei nº 15.226/2025 elevou a cota mínima obrigatória de compras da agricultura familiar de 30% para 45%.
 - **P:** Frutas e hortaliças in natura precisam de registro sanitário? **R:** Conforme a Lei nº 15.226/2025, frutas, hortaliças, raízes e tubérculos in natura têm dispensa de registro sanitário, mantidas as boas práticas.
+
+### PGPAF & PGPM (Desconto Pronaf e Preço Mínimo)
+Rota: https://vstiago.github.io/campo-br/pgpm-pgpaf/
+Descrição: Simule o desconto PGPAF no Pronaf (tetos R$ 5.000,00 custeio e R$ 2.000,00 investimento, cesta de 4 produtos) e compare seu preço com o mínimo oficial da PGPM.
+Base normativa: Lei nº 11.326/2006 (art. 3º, § 3º), Decreto nº 5.996/2006, MCR 10-15, Resolução CMN nº 5.312/2026, Portaria SAF/MDA nº 380/2026, Decreto-Lei nº 79/1966 e Portarias MAPA nº 934/2026 e nº 895/2026.
+- **P:** Qual é o limite anual de desconto do PGPAF? **R:** Por agricultor(a), por instituição financeira e por ano civil: até R$ 5.000,00 no custeio e até R$ 2.000,00 no investimento (orientação oficial do MDA).
+- **P:** Em que ordem os descontos são abatidos da parcela? **R:** Primeiro descontam-se o Proagro Mais e eventual bônus de adimplência da parcela; depois aplica-se o percentual do PGPAF sobre o saldo remanescente.
 
 ## Política de privacidade e aritmética exata
 - Nenhum dado pessoal ou fundiário (CPF, CNPJ, CAR, CCIR, NIRF/CIB, CAF/DAP, matrícula ou coordenadas privadas) é aceito ou transmitido.

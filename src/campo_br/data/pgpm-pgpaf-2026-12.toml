@@ -10,8 +10,9 @@ provisional = false
 description = "Compilação oficial PGPAF (Portaria SAF/MDA nº 380/2026) e PGPM Safra 2026/2027 (Portarias MAPA nº 934/2026 e nº 895/2026)."
 legal_sources = [
   "Portaria SAF/MDA nº 380, de 8 de dezembro de 2026 (DOU 09/12/2026, seção 1, p. 75; revoga Portaria SAF/MDA nº 377/2026)",
-  "Decreto nº 5.996/2006 (PGPAF)",
-  "Resolução CMN nº 5.269/2025 e Resolução CMN nº 5.312/2026",
+  "Lei nº 11.326/2006, art. 3º, § 3º; Decreto nº 5.996/2006; MCR 10-15 (PGPAF)",
+  "Resolução CMN nº 5.269/2025 e Resolução CMN nº 5.312/2026 (DOU 29/06/2026)",
+  "gov.br/mda — Limites anuais de desconto PGPAF (publicado 11/02/2026)",
   "Portaria MAPA nº 934, de 9 de julho de 2026 (DOU 13/07/2026, Voto CMN nº 37/2026)",
   "Portaria MAPA nº 895, de 25 de março de 2026 (DOU 26/03/2026, Voto CMN nº 3/2026)",
 ]
@@ -23,8 +24,21 @@ mes_referencia_precos = "2026-11"
 vigencia_inicio = 2026-12-10
 vigencia_fim = 2027-01-09
 revoga = "Portaria SAF/MDA nº 377/2026"
-base_legal = "Decreto nº 5.996/2006; Resoluções CMN nº 5.269/2025 e nº 5.312/2026"
+base_legal = "Lei nº 11.326/2006, art. 3º, § 3º; Decreto nº 5.996/2006; MCR 10-15; Resoluções CMN nº 5.269/2025 e nº 5.312/2026"
 provisional = false
+
+[pgpaf_regras]
+teto_anual_custeio = "5000.00"
+teto_anual_investimento = "2000.00"
+investimento_corte_produto_principal_pct = "35.00"
+cesta_peso_produto_pct = "25.00"
+cesta_produtos = ["FEIJÃO", "MILHO", "LEITE", "RAIZ DE MANDIOCA"]
+antecipacao_custeio_dias = 90
+antecipacao_investimento_dias = 30
+linhas_excluidas = ["agroindustria", "floresta", "cotas_partes"]
+cesta_nota = "Cesta oficial de 4 produtos (Feijão, Milho, Leite e Raiz de Mandioca, 25% cada). Na Portaria SAF/MDA nº 380/2026, FEIJÃO CAUPI não compõe a cesta (ex.: RN = 0,67% = 25% × 2,67% de Raiz de Mandioca)."
+provisional = false
+legal_basis = "Lei nº 11.326/2006, art. 3º, § 3º; Decreto nº 5.996/2006; MCR 10-15; Resolução CMN nº 5.312/2026; gov.br/mda (11/02/2026)."
 
 # 62 entradas oficiais da Portaria SAF/MDA nº 380/2026
 

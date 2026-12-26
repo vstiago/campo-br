@@ -28,6 +28,11 @@ import {
   rFormatBrl,
 } from "./money.js";
 import { detectRuralPiiInString } from "./pii.js";
+import {
+  listarProdutosPgpaf,
+  listarProdutosPgpm,
+  simularPgpmPgpaf,
+} from "./pgpm-pgpaf.js";
 import { simularPnaePaa } from "./pnae-paa.js";
 import { calcularRaioX, parseSafeDeeplinkHash } from "./raio-x.js";
 import { calcularReformaRural } from "./reforma-rural.js";
@@ -56,6 +61,7 @@ const VALID_TABS = [
   "segurado-especial",
   "trabalho-rural",
   "compras-publicas",
+  "pgpm-pgpaf",
 ];
 const TAB_LABELS = {
   "raio-x": "Raio-X 60s",
@@ -69,6 +75,7 @@ const TAB_LABELS = {
   "segurado-especial": "Segurado Especial",
   "trabalho-rural": "Trabalho Rural",
   "compras-publicas": "PNAE & PAA",
+  "pgpm-pgpaf": "PGPM & PGPAF",
 };
 const MESES_SIGLA = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
@@ -1956,6 +1963,362 @@ function buildPanelComprasPublicas() {
   return el("section", { id: "panel-compras-publicas" }, [form, resultBox]);
 }
 
+function buildPanelPgpmPgpaf() {
+  const UFS = [
+    "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT",
+    "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO",
+  ];
+  const form = el("form", { className: "panel" });
+  const resultBox = el("div", { id: "pgpm-pgpaf-result" });
+  const defaultUf = appState.selectedMuni?.uf || "BA";
+  const catalog = appState.params?.pgpm_pgpaf || null;
+  const meta = catalog?.pgpaf_meta || null;
+  const pgpafMap = listarProdutosPgpaf(appState.params);
+  const pgpmMap = listarProdutosPgpm(appState.params);
+  const pgpafProds = Object.keys(pgpafMap);
+  const pgpmProds = Object.keys(pgpmMap);
+
+  const vigenciaTxt = meta
+    ? `${formatDateBr(meta.vigencia_inicio)} a ${formatDateBr(meta.vigencia_fim)} (ref. ${meta.mes_referencia_precos})`
+    : "10/12/2026 a 09/01/2027 (ref. 2026-11)";
+
+  const ufSelect = el(
+    "select",
+    { id: "pg-uf", name: "uf" },
+    UFS.map((u) => el("option", { value: u, text: u, selected: u === defaultUf })),
+  );
+  const prodPgpafSelect = el("select", { id: "pg-prod-pgpaf", name: "produto_pgpaf" });
+  const prodPgpmSelect = el("select", { id: "pg-prod-pgpm", name: "produto_pgpm" });
+  const oesteBaRow = el("label", { className: "checkbox-row" }, [
+    el("input", { type: "checkbox", name: "oeste_ba", id: "pg-oeste-ba" }),
+    "Imóvel localizado no Oeste da Bahia (faixa regional PGPM)",
+  ]);
+
+  function refreshProductOptions() {
+    const uf = ufSelect.value || defaultUf;
+    const prevPgpaf = prodPgpafSelect.value;
+    clear(prodPgpafSelect);
+    const matching = pgpafProds.filter((p) => p !== "Cesta de produtos" && pgpafMap[p].includes(uf));
+    const others = pgpafProds.filter((p) => p !== "Cesta de produtos" && !pgpafMap[p].includes(uf));
+    prodPgpafSelect.appendChild(el("option", { value: "", text: "— Selecionar produto —" }));
+    if (matching.length > 0) {
+      const grp = el("optgroup", { label: `Listados na Portaria para ${uf}` });
+      for (const p of matching) grp.appendChild(el("option", { value: p, text: p }));
+      prodPgpafSelect.appendChild(grp);
+    }
+    if (others.length > 0) {
+      const grp = el("optgroup", { label: "Outros produtos da Portaria (bônus 0% nesta UF)" });
+      for (const p of others) grp.appendChild(el("option", { value: p, text: p }));
+      prodPgpafSelect.appendChild(grp);
+    }
+    if (prevPgpaf && [...prodPgpafSelect.options].some((o) => o.value === prevPgpaf)) {
+      prodPgpafSelect.value = prevPgpaf;
+    } else if (matching.length > 0) {
+      prodPgpafSelect.value = matching[0];
+    }
+
+    const prevPgpm = prodPgpmSelect.value;
+    clear(prodPgpmSelect);
+    prodPgpmSelect.appendChild(el("option", { value: "", text: "— Opcional: comparar PGPM —" }));
+    for (const p of pgpmProds) {
+      if (pgpmMap[p].includes(uf) || (uf === "BA" && ["Milho", "Sorgo", "Feijão Cores", "Feijão Preto", "Algodão em caroço", "Algodão em pluma"].includes(p))) {
+        prodPgpmSelect.appendChild(el("option", { value: p, text: p }));
+      }
+    }
+    if (prevPgpm && [...prodPgpmSelect.options].some((o) => o.value === prevPgpm)) {
+      prodPgpmSelect.value = prevPgpm;
+    }
+    oesteBaRow.style.display = uf === "BA" ? "" : "none";
+  }
+
+  refreshProductOptions();
+  ufSelect.addEventListener("change", refreshProductOptions);
+
+  form.appendChild(
+    el("div", { className: "panel-header" }, [
+      el("h3", { text: "Simulador PGPAF & Comparador PGPM" }),
+      el("span", { className: "badge", text: "Nada sai do seu aparelho" }),
+    ]),
+  );
+  form.appendChild(
+    el("p", {
+      className: "small-muted mb-sm",
+      text: `Vigência PGPAF: ${vigenciaTxt} — ${meta?.portaria || "Portaria SAF/MDA nº 380/2026"}. PGPM Safra 2026/2027: Portarias MAPA nº 934/2026 e nº 895/2026.`,
+    }),
+  );
+
+  form.appendChild(
+    el("div", { className: "form-grid" }, [
+      el("div", { className: "field" }, [
+        el("label", { for: "pg-uf", text: "UF" }),
+        ufSelect,
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "pg-mod", text: "Modalidade Pronaf" }),
+        el("select", { id: "pg-mod", name: "modalidade" }, [
+          el("option", { value: "custeio", text: "Custeio (teto R$ 5.000,00/ano)", selected: true }),
+          el("option", { value: "investimento", text: "Investimento (teto R$ 2.000,00/ano)" }),
+        ]),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "pg-prod-pgpaf", text: "Produto principal (PGPAF)" }),
+        prodPgpafSelect,
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "pg-parcela", text: "Valor da parcela (R$)" }),
+        el("input", { id: "pg-parcela", name: "valor_parcela_brl", type: "text", inputmode: "decimal", value: "10000,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "pg-proagro", text: "Redução prévia Proagro Mais (R$)" }),
+        el("input", { id: "pg-proagro", name: "reducao_proagro_mais_brl", type: "text", inputmode: "decimal", value: "0,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "pg-adimp", text: "Bônus de adimplência prévio (R$)" }),
+        el("input", { id: "pg-adimp", name: "reducao_bonus_adimplencia_brl", type: "text", inputmode: "decimal", value: "0,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "pg-usado", text: "Desconto PGPAF já usado no ano (R$)" }),
+        el("input", { id: "pg-usado", name: "bonus_ja_utilizado_ano_brl", type: "text", inputmode: "decimal", value: "0,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "pg-part", text: "% do produto na renda (investimento)" }),
+        el("input", { id: "pg-part", name: "participacao_produto_renda_pct", type: "text", inputmode: "decimal", value: "100,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "pg-linha", text: "Linha do Pronaf" }),
+        el("select", { id: "pg-linha", name: "linha_pronaf" }, [
+          el("option", { value: "tradicional", text: "Pronaf Tradicional / Custeio", selected: true }),
+          el("option", { value: "mais_alimentos", text: "Pronaf Mais Alimentos" }),
+          el("option", { value: "agroecologia", text: "Pronaf Agroecologia" }),
+          el("option", { value: "eco", text: "Pronaf Eco" }),
+          el("option", { value: "mulher", text: "Pronaf Mulher" }),
+          el("option", { value: "jovem", text: "Pronaf Jovem" }),
+          el("option", { value: "a", text: "Pronaf A" }),
+          el("option", { value: "a_c", text: "Pronaf A/C" }),
+          el("option", { value: "b", text: "Pronaf B" }),
+          el("option", { value: "agroindustria", text: "Pronaf Agroindústria (vedado)" }),
+          el("option", { value: "floresta", text: "Pronaf Floresta (vedado)" }),
+          el("option", { value: "cotas_partes", text: "Pronaf Cotas-Partes (vedado)" }),
+        ]),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "pg-rec-pgpaf", text: "Preço recebido PGPAF (opcional, R$/un.)" }),
+        el("input", { id: "pg-rec-pgpaf", name: "preco_recebido_pgpaf_brl", type: "text", inputmode: "decimal", placeholder: "ex.: 18,50" }),
+      ]),
+      el("label", { className: "checkbox-row" }, [
+        el("input", { type: "checkbox", name: "usar_cesta_investimento" }),
+        "Usar cesta oficial de 4 produtos no investimento (Feijão, Milho, Leite, Mandioca)",
+      ]),
+      el("label", { className: "checkbox-row" }, [
+        el("input", { type: "checkbox", name: "possui_caf_ativo", checked: true }),
+        "CAF ativo no Pronaf na data de pagamento (não informe o número)",
+      ]),
+      el("label", { className: "checkbox-row" }, [
+        el("input", { type: "checkbox", name: "pagamento_ate_vencimento", checked: true }),
+        "Pagamento até o vencimento vigente (sem atraso)",
+      ]),
+      el("label", { className: "checkbox-row" }, [
+        el("input", { type: "checkbox", name: "pessoa_fisica", checked: true }),
+        "Pessoa física (PGPAF não se aplica a PJ)",
+      ]),
+      el("label", { className: "checkbox-row" }, [
+        el("input", { type: "checkbox", name: "atividade_nao_agropecuaria" }),
+        "Investimento em atividade não agropecuária (vedado)",
+      ]),
+    ]),
+  );
+
+  form.appendChild(
+    el("details", { className: "details-block mt-sm", open: false }, [
+      el("summary", { text: "Comparador PGPM — Preço Mínimo Oficial (opcional)" }),
+      el("div", { className: "form-grid mt-xs" }, [
+        el("div", { className: "field" }, [
+          el("label", { for: "pg-prod-pgpm", text: "Produto PGPM" }),
+          prodPgpmSelect,
+        ]),
+        el("div", { className: "field" }, [
+          el("label", { for: "pg-rec-pgpm", text: "Preço recebido (R$/unidade)" }),
+          el("input", { id: "pg-rec-pgpm", name: "preco_recebido_pgpm_brl", type: "text", inputmode: "decimal", placeholder: "ex.: 65,00" }),
+        ]),
+        el("div", { className: "field" }, [
+          el("label", { for: "pg-qtd-pgpm", text: "Quantidade (opcional: sacas/kg/t/L)" }),
+          el("input", { id: "pg-qtd-pgpm", name: "quantidade_unidades_pgpm", type: "text", inputmode: "decimal", placeholder: "ex.: 100" }),
+        ]),
+        oesteBaRow,
+      ]),
+    ]),
+  );
+
+  form.appendChild(
+    el("div", { className: "actions-row" }, [
+      el("button", { type: "submit", className: "btn-primary", text: "Simular PGPAF e PGPM" }),
+    ]),
+  );
+
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const piiErr = guardFormTextInputs(form);
+    if (piiErr) return showPiiError(resultBox, piiErr);
+    const fd = new FormData(form);
+    try {
+      const precoRecPgpaf = String(fd.get("preco_recebido_pgpaf_brl") || "").trim();
+      const prodPgpm = String(fd.get("produto_pgpm") || "").trim();
+      const precoRecPgpm = String(fd.get("preco_recebido_pgpm_brl") || "").trim();
+      const qtdPgpm = String(fd.get("quantidade_unidades_pgpm") || "").trim();
+
+      const res = simularPgpmPgpaf(
+        {
+          uf: String(fd.get("uf") || defaultUf),
+          modalidade: String(fd.get("modalidade") || "custeio"),
+          produto_pgpaf: String(fd.get("produto_pgpaf") || "").trim() || null,
+          valor_parcela_brl: String(fd.get("valor_parcela_brl") || "0"),
+          reducao_proagro_mais_brl: String(fd.get("reducao_proagro_mais_brl") || "0"),
+          reducao_bonus_adimplencia_brl: String(fd.get("reducao_bonus_adimplencia_brl") || "0"),
+          bonus_ja_utilizado_ano_brl: String(fd.get("bonus_ja_utilizado_ano_brl") || "0"),
+          participacao_produto_renda_pct: String(fd.get("participacao_produto_renda_pct") || "100"),
+          usar_cesta_investimento: fd.get("usar_cesta_investimento") === "on",
+          possui_caf_ativo: fd.get("possui_caf_ativo") === "on",
+          pagamento_ate_vencimento: fd.get("pagamento_ate_vencimento") === "on",
+          pessoa_fisica: fd.get("pessoa_fisica") === "on",
+          linha_pronaf: String(fd.get("linha_pronaf") || "tradicional"),
+          atividade_nao_agropecuaria: fd.get("atividade_nao_agropecuaria") === "on",
+          preco_recebido_pgpaf_brl: precoRecPgpaf || null,
+          produto_pgpm: prodPgpm || null,
+          preco_recebido_pgpm_brl: precoRecPgpm || null,
+          quantidade_unidades_pgpm: qtdPgpm || null,
+          oeste_ba: fd.get("oeste_ba") === "on",
+        },
+        appState.params,
+      );
+      const p = res.pgpaf;
+      clear(resultBox);
+      resultBox.appendChild(
+        el("div", { className: "kpi-grid" }, [
+          makeKpi(
+            "Desconto estimado PGPAF",
+            rFormatBrl(p.bonus_estimado_brl),
+            p.elegivel
+              ? p.limitado_pelo_teto
+                ? `Limitado ao teto remanescente (${rFormatBrl(p.teto_anual_remanescente_brl)})`
+                : `Bônus aplicado: ${fmtPctBr(p.bonus_pct_aplicado)}%`
+              : "Inelegível (ver motivos abaixo)",
+            p.elegivel,
+          ),
+          makeKpi(
+            "Base após abatimentos",
+            rFormatBrl(p.base_calculo_apos_abatimentos_brl),
+            `Parcela ${rFormatBrl(p.valor_parcela_brl)} − Proagro Mais − Adimplência`,
+          ),
+          makeKpi(
+            "Parcela líquida estimada",
+            rFormatBrl(p.parcela_liquida_estimada_brl),
+            `Teto anual ${p.modalidade}: ${rFormatBrl(p.teto_anual_brl)}`,
+          ),
+          makeKpi(
+            "Bônus na tabela oficial",
+            `${fmtPctBr(p.bonus_pct_tabela)}%`,
+            `${p.produto_considerado}/${p.uf} (${p.criterio_calculo === "cesta_oficial" ? "cesta oficial" : "produto principal"})`,
+          ),
+        ]),
+      );
+
+      if (p.motivos_inelegibilidade.length > 0) {
+        resultBox.appendChild(
+          el("div", { className: "alert-box is-danger mt-sm" }, [
+            el("strong", { text: "Motivos de inelegibilidade ao PGPAF:" }),
+            el("ul", { className: "mt-xs" }, p.motivos_inelegibilidade.map((m) => el("li", { text: m }))),
+          ]),
+        );
+      }
+
+      if (p.preco_garantia_brl !== null && p.preco_mercado_brl !== null) {
+        const extra = p.preco_recebido_informado_brl !== null
+          ? ` · Seu preço: ${rFormatBrl(p.preco_recebido_informado_brl)} (dif. garantia: ${rFormatBrl(p.diferenca_preco_garantia_brl)}, dif. mercado: ${rFormatBrl(p.diferenca_preco_mercado_brl)})`
+          : "";
+        resultBox.appendChild(
+          el("p", {
+            className: "small-muted mt-sm",
+            text: `Referência ${p.produto_considerado}/${p.uf} (${p.unidade}): preço de garantia ${rFormatBrl(p.preco_garantia_brl)} · preço de mercado ${rFormatBrl(p.preco_mercado_brl)}${extra}.`,
+          }),
+        );
+      }
+
+      if (p.cesta_componentes.length > 0) {
+        resultBox.appendChild(
+          el("details", { className: "details-block mt-sm", open: true }, [
+            el("summary", { text: "Composição da cesta oficial (25,00% cada)" }),
+            el(
+              "ul",
+              { className: "mt-xs" },
+              p.cesta_componentes.map((c) =>
+                el("li", {
+                  text: `${c.componente}: ${c.produto_portaria || "ausente na UF"} — bônus ${fmtPctBr(c.bonus_produto_pct)}% (contribuição +${fmtPctBr(c.contribuicao_pct)}%)`,
+                }),
+              ),
+            ),
+            ...(p.cesta_regra_nota
+              ? [el("p", { className: "small-muted mt-xs", text: p.cesta_regra_nota })]
+              : []),
+          ]),
+        );
+      }
+
+      if (res.pgpm) {
+        const g = res.pgpm;
+        resultBox.appendChild(
+          el("details", { className: "details-block mt-sm", open: true }, [
+            el("summary", {
+              text: `PGPM — ${g.produto} (${g.regiao}) — ${g.situacao.toUpperCase()}`,
+            }),
+            el("div", { className: "kpi-grid mt-xs" }, [
+              makeKpi("Preço mínimo PGPM", rFormatBrl(g.preco_minimo_brl), `${g.unidade} · ${g.portaria}`),
+              makeKpi("Preço recebido", rFormatBrl(g.preco_recebido_brl), `Anterior: ${rFormatBrl(g.preco_anterior_brl)}`),
+              makeKpi(
+                "Diferença unitária",
+                rFormatBrl(g.diferenca_unitaria_brl),
+                `${fmtPctBr(g.diferenca_pct)}% em relação ao mínimo`,
+                !g.abaixo_do_minimo,
+              ),
+              ...(g.valor_total_diferenca_brl !== null
+                ? [
+                    makeKpi(
+                      `Diferença total (${(() => {
+                        const [intPart, fracPart] = String(g.quantidade_unidades).split(".");
+                        const intFmt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+                        return fracPart !== undefined ? `${intFmt},${fracPart}` : intFmt;
+                      })()} un.)`,
+                      rFormatBrl(g.valor_total_diferenca_brl),
+                      `Recebido ${rFormatBrl(g.valor_total_recebido_brl)} vs. mínimo ${rFormatBrl(g.valor_total_minimo_brl)}`,
+                    ),
+                  ]
+                : []),
+            ]),
+            ...(g.nota ? [el("p", { className: "small-muted mt-xs", text: g.nota })] : []),
+            ...(g.instrumentos_conab.length > 0
+              ? [
+                  el("p", {
+                    className: "small-muted mt-xs",
+                    text: `Instrumentos CONAB a verificar (sujeito a edital e orçamento federal): ${g.instrumentos_conab.join("; ")}.`,
+                  }),
+                ]
+              : []),
+          ]),
+        );
+      }
+
+      resultBox.appendChild(el("p", { className: "small-muted mt-sm", text: p.antecipacao_dias_nota }));
+      const alertsEl = makeAlertsList(res.alertas);
+      if (alertsEl) resultBox.appendChild(alertsEl);
+      const citEl = makeCitationsBlock(res.citacoes);
+      if (citEl) resultBox.appendChild(citEl);
+    } catch (err) {
+      showPiiError(resultBox, err.message);
+    }
+  });
+
+  return el("section", { id: "panel-pgpm-pgpaf" }, [form, resultBox]);
+}
+
 function switchTab(tabId) {
   const target = VALID_TABS.includes(tabId) ? tabId : "raio-x";
   appState.activeTab = target;
@@ -1977,6 +2340,7 @@ function switchTab(tabId) {
   else if (target === "segurado-especial") host.appendChild(buildPanelSeguradoEspecial());
   else if (target === "trabalho-rural") host.appendChild(buildPanelTrabalhoRural());
   else if (target === "compras-publicas") host.appendChild(buildPanelComprasPublicas());
+  else if (target === "pgpm-pgpaf") host.appendChild(buildPanelPgpmPgpaf());
 }
 
 function syncTrackButtons() {
