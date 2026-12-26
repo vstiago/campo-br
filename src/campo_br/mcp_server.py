@@ -20,7 +20,7 @@ from pydantic import ConfigDict, Field, ValidationError, create_model
 from campo_br import __version__
 from campo_br.catalog.cultivares import consultar_cultivares as _consultar_cultivares
 from campo_br.catalog.municipios import get_municipio, search_municipios
-from campo_br.catalog.sisser import get_sisser_municipio
+from campo_br.catalog.sisser import get_sisser_manifest, get_sisser_municipio
 from campo_br.catalog.vtn import VTN_AVISO_PADRAO, get_vtn_manifest, get_vtn_municipio
 from campo_br.catalog.zarc import get_zarc_manifest
 from campo_br.core.citations import AVISO_LEGAL_CAMPO
@@ -132,11 +132,16 @@ MCP_PROMPT_NAMES: tuple[str, ...] = (
     "comparar_funrural_2027",
     "avaliar_reforma_tributaria_rural",
     "checar_zarc_e_risco_climatico",
+    "auditoria-contrato-agrario",
+    "planejamento-pf-vs-pj-2027",
+    "conferencia-romaneio-safra",
 )
 
 MCP_RESOURCE_URIS: tuple[str, ...] = (
     "campo://parametros/vigentes",
     "campo://zarc/manifesto",
+    "campo://sisser/manifesto",
+    "campo://vtn/manifesto",
     "campo://glossario",
 )
 
@@ -547,7 +552,7 @@ def create_mcp_server(
     zarc_cache_dir: Path | None = None,
     zarc_local_dir: Path | None = None,
 ) -> MCPServer:
-    """Constrói e registra 26 tools read-only, 4 prompts e 3 resources no ``MCPServer`` v2."""
+    """Constrói e registra 26 tools read-only, 7 prompts e 5 resources no ``MCPServer`` v2."""
     server = _StrictMCPServer(
         name="campo-br",
         title="campo-br (Ferramentas Rurais BR - Zero-PII)",
@@ -1180,6 +1185,43 @@ def create_mcp_server(
         return json.dumps(payload, ensure_ascii=False, indent=2)
 
     @server.resource(
+        "campo://sisser/manifesto",
+        name="manifesto_sisser_psr",
+        title="Manifesto SISSER/PSR Agregado (MAPA CC-BY)",
+        description=(
+            "Retorna o manifesto real de integridade SHA-256, cobertura de municípios/séries "
+            "e proveniência do resumo agregado SISSER/PSR (sem acesso à rede)."
+        ),
+        mime_type="application/json",
+    )
+    def read_sisser_manifesto() -> str:
+        manifest = get_sisser_manifest()
+        payload = {
+            "manifesto": manifest.model_dump(mode="json"),
+            "aviso_legal": AVISO_LEGAL_CAMPO,
+        }
+        return json.dumps(payload, ensure_ascii=False, indent=2)
+
+    @server.resource(
+        "campo://vtn/manifesto",
+        name="manifesto_vtn_itr",
+        title="Manifesto VTN 2026 de Referência Fiscal (RFB)",
+        description=(
+            "Retorna o manifesto real de integridade SHA-256, cobertura de municípios/UFs "
+            "e aviso legal dos valores referenciais de VTN/ITR (sem acesso à rede)."
+        ),
+        mime_type="application/json",
+    )
+    def read_vtn_manifesto() -> str:
+        manifest = get_vtn_manifest()
+        payload = {
+            "manifesto": manifest.model_dump(mode="json"),
+            "aviso_vtn": VTN_AVISO_PADRAO,
+            "aviso_legal": AVISO_LEGAL_CAMPO,
+        }
+        return json.dumps(payload, ensure_ascii=False, indent=2)
+
+    @server.resource(
         "campo://glossario",
         name="glossario_rural_campo_br",
         title="Glossário Rural Oficial (campo-br)",
@@ -1340,6 +1382,112 @@ def create_mcp_server(
             "por risco (20%/30%/40%), portaria MAPA, recomendação de análise laboratorial AD1-AD6 "
             "e exigências do PROAGRO (Res. CMN nº 5.315/2026).\n"
             "4. Caso o shard estadual esteja ausente, oriente `campo-br dados baixar --uf <UF>`.\n"
+            f"\nAviso obrigatório: {AVISO_LEGAL_CAMPO}"
+        )
+
+    @server.prompt(
+        name="auditoria-contrato-agrario",
+        title="Auditoria de Contrato Agrário (Arrendamento vs. Parceria Rural)",
+        description=(
+            "Roteiro guiado Zero-PII pelo Estatuto da Terra e Decreto nº 59.566/1966: "
+            "tetos de cota-parte, prazo mínimo, notificação de 6 meses e falsa parceria."
+        ),
+    )
+    def auditoria_contrato_agrario(
+        tipo_contrato: str = "parceria",
+        modalidade_parceria: str = "terra_nua",
+        cota_parte_pct: str = "20",
+        data_inicio: str = "2027-01-01",
+    ) -> str:
+        _ensure_zero_pii_prompt_arg("tipo_contrato", tipo_contrato)
+        _ensure_zero_pii_prompt_arg("modalidade_parceria", modalidade_parceria)
+        _ensure_zero_pii_prompt_arg("cota_parte_pct", cota_parte_pct)
+        _ensure_zero_pii_prompt_arg("data_inicio", data_inicio)
+        return (
+            "Conduza uma auditoria educativa e estritamente Zero-PII de contrato agrário "
+            "(NUNCA peça nomes das partes, CPF, CNPJ, matrícula, código CAR, CCIR ou upload de "
+            "minuta contratual):\n"
+            f"- Tipo de contrato: {tipo_contrato}\n"
+            f"- Modalidade de parceria: {modalidade_parceria}\n"
+            f"- Cota-parte pactuada (%): {cota_parte_pct}\n"
+            f"- Data de início (YYYY-MM-DD): {data_inicio}\n\n"
+            "Passos obrigatórios:\n"
+            "1. Execute `analisar_contrato_agrario` com os parâmetros anônimos acima.\n"
+            "2. Verifique teto legal de cota-parte (20/25/30/40/50/75%) ou arrendamento "
+            "(15%/30%), prazo mínimo legal (3/5/7 anos) e data-limite de notificação prévia "
+            "de 6 meses (com geração de lembrete .ics RFC 5545).\n"
+            "3. Sinalize fatores de risco de falsa parceria e compare impacto anual no IRPF "
+            "(aluguel PF vs. atividade rural em parceria legítima).\n"
+            f"\nAviso obrigatório: {AVISO_LEGAL_CAMPO}"
+        )
+
+    @server.prompt(
+        name="planejamento-pf-vs-pj-2027",
+        title="Planejamento Tributário PF vs. PJ Rural 2027",
+        description=(
+            "Compara PF Rural, PJ Lucro Presumido e PJ Lucro Real em 2027 (CBS/IBS, LC 224/2025, "
+            "IRRF 10% sobre dividendos > R$ 50 mil/mês e ponto de equilíbrio)."
+        ),
+    )
+    def planejamento_pf_vs_pj_2027(
+        receita_bruta_anual_brl: str = "2500000",
+        despesas_dedutiveis_anual_brl: str = "1400000",
+        folha_salarial_anual_brl: str = "180000",
+        num_socios: str = "1",
+    ) -> str:
+        _ensure_zero_pii_prompt_arg("receita_bruta_anual_brl", receita_bruta_anual_brl)
+        _ensure_zero_pii_prompt_arg("despesas_dedutiveis_anual_brl", despesas_dedutiveis_anual_brl)
+        _ensure_zero_pii_prompt_arg("folha_salarial_anual_brl", folha_salarial_anual_brl)
+        _ensure_zero_pii_prompt_arg("num_socios", num_socios)
+        return (
+            "Execute um planejamento comparativo PF vs. PJ Rural 2027 mantendo política Zero-PII "
+            "(NUNCA peça CPF, CNPJ, CAEPF, folha nominal, contratos societários ou balancetes):\n"
+            f"- Receita bruta anual estimada (R$): {receita_bruta_anual_brl}\n"
+            f"- Despesas operacionais dedutíveis (R$/ano): {despesas_dedutiveis_anual_brl}\n"
+            f"- Folha salarial de empregados (R$/ano): {folha_salarial_anual_brl}\n"
+            f"- Número de sócios PF: {num_socios}\n\n"
+            "Passos obrigatórios:\n"
+            "1. Leia `campo://parametros/vigentes` e confirme versão `2027-01` (sinalizando "
+            "flags `provisional=true` e acordo STF 21/12/2026).\n"
+            "2. Execute `comparar_pf_vs_pj_rural` com strings decimais exatas.\n"
+            "3. Apresente o ranking de carga total (PF vs. LP vs. LR), o ponto de equilíbrio, "
+            "a atenção à LC nº 224/2025 (> R$ 5M/ano) e à Lei nº 15.270/2025 (dividendos mensais "
+            "> R$ 50.000,00/sócio), destacando custos contábeis omitidos.\n"
+            f"\nAviso obrigatório: {AVISO_LEGAL_CAMPO}"
+        )
+
+    @server.prompt(
+        name="conferencia-romaneio-safra",
+        title="Conferência de Romaneio e Desconto de Grãos na Safra",
+        description=(
+            "Confere descontos de umidade, impureza, avariados e quebra técnica mensal "
+            "(Lei nº 9.972/2000 e INs MAPA) comparando cascata vs. linear e divergência."
+        ),
+    )
+    def conferencia_romaneio_safra(
+        cultura: str = "soja",
+        peso_bruto_kg: str = "35000",
+        umidade_inicial_pct: str = "18.5",
+        impureza_pct: str = "2.0",
+    ) -> str:
+        _ensure_zero_pii_prompt_arg("cultura", cultura)
+        _ensure_zero_pii_prompt_arg("peso_bruto_kg", peso_bruto_kg)
+        _ensure_zero_pii_prompt_arg("umidade_inicial_pct", umidade_inicial_pct)
+        _ensure_zero_pii_prompt_arg("impureza_pct", impureza_pct)
+        return (
+            "Realize a conferência técnica e estritamente Zero-PII do romaneio de grãos "
+            "(NUNCA peça placa de caminhão, nome do motorista, CNPJ da cerealista, número do "
+            "romaneio, NF-e ou nome da fazenda):\n"
+            f"- Cultura: {cultura}\n"
+            f"- Peso bruto na balança (kg): {peso_bruto_kg}\n"
+            f"- Umidade aferida (%): {umidade_inicial_pct}\n"
+            f"- Impureza aferida (%): {impureza_pct}\n\n"
+            "Passos obrigatórios:\n"
+            "1. Execute `conferir_romaneio_graos` com strings decimais exatas.\n"
+            "2. Explique a fórmula oficial de umidade `(Ui - Uf) / (100 - Uf)`, o desconto de "
+            "impureza/avariados e a quebra técnica mensal composta (quando armazenado).\n"
+            "3. Compare o resultado em cascata vs. linear e destaque eventual divergência em kg, "
+            "sacas de 60 kg e R$ (lembrando que não substitui laudo oficial MAPA/INMETRO).\n"
             f"\nAviso obrigatório: {AVISO_LEGAL_CAMPO}"
         )
 
