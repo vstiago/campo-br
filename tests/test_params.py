@@ -568,6 +568,22 @@ def test_strict_decimal_and_immutability() -> None:
     assert ei.descontos.demais_regioes.grupo_b_pct == Decimal("60.00")
     assert ei.provisional is False
 
+    dt = params.delta_t_clima
+    assert dt.delta_t_ideal_min_c == Decimal("2.00")
+    assert dt.delta_t_ideal_max_c == Decimal("8.00")
+    assert dt.delta_t_atencao_max_c == Decimal("10.00")
+    assert dt.vento_ideal_min_kmh == Decimal("3.00")
+    assert dt.vento_ideal_max_kmh == Decimal("10.00")
+    assert dt.vento_atencao_max_kmh == Decimal("15.00")
+    assert dt.chuva_limiar_evitar_mm_h == Decimal("0.10")
+    assert dt.horizonte_horas_padrao == 72
+    assert dt.cache_ttl_segundos == 1800
+    assert dt.stull_temp_min_c == Decimal("-20.00")
+    assert dt.stull_temp_max_c == Decimal("50.00")
+    assert dt.stull_rh_min_pct == Decimal("5.00")
+    assert dt.stull_rh_max_pct == Decimal("99.00")
+    assert dt.provisional is True
+
 
 def _assert_no_floats(node: object) -> None:
     assert not isinstance(node, float), f"JSON não deve conter float: {node!r}"

@@ -25,6 +25,7 @@ from campo_br.models.calendario_campo import CalendarioCampoInput
 from campo_br.models.campo_util import CampoUtilInput
 from campo_br.models.contratos_agrarios import ContratoAgrarioInput
 from campo_br.models.credito_safra import CreditoSafraInput
+from campo_br.models.delta_t_clima import DeltaTClimaInput
 from campo_br.models.energia_irrigacao import EnergiaIrrigacaoInput
 from campo_br.models.funrural import FunruralInput
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput
@@ -865,6 +866,55 @@ def test_energia_irrigacao_zero_pii_guard_parity() -> None:
           safeHit: containsRuralPii(safePayload),
           blockedHits: Object.fromEntries(
             blockedKeys.map((k) => [k, Boolean(containsRuralPii({ [k]: "12345" }))]),
+          ),
+        }));
+        """,
+        {"safePayload": safe_payload, "blockedKeys": list(blocked_keys)},
+    )
+    assert js_res["safeHit"] is None, f"Falso positivo JS: {js_res['safeHit']}"
+    for bad_key in blocked_keys:
+        assert js_res["blockedHits"][bad_key] is True, f"JS não bloqueou chave '{bad_key}'"
+
+
+def test_delta_t_clima_zero_pii_guard_parity() -> None:
+    base = {"temperatura_c": "25", "umidade_relativa_pct": "60", "vento_kmh": "6"}
+    blocked_keys = (
+        "lat",
+        "lon",
+        "lng",
+        "latitude",
+        "longitude",
+        "gps",
+        "ponto_gps",
+        "coordenadas",
+        "defensivo",
+        "receituario_agronomico",
+        "dose_defensivo",
+        "cpf",
+        "codigo_car",
+    )
+    for bad_key in blocked_keys:
+        with pytest.raises(ValidationError):
+            DeltaTClimaInput.model_validate({**base, bad_key: "valor"})
+
+    safe_payload = {
+        "temperatura_c": "25.00",
+        "umidade_relativa_pct": "60.00",
+        "vento_kmh": "6.00",
+        "precipitacao_mm_h": "0.00",
+        "code_muni": "5107925",
+    }
+    assert_no_pii_in_mapping(safe_payload)
+
+    js_res = _run_node_module(
+        """
+        import fs from "node:fs";
+        import { containsRuralPii } from "./web/js/pii.js";
+        const { safePayload, blockedKeys } = JSON.parse(fs.readFileSync(0, "utf8"));
+        console.log(JSON.stringify({
+          safeHit: containsRuralPii(safePayload),
+          blockedHits: Object.fromEntries(
+            blockedKeys.map((k) => [k, Boolean(containsRuralPii({ [k]: "valor" }))]),
           ),
         }));
         """,

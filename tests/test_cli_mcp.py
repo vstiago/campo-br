@@ -516,7 +516,7 @@ def test_mcp_annotations_prompts_and_resources_catalog() -> None:
     async def _run() -> None:
         server = create_mcp_server()
         tools = await server.list_tools()
-        assert len(tools) == 25
+        assert len(tools) == 26
         assert tuple(t.name for t in tools) == MCP_TOOL_NAMES
         for tool in tools:
             assert tool.annotations is not None
@@ -1071,6 +1071,13 @@ def test_mcp_top_level_extra_forbid_all_tools(tmp_path: Path) -> None:
                     "horas_diarias_totais": "8.50",
                 }
             },
+            "calcular_delta_t_clima": {
+                "entrada": {
+                    "temperatura_c": "25",
+                    "umidade_relativa_pct": "60",
+                    "vento_kmh": "6",
+                }
+            },
             "consultar_vtn_municipio": {"entrada": {"code_muni": IBGE_SORRISO_MT}},
             "consultar_sisser_municipio": {"entrada": {"code_muni": IBGE_SORRISO_MT}},
             "consultar_cultivares_zarc": {"entrada": {"cultura": "soja", "uf": "MT"}},
@@ -1611,7 +1618,7 @@ def test_cli_mcp_webmcp_pgpm_pgpaf() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 21
+    assert info["count"] == 22
     assert info["bonus"] == "3332.70"
 
 
@@ -1731,7 +1738,7 @@ def test_cli_mcp_webmcp_contratos_agrarios(tmp_path: Path) -> None:
         check=True,
     )
     info2 = json.loads(proc.stdout)
-    assert info2["count"] == 21
+    assert info2["count"] == 22
     assert info2["excede"] is True
     assert info2["risco"] == "medio"
 
@@ -1829,7 +1836,7 @@ def test_cli_mcp_webmcp_pf_vs_pj_rural() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 21
+    assert info["count"] == 22
     assert info["baseIrpj"] == "488000.00"
     assert info["excedente"] == "1000000.00"
 
@@ -1955,7 +1962,7 @@ def test_cli_mcp_webmcp_renegociacao_credito() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 21
+    assert info["count"] == 22
     assert info["status"] == "elegivel_com_requisitos"
     assert info["economia"] == "9000.00"
 
@@ -2074,7 +2081,7 @@ def test_cli_mcp_webmcp_romaneio_graos() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 21
+    assert info["count"] == 22
     assert info["peso_liquido_kg"] == "27808.18"
     assert info["status"] == "desconto_maior_no_romaneio"
 
@@ -2207,7 +2214,7 @@ def test_cli_mcp_webmcp_pecuaria() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 21
+    assert info["count"] == 22
     assert info["ua_total"] == "82.00"
     assert info["cab_ajust"] == "85.00"
     assert info["aceita"] == "340.00"
@@ -2328,7 +2335,7 @@ def test_cli_mcp_webmcp_campo_util() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 21
+    assert info["count"] == 22
     assert info["nc"] == "2.5000"
     assert info["total"] == "125.0000"
 
@@ -2441,6 +2448,110 @@ def test_energia_irrigacao_cli_mcp_webmcp() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 21
+    assert info["count"] == 22
     assert info["desc"] == "73.00"
     assert info["econ"] == "1288.60"
+
+
+def test_delta_t_clima_cli_mcp_webmcp(monkeypatch: pytest.MonkeyPatch) -> None:
+    runner = CliRunner()
+    res_json = runner.invoke(
+        cli_main,
+        [
+            "delta-t-clima",
+            "--temperatura",
+            "25",
+            "--umidade",
+            "60",
+            "--vento",
+            "6",
+            "--chuva",
+            "0",
+            "--json",
+        ],
+    )
+    assert res_json.exit_code == 0, res_json.output
+    data = json.loads(res_json.output)
+    assert data["delta_t_c"] == "5.50"
+    assert data["classificacao"] == "ideal"
+    assert data["rotulo_classificacao"] == "Ideal"
+
+    res_txt = runner.invoke(
+        cli_main,
+        ["delta-t-clima", "--temperatura", "25", "--umidade", "60", "--vento", "18"],
+    )
+    assert res_txt.exit_code == 0, res_txt.output
+    assert "EVITAR" in res_txt.output
+    assert "14.785/2023" in res_txt.output
+
+    # Modo --online com CAMPO_BR_OFFLINE=1 (100% offline, sem tocar rede)
+    monkeypatch.setenv("CAMPO_BR_OFFLINE", "1")
+    res_online_off = runner.invoke(
+        cli_main,
+        ["delta-t-clima", "--online", "--codigo-ibge", str(IBGE_SORRISO_MT), "--json"],
+    )
+    assert res_online_off.exit_code == 0, res_online_off.output
+    online_data = json.loads(res_online_off.output)
+    assert online_data["status"] == "indisponivel_offline"
+    assert online_data["municipio_nome"] == "Sorriso"
+
+    async def _run_mcp() -> None:
+        server = create_mcp_server()
+        req = CallToolRequestParams(
+            name="calcular_delta_t_clima",
+            arguments={
+                "entrada": {
+                    "temperatura_c": "25",
+                    "umidade_relativa_pct": "60",
+                    "vento_kmh": "6",
+                }
+            },
+        )
+        wire_res = await server._handle_call_tool(None, req)  # type: ignore[arg-type]
+        assert isinstance(wire_res, CallToolResult)
+        assert wire_res.is_error is not True
+        payload = json.loads(wire_res.content[0].text)  # type: ignore[union-attr]
+        assert payload["delta_t_c"] == "5.50"
+        assert payload["classificacao"] == "ideal"
+
+    asyncio.run(_run_mcp())
+
+    node = shutil.which("node")
+    assert node is not None
+    root = Path(__file__).resolve().parent.parent
+    js_check = """
+    import fs from "node:fs";
+    import { registerCampoWebMcpTools } from "./web/js/webmcp.js";
+
+    const registered = new Map();
+    Object.defineProperty(globalThis, "navigator", {
+      value: { modelContext: { registerTool: async (t) => registered.set(t.name, t) } },
+      configurable: true,
+    });
+    const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+    await registerCampoWebMcpTools(params, { byCode: new Map() });
+    const tool = registered.get("calcular_delta_t_clima");
+    if (!tool) throw new Error("calcular_delta_t_clima não registrada no WebMCP");
+    const out = await tool.execute({
+      temperatura_c: "25",
+      umidade_relativa_pct: "60",
+      vento_kmh: "6",
+    });
+    if (!out?.ok) throw new Error("WebMCP retornou ok=false");
+    console.log(JSON.stringify({
+      count: registered.size,
+      dt: out.resultado.delta_t_c,
+      cls: out.resultado.classificacao,
+    }));
+    """
+    proc = subprocess.run(
+        [node, "--input-type=module", "-e", js_check],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    info = json.loads(proc.stdout)
+    assert info["count"] == 22
+    assert info["dt"] == "5.50"
+    assert info["cls"] == "ideal"
