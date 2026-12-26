@@ -537,6 +537,80 @@ function buildPanelRaioX() {
     ]),
   ]);
   form.appendChild(grid);
+
+  const v2Grid = el("div", { className: "form-grid mt-sm" }, [
+    el("div", { className: "field" }, [
+      el("label", { for: "rx-parceria-flag", text: "Possui contrato de parceria rural?" }),
+      el("select", { id: "rx-parceria-flag", name: "tem_contrato_parceria" }, [
+        el("option", { value: "0", text: "Não informar" }),
+        el("option", { value: "1", text: "Sim, avaliar teto e risco" }),
+      ]),
+    ]),
+    el("div", { className: "field" }, [
+      el("label", { for: "rx-cota-parceria", text: "Cota-parte na parceria (%, opcional)" }),
+      el("input", { id: "rx-cota-parceria", name: "cota_parte_parceria_pct", type: "text", placeholder: "Ex.: 25" }),
+    ]),
+    el("div", { className: "field" }, [
+      el("label", { for: "rx-modalidade-parceria", text: "Modalidade da parceria" }),
+      el("select", { id: "rx-modalidade-parceria", name: "modalidade_parceria" }, [
+        el("option", { value: "terra_nua", text: "Terra nua (teto 20%)" }),
+        el("option", { value: "terra_preparada", text: "Terra preparada (teto 25%)" }),
+        el("option", { value: "terra_preparada_moradia", text: "Preparada + moradia (teto 30%)" }),
+        el("option", { value: "conjunto_benfeitorias", text: "Conjunto benfeitorias (teto 40%)" }),
+        el("option", { value: "maquinas_insumos_cria", text: "Máquinas/insumos/cria (teto 50%)" }),
+        el("option", { value: "pecuaria_ultra_extensiva", text: "Pecuária ultra-extensiva (teto 75%)" }),
+      ]),
+    ]),
+    el("div", { className: "field" }, [
+      el("label", { for: "rx-despesas-ded", text: "Despesas dedutíveis anuais (R$, PF/PJ)" }),
+      el("input", { id: "rx-despesas-ded", name: "despesas_dedutiveis_anual_brl", type: "text", placeholder: "Ex.: 650000" }),
+    ]),
+    el("div", { className: "field" }, [
+      el("label", { for: "rx-incluir-pfpj", text: "Forçar comparativo PF vs. PJ Rural?" }),
+      el("select", { id: "rx-incluir-pfpj", name: "incluir_pf_vs_pj" }, [
+        el("option", { value: "0", text: "Somente se informar despesas ou RBA ≥ R$ 1M" }),
+        el("option", { value: "1", text: "Sim, calcular agora" }),
+      ]),
+    ]),
+    el("div", { className: "field" }, [
+      el("label", { for: "rx-saldo-divida", text: "Saldo devedor rural (R$, MCR 2-6-4)" }),
+      el("input", { id: "rx-saldo-divida", name: "saldo_devedor_rural_brl", type: "text", placeholder: "Ex.: 180000" }),
+    ]),
+    el("div", { className: "field" }, [
+      el("label", { for: "rx-taxa-divida", text: "Taxa anual contratada (%, opcional)" }),
+      el("input", { id: "rx-taxa-divida", name: "taxa_contratual_anual_pct", type: "text", placeholder: "Ex.: 8.0" }),
+    ]),
+    el("div", { className: "field" }, [
+      el("label", { for: "rx-area-pastagem", text: "Área de pastagem (ha, pecuária/ITR)" }),
+      el("input", { id: "rx-area-pastagem", name: "area_pastagem_ha", type: "text", placeholder: "Ex.: 120" }),
+    ]),
+    el("div", { className: "field" }, [
+      el("label", { for: "rx-cabecas-eq", text: "Bovinos equivalentes (nº cabeças)" }),
+      el("input", { id: "rx-cabecas-eq", name: "cabecas_bovinas_equivalentes", type: "text", placeholder: "Ex.: 80" }),
+    ]),
+    el("div", { className: "field" }, [
+      el("label", { for: "rx-irr-cv", text: "Potência irrigação (cv, opcional)" }),
+      el("input", { id: "rx-irr-cv", name: "potencia_irrigacao_cv", type: "text", placeholder: "Ex.: 30" }),
+    ]),
+    el("div", { className: "field" }, [
+      el("label", { for: "rx-irr-horas", text: "Horas de irrigação/dia (opcional)" }),
+      el("input", { id: "rx-irr-horas", name: "horas_irrigacao_dia", type: "text", placeholder: "Ex.: 10" }),
+    ]),
+  ]);
+
+  form.appendChild(
+    el("details", { className: "mt-md" }, [
+      el("summary", {
+        text: "Aprofundar diagnóstico (opcional): contratos, PF/PJ, dívida, pecuária e irrigação",
+      }),
+      el("p", {
+        className: "small-muted mt-sm",
+        text: "Todos os campos abaixo são opcionais e permanecem 100% no seu aparelho (sem nomes, CPF, CAR, brinco ou código da conta de luz).",
+      }),
+      v2Grid,
+    ]),
+  );
+
   form.appendChild(
     el("div", { className: "actions-row" }, [
       el("button", { type: "submit", className: "btn-primary", text: "Gerar Raio-X completo" }),
@@ -551,7 +625,11 @@ function buildPanelRaioX() {
     if (!muni) return showPiiError(resultBox, "Selecione um município IBGE válido na lista.");
 
     const fd = new FormData(form);
-    const cultura = String(fd.get("cultura_principal") || "").trim();
+    const optStr = (name) => {
+      const v = String(fd.get(name) || "").trim();
+      return v || null;
+    };
+    const cultura = optStr("cultura_principal");
     let shard = null;
     if (cultura) {
       try {
@@ -569,9 +647,20 @@ function buildPanelRaioX() {
           folha_salarial_anual_brl: String(fd.get("folha_salarial_anual_brl") || "0"),
           perfil_produtor: String(fd.get("perfil_produtor") || "pf_produtor"),
           percentual_renda_agropecuaria_pct: String(fd.get("percentual_renda_agropecuaria_pct") || "100"),
-          cultura_principal: cultura || null,
-          solo: String(fd.get("solo") || "") || null,
+          cultura_principal: cultura,
+          solo: optStr("solo"),
           modo_visao: appState.track,
+          tem_contrato_parceria: String(fd.get("tem_contrato_parceria") || "0") === "1",
+          cota_parte_parceria_pct: optStr("cota_parte_parceria_pct"),
+          modalidade_parceria: String(fd.get("modalidade_parceria") || "terra_nua"),
+          incluir_pf_vs_pj: String(fd.get("incluir_pf_vs_pj") || "0") === "1",
+          despesas_dedutiveis_anual_brl: optStr("despesas_dedutiveis_anual_brl"),
+          saldo_devedor_rural_brl: optStr("saldo_devedor_rural_brl"),
+          taxa_contratual_anual_pct: optStr("taxa_contratual_anual_pct"),
+          area_pastagem_ha: optStr("area_pastagem_ha"),
+          cabecas_bovinas_equivalentes: optStr("cabecas_bovinas_equivalentes"),
+          potencia_irrigacao_cv: optStr("potencia_irrigacao_cv"),
+          horas_irrigacao_dia: optStr("horas_irrigacao_dia"),
         },
         muni,
         appState.params,
@@ -590,6 +679,28 @@ function buildPanelRaioX() {
           makeKpi("Histórico seca S2iD", `${res.historico_climatico.s2id_seca_count} decreto(s)`, `${muni.name}/${muni.uf}`),
         ]),
       );
+      if (Array.isArray(res.modulos_complementares_v2) && res.modulos_complementares_v2.length) {
+        resultBox.appendChild(
+          el("h3", { className: "section-subtitle", text: "Oportunidades e alertas complementares (Raio-X v2)" }),
+        );
+        const v2List = el(
+          "div",
+          { className: "kpi-grid" },
+          res.modulos_complementares_v2.map((op) =>
+            el("div", { className: "kpi-card" }, [
+              el("div", { className: "kpi-label", text: op.modulo }),
+              el("div", { className: "kpi-value", text: op.titulo }),
+              el("p", { className: "small-muted", text: op.resumo }),
+              el("a", {
+                href: op.deeplink,
+                className: "small-muted",
+                text: `Abrir /${op.modulo}/ →`,
+              }),
+            ]),
+          ),
+        );
+        resultBox.appendChild(v2List);
+      }
       resultBox.appendChild(el("h3", { className: "section-subtitle", text: "Alertas priorizados por prazo e severidade" }));
       const alertsEl = makeAlertsList(res.alertas);
       if (alertsEl) resultBox.appendChild(alertsEl);
