@@ -25,6 +25,7 @@ Licença: MIT
 - [Conferência de Romaneio & Desconto de Grãos](https://vstiago.github.io/campo-br/romaneio-graos/): Confira na fila da balança os descontos de umidade, impureza, avariados e quebra técnica mensal em soja, milho, arroz, feijão e trigo, comparando cascata vs. soma linear e o peso líquido em kg, sacas de 60 kg e R$.
 - [Pecuária (Corte & Leite) + Lotação ITR](https://vstiago.github.io/campo-br/pecuaria/): Calcule lotação em UA/ha (Embrapa, 450 kg PV) vs. cabeças ajustadas do ITR (IN SRF nº 256/2002), verifique dispensa regional (1.000/500/200 ha), impacto no GU/alíquota do ITR, arrobas de boi gordo e margem mensal do leite.
 - [Canivete Agronômico Offline](https://vstiago.github.io/campo-br/campo-util/): Calcule necessidade de calagem (IAC e 5ª Aproximação), densidade e gasto de sementes (VC%, kg/ha), calibração física/hidráulica de pulverizador (L/ha, Lei nº 14.785/2023) e conversão de alqueires, tarefas, quadra gaúcha e arrobas.
+- [Energia Elétrica Rural & Irrigação](https://vstiago.github.io/campo-br/energia-irrigacao/): Simule descontos oficiais TUSD+TE de 60% a 90% em 8h30/dia para irrigação e aquicultura (REN ANEEL nº 1.000/2021, art. 186), flexibilização de horários (Portaria MME nº 137/2026), payback de automação e checklist regulatório 2026.
 
 ## Dados públicos e integridade
 - Base municipal offline com 5.573 municípios IBGE (Módulos Fiscais INCRA, Biomas, Amazônia Legal, SUDENE/Semiárido, S2iD/DOU e AdaptaBrasil).
@@ -162,6 +163,13 @@ Descrição: Calcule necessidade de calagem (IAC e 5ª Aproximação), densidade
 Base normativa: Lei nº 14.785/2023 (Receita Agronômica obrigatória para defensivos), Boletim Técnico 100 do IAC, 5ª Aproximação (CFSEMG) e Embrapa Solos.
 - **P:** A calculadora de calibração indica dose de defensivo ou produto comercial? **R:** Não. O cálculo é exclusivamente físico e hidráulico (volume de calda em L/ha, autonomia do tanque e número de viagens). Conforme a Lei nº 14.785/2023, a aplicação de defensivos exige Receita Agronômica por profissional habilitado.
 - **P:** Qual é a diferença entre alqueire paulista, mineiro/goiano, baiano e do norte? **R:** Alqueire paulista = 2,42 ha; mineiro/goiano = 4,84 ha; baiano = 9,68 ha; do norte = 2,7225 ha. Também convertemos tarefas (BA/SE/CE) e quadra gaúcha (87,12 ha), além de kg, arroba (15 kg), saca (60 kg) e tonelada.
+
+### Energia Elétrica Rural & Irrigação
+Rota: https://vstiago.github.io/campo-br/energia-irrigacao/
+Descrição: Simule descontos oficiais TUSD+TE de 60% a 90% em 8h30/dia para irrigação e aquicultura (REN ANEEL nº 1.000/2021, art. 186), flexibilização de horários (Portaria MME nº 137/2026), payback de automação e checklist regulatório 2026.
+Base normativa: REN ANEEL nº 1.000/2021 (arts. 186 e 207), Lei nº 10.438/2002 (art. 25, § 3º), Decreto nº 7.891/2013, Lei nº 15.235/2025, REN ANEEL nº 1.147/2025, Portaria Normativa MME nº 137/2026 e REN ANEEL nº 1.162/2026.
+- **P:** O horário com desconto ainda precisa ser apenas entre 21h30 e 06h00? **R:** Não. Com a Lei nº 15.235/2025, a REN ANEEL nº 1.147/2025 e a Portaria Normativa MME nº 137/2026 (08/06/2026), as 8h30/dia podem ser usadas de forma contínua ou em até 3 períodos (múltiplos de 30 min), fora do pico 17h00–21h30, mediante registro em contrato com a distribuidora.
+- **P:** Carregamento de baterias (BESS) pode receber o desconto de irrigação? **R:** Não. Conforme a REN ANEEL nº 1.162/2026, o carregamento de sistemas de armazenamento de energia em baterias (BESS) não é carga elegível ao benefício.
 
 ## Política de privacidade e aritmética exata
 - Nenhum dado pessoal ou fundiário (CPF, CNPJ, CAR, CCIR, NIRF/CIB, CAF/DAP, matrícula ou coordenadas privadas) é aceito ou transmitido.

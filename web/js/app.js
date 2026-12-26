@@ -44,6 +44,11 @@ import {
   UNIDADES_MASSA,
   calcularCampoUtil,
 } from "./campo-util.js";
+import {
+  REGIAO_LABELS,
+  REGIOES_TARIFARIAS,
+  calcularEnergiaIrrigacao,
+} from "./energia-irrigacao.js";
 import { calcularRaioX, parseSafeDeeplinkHash } from "./raio-x.js";
 import { calcularReformaRural } from "./reforma-rural.js";
 import { avaliarRenegociacaoCredito } from "./renegociacao-credito.js";
@@ -80,6 +85,7 @@ const VALID_TABS = [
   "romaneio-graos",
   "pecuaria",
   "campo-util",
+  "energia-irrigacao",
 ];
 const TAB_LABELS = {
   "raio-x": "Raio-X 60s",
@@ -100,6 +106,7 @@ const TAB_LABELS = {
   "romaneio-graos": "Romaneio de Grãos",
   pecuaria: "Pecuária",
   "campo-util": "Canivete Agronômico",
+  "energia-irrigacao": "Energia & Irrigação",
 };
 const MESES_SIGLA = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
@@ -4051,6 +4058,281 @@ function buildPanelCampoUtil() {
   return el("section", { id: "panel-campo-util" }, [form, resultBox]);
 }
 
+function buildPanelEnergiaIrrigacao() {
+  const resultBox = el("div", { className: "result-region", "aria-live": "polite" });
+
+  const makeDecInput = (id, name, label, value = "", placeholder = "") =>
+    el("div", { className: "field" }, [
+      el("label", { for: id, text: label }),
+      el("input", {
+        id,
+        name,
+        type: "text",
+        inputmode: "decimal",
+        value,
+        placeholder,
+      }),
+    ]);
+
+  const makeCheck = (id, name, label, checked = false) =>
+    el("label", { className: "checkbox-row", for: id }, [
+      el("input", { id, name, type: "checkbox", checked }),
+      el("span", { text: label }),
+    ]);
+
+  const form = el("form", { className: "card form-card" }, [
+    el("h3", { text: "Energia Elétrica Rural & Irrigação (REN ANEEL nº 1.000/2021)" }),
+    el("p", { className: "small-muted" }, [
+      "Simule o desconto oficial sobre TUSD + TE para ",
+      el("strong", { text: "8h30/dia" }),
+      " em irrigação e aquicultura. Não informe número de unidade consumidora, instalação, medidor ou fatura PDF.",
+    ]),
+    el("div", { className: "form-grid mt-md" }, [
+      makeDecInput("ei-potencia", "potencia_valor", "Potência do motor/bomba", "10", "Ex.: 10"),
+      el("div", { className: "field" }, [
+        el("label", { for: "ei-unidade", text: "Unidade da potência" }),
+        el("select", { id: "ei-unidade", name: "unidade_potencia" }, [
+          el("option", { value: "cv", text: "cv (1 cv = 0,7355 kW)", selected: true }),
+          el("option", { value: "kw", text: "kW" }),
+        ]),
+      ]),
+      makeDecInput(
+        "ei-rendimento",
+        "rendimento_motor_pct",
+        "Rendimento do motor (%)",
+        "85,00",
+        "Ex.: 85,00 (padrão 100%)",
+      ),
+      makeDecInput(
+        "ei-horas-dia",
+        "horas_diarias_totais",
+        "Horas totais por dia",
+        "10,00",
+        "Ex.: 10,00",
+      ),
+      makeDecInput(
+        "ei-horas-ben",
+        "horas_diarias_beneficio",
+        "Horas/dia no horário especial (opcional)",
+        "",
+        "Vazio = até 8,50 h/dia",
+      ),
+      el("div", { className: "field" }, [
+        el("label", { for: "ei-dias", text: "Dias de operação no mês" }),
+        el("input", {
+          id: "ei-dias",
+          name: "dias_mes",
+          type: "number",
+          min: "1",
+          max: "31",
+          step: "1",
+          value: "30",
+        }),
+      ]),
+      makeDecInput(
+        "ei-tarifa",
+        "tarifa_brl_kwh",
+        "Tarifa cheia R$/kWh sem desconto (opcional)",
+        "",
+        "Vazio = mediana ilustrativa R$ 0,80",
+      ),
+      el("div", { className: "field" }, [
+        el("label", { for: "ei-atividade", text: "Atividade" }),
+        el("select", { id: "ei-atividade", name: "atividade" }, [
+          el("option", { value: "irrigacao", text: "Irrigação", selected: true }),
+          el("option", { value: "aquicultura", text: "Aquicultura" }),
+        ]),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "ei-regiao", text: "Região tarifária (art. 186)" }),
+        el(
+          "select",
+          { id: "ei-regiao", name: "regiao_tarifaria" },
+          REGIOES_TARIFARIAS.map((key) =>
+            el("option", {
+              value: key,
+              text: REGIAO_LABELS[key],
+              selected: key === "demais_regioes",
+            }),
+          ),
+        ),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "ei-grupo", text: "Grupo tarifário" }),
+        el("select", { id: "ei-grupo", name: "grupo_tarifario" }, [
+          el("option", { value: "grupo_b", text: "Grupo B (baixa tensão)", selected: true }),
+          el("option", { value: "grupo_a", text: "Grupo A (alta/média tensão)" }),
+        ]),
+      ]),
+      makeDecInput(
+        "ei-investimento",
+        "investimento_automacao_brl",
+        "Investimento em timer/automação (R$, opcional)",
+        "",
+        "Ex.: 2500,00",
+      ),
+    ]),
+    el("div", { className: "form-grid mt-md" }, [
+      makeCheck("ei-classe-rural", "classe_rural_ativa", "Subclasse rural ativa (B2 / Grupo A Rural)"),
+      makeCheck("ei-licenca", "possui_licenca_ambiental", "Possui licença ambiental vigente"),
+      makeCheck("ei-outorga", "possui_outorga_agua", "Possui outorga de uso da água vigente"),
+      makeCheck("ei-dispensa", "dispensa_licenca_ou_outorga", "Possui dispensa legal de licença/outorga"),
+      makeCheck(
+        "ei-medicao",
+        "medicao_separada_ou_programada",
+        "Medição separada/programada com horários registrados em contrato",
+      ),
+      makeCheck(
+        "ei-bess",
+        "inclui_carregamento_bateria_bess",
+        "Circuito inclui carregamento de baterias (BESS)",
+      ),
+    ]),
+    el("div", { className: "form-actions mt-md" }, [
+      el("button", { type: "submit", className: "btn btn-primary", text: "Simular economia" }),
+    ]),
+  ]);
+
+  const STATUS_BADGE = {
+    ok: { cls: "badge", label: "OK" },
+    pendente: { cls: "badge badge-warn", label: "Pendente" },
+    atencao: { cls: "badge badge-info", label: "Atenção" },
+    bloqueante: { cls: "badge badge-danger", label: "Bloqueante" },
+  };
+
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    clear(resultBox);
+    try {
+      const fd = new FormData(form);
+      const optStr = (key) => {
+        const raw = String(fd.get(key) ?? "").trim();
+        return raw ? raw.replace(",", ".") : null;
+      };
+      const diasRaw = String(fd.get("dias_mes") ?? "30").trim();
+      const diasNum = /^\d+$/.test(diasRaw) ? Number.parseInt(diasRaw, 10) : diasRaw;
+
+      const payload = {
+        potencia_valor: optStr("potencia_valor"),
+        unidade_potencia: String(fd.get("unidade_potencia") || "cv"),
+        rendimento_motor_pct: optStr("rendimento_motor_pct") ?? "100.00",
+        horas_diarias_totais: optStr("horas_diarias_totais"),
+        horas_diarias_beneficio: optStr("horas_diarias_beneficio"),
+        dias_mes: diasNum,
+        tarifa_brl_kwh: optStr("tarifa_brl_kwh"),
+        atividade: String(fd.get("atividade") || "irrigacao"),
+        regiao_tarifaria: String(fd.get("regiao_tarifaria") || "demais_regioes"),
+        grupo_tarifario: String(fd.get("grupo_tarifario") || "grupo_b"),
+        investimento_automacao_brl: optStr("investimento_automacao_brl"),
+        classe_rural_ativa: Boolean(fd.get("classe_rural_ativa")),
+        possui_licenca_ambiental: Boolean(fd.get("possui_licenca_ambiental")),
+        possui_outorga_agua: Boolean(fd.get("possui_outorga_agua")),
+        dispensa_licenca_ou_outorga: Boolean(fd.get("dispensa_licenca_ou_outorga")),
+        medicao_separada_ou_programada: Boolean(fd.get("medicao_separada_ou_programada")),
+        inclui_carregamento_bateria_bess: Boolean(fd.get("inclui_carregamento_bateria_bess")),
+      };
+
+      const res = calcularEnergiaIrrigacao(payload, appState.params, appState.version);
+      const card = el("div", { className: "result-card mt-md" }, [
+        el("div", { className: "result-header" }, [
+          el("h3", { text: "Resultado — Energia Elétrica Rural & Irrigação" }),
+          el("span", {
+            className: "badge badge-info",
+            text: `Desconto ${fmtPctBr(res.desconto_pct)} · Base ${res.versao_parametros}`,
+          }),
+        ]),
+        el("div", { className: "kpi-grid mt-sm" }, [
+          makeKpi(
+            "Economia mensal",
+            rFormatBrl(res.economia_mensal_brl),
+            `${fmtPctBr(res.desconto_pct)} sobre ${res.consumo_mensal_beneficio_kwh.replace(".", ",")} kWh`,
+            true,
+          ),
+          makeKpi(
+            "Economia anual",
+            rFormatBrl(res.economia_anual_brl),
+            "12 meses de operação igual",
+            true,
+          ),
+          makeKpi(
+            "Custo mensal com benefício",
+            rFormatBrl(res.custo_com_beneficio_mensal_brl),
+            `Sem benefício: ${rFormatBrl(res.custo_sem_beneficio_mensal_brl)}`,
+          ),
+          makeKpi(
+            "Potência elétrica da rede",
+            `${res.potencia_eletrica_kw.replace(".", ",")} kW`,
+            `Mecânica ${res.potencia_mecanica_kw.replace(".", ",")} kW · η ${res.rendimento_motor_pct.replace(".", ",")}%`,
+          ),
+          makeKpi(
+            "Horas com benefício / dia",
+            `${res.horas_beneficio_aplicadas.replace(".", ",")} h/dia`,
+            `Teto legal ${res.horas_beneficio_limite_legal.replace(".", ",")} h · fora ${res.horas_fora_beneficio.replace(".", ",")} h`,
+          ),
+          makeKpi(
+            "Payback simples (automação)",
+            res.payback_simples_meses !== null
+              ? `${res.payback_simples_meses.replace(".", ",")} meses`
+              : "—",
+            res.investimento_automacao_brl !== null
+              ? `Investimento: ${rFormatBrl(res.investimento_automacao_brl)}`
+              : "Informe o investimento opcional",
+          ),
+        ]),
+        el("p", { className: "small-muted mt-sm", text: res.nota_formula }),
+        el("p", { className: "small-muted mt-sm", text: res.nota_extincao_b2_rural }),
+      ]);
+
+      card.appendChild(el("h4", { className: "mt-md", text: "Checklist de enquadramento e manutenção" }));
+      const checkBody = el("tbody");
+      for (const item of res.checklist_enquadramento) {
+        const meta = STATUS_BADGE[item.status] || STATUS_BADGE.atencao;
+        checkBody.appendChild(
+          el("tr", {}, [
+            el("td", {}, [el("span", { className: meta.cls, text: meta.label })]),
+            el("td", {}, [
+              el("strong", { text: item.titulo }),
+              el("p", { className: "small-muted", text: `${item.detalhe} (${item.base_legal})` }),
+            ]),
+          ]),
+        );
+      }
+      card.appendChild(
+        el("table", { className: "data-table mt-sm" }, [
+          el("thead", {}, [el("tr", {}, [el("th", { text: "Status" }), el("th", { text: "Requisito / Orientação" })])]),
+          checkBody,
+        ]),
+      );
+
+      const alertsEl = makeAlertsList(res.alertas);
+      if (alertsEl) card.appendChild(alertsEl);
+      card.appendChild(el("p", { className: "small-muted mt-sm", text: res.aviso_legal }));
+      const cits = makeCitationsBlock(res.citacoes);
+      if (cits) card.appendChild(cits);
+      resultBox.appendChild(card);
+    } catch (err) {
+      const msg = String(err?.message || err);
+      if (
+        /privacidade|não é permitido|detectad[oa]s? no texto|inscrição|unidade_consumidora|numero_uc|codigo_uc|instalacao|medidor|fatura_pdf|conta_luz_pdf|\b(?:CPF|CNPJ|CAR|CCIR|NIRF|CIB|CAF|DAP|coordenadas)\b/i.test(
+          msg,
+        )
+      ) {
+        showPiiError(resultBox, msg);
+      } else {
+        clear(resultBox);
+        resultBox.appendChild(
+          el("div", { className: "alert-box is-warning", role: "alert" }, [
+            el("strong", { text: "Verifique os dados informados: " }),
+            msg,
+          ]),
+        );
+      }
+    }
+  });
+
+  return el("section", { id: "panel-energia-irrigacao" }, [form, resultBox]);
+}
+
 function switchTab(tabId) {
   const target = VALID_TABS.includes(tabId) ? tabId : "raio-x";
   appState.activeTab = target;
@@ -4079,6 +4361,7 @@ function switchTab(tabId) {
   else if (target === "romaneio-graos") host.appendChild(buildPanelRomaneioGraos());
   else if (target === "pecuaria") host.appendChild(buildPanelPecuaria());
   else if (target === "campo-util") host.appendChild(buildPanelCampoUtil());
+  else if (target === "energia-irrigacao") host.appendChild(buildPanelEnergiaIrrigacao());
 }
 
 function syncTrackButtons() {
