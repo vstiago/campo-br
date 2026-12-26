@@ -344,3 +344,142 @@ def test_consultar_previsao_delta_t_online_mocked_ok_and_errors(
     )
     assert env_off.status == "indisponivel_offline"
     assert "CAMPO_BR_OFFLINE" in env_off.mensagem
+
+
+def test_open_meteo_ignores_none_and_non_string_timestamps() -> None:
+    payload = json.dumps(
+        {
+            "hourly": {
+                "time": [None, 123, "   ", "2026-12-26T10:00"],
+                "temperature_2m": [20.0, 21.0, 22.0, 23.0],
+                "relative_humidity_2m": [60, 60, 60, 60],
+                "wind_speed_10m": [5.0, 5.0, 5.0, 5.0],
+                "precipitation": [0.0, 0.0, 0.0, 0.0],
+            }
+        }
+    ).encode("utf-8")
+    resp = consultar_previsao_delta_t_online(
+        IBGE_SORRISO_MT,
+        competencia="2026-12",
+        http_opener=_make_opener(payload),
+    )
+    assert resp.status == "ok"
+    assert resp.serie is not None
+    assert resp.serie.total_horas == 1
+    assert [p.time for p in resp.serie.horas] == ["2026-12-26T10:00"]
+
+
+def test_js_fetch_cap_cache_order_empty_precip_and_app_scope() -> None:
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    node = shutil.which("node")
+    assert node is not None
+    root = Path(__file__).resolve().parent.parent
+    script = r"""
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import {
+  calcularDeltaTClima,
+  fetchOpenMeteoDeltaT72h,
+} from "./web/js/delta-t-clima.js";
+
+const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+const muni = {
+  code_muni: 5107925,
+  name: "Sorriso",
+  uf: "MT",
+  centroid_lat: -12.6681,
+  centroid_lon: -55.7229,
+};
+
+// 1) Rejeita string vazia em precipitacao_mm_h (alinhado ao Python)
+assert.throws(() => calcularDeltaTClima({
+  temperatura_c: "24",
+  umidade_relativa_pct: "55",
+  vento_kmh: "6",
+  precipitacao_mm_h: "",
+}, params, "2026-12"));
+
+// 2) Mock localStorage
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+};
+
+// 3) Payload inválido (T=65) NÃO deve envenenar o cache
+let capturedUrl = "";
+let capturedOpts = null;
+globalThis.fetch = async (url, opts) => {
+  capturedUrl = String(url);
+  capturedOpts = opts;
+  const body = JSON.stringify({
+    hourly: {
+      time: [null, "2026-12-26T10:00"],
+      temperature_2m: [20, 65],
+      relative_humidity_2m: [60, 60],
+      wind_speed_10m: [5, 5],
+      precipitation: [0, 0],
+    },
+  });
+  return {
+    ok: true,
+    status: 200,
+    headers: { get: () => String(Buffer.byteLength(body)) },
+    arrayBuffer: async () => Buffer.from(body),
+  };
+};
+await assert.rejects(
+  () => fetchOpenMeteoDeltaT72h(muni, params, "2026-12"),
+  /temperature_2m/,
+);
+assert.ok(capturedUrl.includes("wind_speed_unit=kmh"));
+assert.equal(capturedOpts?.redirect, "error");
+assert.equal(store.size, 0, "payload inválido não pode ser gravado no cache");
+
+// 4) Payload acima de 256 KiB via Content-Length ou body é rejeitado
+globalThis.fetch = async () => ({
+  ok: true,
+  status: 200,
+  headers: { get: () => "300000" },
+  arrayBuffer: async () => { throw new Error("não deveria ler body acima de 256 KiB"); },
+});
+await assert.rejects(
+  () => fetchOpenMeteoDeltaT72h(muni, params, "2026-12"),
+  /limite/,
+);
+assert.equal(store.size, 0);
+
+globalThis.fetch = async () => ({
+  ok: true,
+  status: 200,
+  headers: { get: () => null },
+  arrayBuffer: async () => Buffer.alloc(300000, 120),
+});
+await assert.rejects(
+  () => fetchOpenMeteoDeltaT72h(muni, params, "2026-12"),
+  /limite/,
+);
+assert.equal(store.size, 0);
+
+// 5) Smoke check: makeDecInput promovido para escopo de módulo e guardFormTextInputs presente
+const appSrc = fs.readFileSync("./web/js/app.js", "utf8");
+assert.match(appSrc, /\nfunction makeDecInput\(/);
+const matches = appSrc.match(/makeDecInput\s*=/g) || [];
+assert.equal(matches.length, 0, "não deve restar makeDecInput local duplicado");
+const dtStart = appSrc.indexOf("function buildPanelDeltaTClima()");
+assert.ok(dtStart > 0);
+const dtBody = appSrc.slice(dtStart, dtStart + 4000);
+assert.ok(dtBody.includes("guardFormTextInputs(form)"));
+"""
+    proc = subprocess.run(
+        [node, "--input-type=module", "-e", script],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"stderr:\n{proc.stderr}\nstdout:\n{proc.stdout}"

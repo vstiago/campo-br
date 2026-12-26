@@ -34,7 +34,57 @@ export const AVISO_LEGAL_DELTA_T_CLIMA =
 
 const OPEN_METEO_HOST = "api.open-meteo.com";
 const OPEN_METEO_ENDPOINT = `https://${OPEN_METEO_HOST}/v1/forecast`;
+const MAX_OPEN_METEO_BYTES = 262144;
 const CACHE_KEY_PREFIX = "campo-br:delta-t-72h:";
+
+async function readResponseJsonWithLimit(resp, maxBytes = MAX_OPEN_METEO_BYTES) {
+  const clHeader = resp.headers?.get?.("content-length");
+  if (clHeader != null && String(clHeader).trim() !== "") {
+    const clVal = Number.parseInt(String(clHeader).trim(), 10);
+    if (Number.isFinite(clVal) && clVal > maxBytes) {
+      throw new Error(`Resposta do Open-Meteo excedeu o limite seguro de ${maxBytes} bytes.`);
+    }
+  }
+  let text = "";
+  if (resp.body && typeof resp.body.getReader === "function") {
+    const reader = resp.body.getReader();
+    const chunks = [];
+    let totalBytes = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
+      totalBytes += chunk.byteLength;
+      if (totalBytes > maxBytes) {
+        if (typeof reader.cancel === "function") {
+          await reader.cancel().catch(() => {});
+        }
+        throw new Error(`Resposta do Open-Meteo excedeu o limite seguro de ${maxBytes} bytes.`);
+      }
+      chunks.push(chunk);
+    }
+    const merged = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      merged.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    text = new TextDecoder("utf-8", { fatal: false }).decode(merged);
+  } else if (typeof resp.arrayBuffer === "function") {
+    const buf = await resp.arrayBuffer();
+    if (buf.byteLength > maxBytes) {
+      throw new Error(`Resposta do Open-Meteo excedeu o limite seguro de ${maxBytes} bytes.`);
+    }
+    text = new TextDecoder("utf-8", { fatal: false }).decode(new Uint8Array(buf));
+  } else {
+    text = await resp.text();
+    const byteLen = new TextEncoder().encode(text).byteLength;
+    if (byteLen > maxBytes) {
+      throw new Error(`Resposta do Open-Meteo excedeu o limite seguro de ${maxBytes} bytes.`);
+    }
+  }
+  return JSON.parse(text);
+}
 
 const ROTULOS = Object.freeze({
   ideal: "Ideal",
@@ -306,9 +356,7 @@ export function calcularDeltaTClima(input, paramsPayload, versionOrDate = null) 
   });
   const ventoRat = parseStrictRat(input.vento_kmh, "vento_kmh", { min: "0", max: "150" });
   const chuvaRaw =
-    input.precipitacao_mm_h === undefined ||
-    input.precipitacao_mm_h === null ||
-    input.precipitacao_mm_h === ""
+    input.precipitacao_mm_h === undefined || input.precipitacao_mm_h === null
       ? "0"
       : input.precipitacao_mm_h;
   const chuvaRat = parseStrictRat(chuvaRaw, "precipitacao_mm_h", { min: "0", max: "500" });
@@ -419,9 +467,7 @@ export function classificarSerieDeltaT(pontosOrSerie, paramsPayload, versionOrDa
     });
     const ventoRat = parseStrictRat(pt.wind_speed_10m, "wind_speed_10m", { min: "0", max: "150" });
     const chuvaRaw =
-      pt.precipitation === undefined || pt.precipitation === null || pt.precipitation === ""
-        ? "0"
-        : pt.precipitation;
+      pt.precipitation === undefined || pt.precipitation === null ? "0" : pt.precipitation;
     const chuvaRat = parseStrictRat(chuvaRaw, "precipitation", { min: "0", max: "500" });
 
     const res = classificarPonto(tRat, rhRat, ventoRat, chuvaRat, dp);
@@ -623,7 +669,7 @@ export async function fetchOpenMeteoDeltaT72h(muni, paramsPayload, versionOrDate
     if (!resp.ok) {
       throw new Error(`Open-Meteo retornou HTTP ${resp.status}.`);
     }
-    const data = await resp.json();
+    const data = await readResponseJsonWithLimit(resp);
     const hourly = data?.hourly;
     const times = hourly?.time;
     const temps = hourly?.temperature_2m;
@@ -643,7 +689,8 @@ export async function fetchOpenMeteoDeltaT72h(muni, paramsPayload, versionOrDate
     const total = Math.min(times.length, temps.length, rhs.length, winds.length, precips.length, horizonte);
     const pontos = [];
     for (let i = 0; i < total; i += 1) {
-      const tStr = String(times[i] ?? "").trim();
+      if (typeof times[i] !== "string") continue;
+      const tStr = times[i].trim();
       if (!tStr) continue;
       if (temps[i] == null || rhs[i] == null || winds[i] == null || precips[i] == null) continue;
       pontos.push({
@@ -658,12 +705,12 @@ export async function fetchOpenMeteoDeltaT72h(muni, paramsPayload, versionOrDate
       throw new Error("Nenhum ponto horário válido retornado pelo Open-Meteo.");
     }
 
-    writeCachedForecast(cacheKey, pontos);
     const serie = classificarSerieDeltaT(
       { pontos, code_muni: codeMuni, fonte },
       paramsPayload,
       versionOrDate,
     );
+    writeCachedForecast(cacheKey, pontos);
     serie.municipio_nome = muni.name || null;
     serie.municipio_uf = muni.uf || null;
     return {

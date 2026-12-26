@@ -3733,21 +3733,22 @@ function buildPanelPecuaria() {
   return el("section", { id: "panel-pecuaria" }, [form, resultBox]);
 }
 
+function makeDecInput(id, name, label, value = "", placeholder = "") {
+  return el("div", { className: "field" }, [
+    el("label", { for: id, text: label }),
+    el("input", {
+      id,
+      name,
+      type: "text",
+      inputmode: "decimal",
+      value,
+      placeholder,
+    }),
+  ]);
+}
+
 function buildPanelCampoUtil() {
   const resultBox = el("div", { className: "result-region", "aria-live": "polite" });
-
-  const makeDecInput = (id, name, label, value = "", placeholder = "") =>
-    el("div", { className: "field" }, [
-      el("label", { for: id, text: label }),
-      el("input", {
-        id,
-        name,
-        type: "text",
-        inputmode: "decimal",
-        value,
-        placeholder,
-      }),
-    ]);
 
   const calMetodoSelect = el("select", { id: "cu-cal-metodo", name: "cal_metodo" }, [
     el("option", { value: "saturacao_bases", text: "Saturação por bases (V1 → V2, IAC)" }),
@@ -4067,19 +4068,6 @@ function buildPanelCampoUtil() {
 
 function buildPanelEnergiaIrrigacao() {
   const resultBox = el("div", { className: "result-region", "aria-live": "polite" });
-
-  const makeDecInput = (id, name, label, value = "", placeholder = "") =>
-    el("div", { className: "field" }, [
-      el("label", { for: id, text: label }),
-      el("input", {
-        id,
-        name,
-        type: "text",
-        inputmode: "decimal",
-        value,
-        placeholder,
-      }),
-    ]);
 
   const makeCheck = (id, name, label, checked = false) =>
     el("label", { className: "checkbox-row", for: id }, [
@@ -4426,6 +4414,7 @@ function buildPanelDeltaTClima() {
     ev.preventDefault();
     clear(resultBox);
     try {
+      guardFormTextInputs(form);
       const fd = new FormData(form);
       const valOrNull = (key) => {
         const raw = String(fd.get(key) ?? "").trim();

@@ -637,7 +637,9 @@ def consultar_previsao_delta_t_online(
 
         pontos: list[DeltaTHoraInput] = []
         for idx in range(n_total):
-            t_str = str(times[idx]).strip()
+            if not isinstance(times[idx], str):
+                continue
+            t_str = times[idx].strip()
             if not t_str:
                 continue
             if any(x is None for x in (temps[idx], rhs[idx], winds[idx], precips[idx])):

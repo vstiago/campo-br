@@ -675,6 +675,7 @@ def test_pf_vs_pj_rural_html_citizen_language() -> None:
         "web/romaneio-graos/index.html",
         "web/pecuaria/index.html",
         "web/campo-util/index.html",
+        "web/delta-t-clima/index.html",
     ):
         html = (root / rel).read_text(encoding="utf-8")
         assert "Zero-PII" not in html, f"Jargão técnico 'Zero-PII' visível em {rel}"
