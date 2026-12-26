@@ -77,6 +77,29 @@ function fmtPtBr(decimalStr) {
   return String(decimalStr).replace(".", ",");
 }
 
+function fmtHorasExact(r) {
+  let den = r.d;
+  let c2 = 0;
+  let c5 = 0;
+  while (den % 2n === 0n) {
+    den /= 2n;
+    c2 += 1;
+  }
+  while (den % 5n === 0n) {
+    den /= 5n;
+    c5 += 1;
+  }
+  const scale = Math.max(c2, c5);
+  const mult = 2n ** BigInt(scale - c2) * 5n ** BigInt(scale - c5);
+  const intVal = r.n * mult;
+  if (scale === 0) return `${intVal.toString()},00`;
+  const digits = intVal.toString().padStart(scale + 1, "0");
+  const intPart = digits.slice(0, -scale);
+  let fracPart = digits.slice(-scale).replace(/0+$/, "");
+  if (fracPart.length < 2) fracPart = fracPart.padEnd(2, "0");
+  return `${intPart},${fracPart}`;
+}
+
 function parseStrictRat(raw, fieldName, { min = null, max = null, gt = null, le = null } = {}) {
   if (raw === null || raw === undefined || raw === "") {
     throw new Error(`Campo '${fieldName}' é obrigatório.`);
@@ -387,7 +410,7 @@ export function calcularEnergiaIrrigacao(input, paramsPayload, competenciaOverri
   }
   if (tetoExcedido) {
     alertas.push(
-      `As horas solicitadas no horário especial (${fmtPtBr(rFixed(horasSolicitadas, 2))} h/dia) ` +
+      `As horas solicitadas no horário especial (${fmtHorasExact(horasSolicitadas)} h/dia) ` +
         `excedem o teto legal de ${fmtPtBr(rFixed(limiteDiario, 2))} h/dia (8h30/dia). ` +
         "O desconto foi aplicado até o limite legal; o excedente foi calculado na tarifa cheia.",
     );
@@ -416,6 +439,11 @@ export function calcularEnergiaIrrigacao(input, paramsPayload, competenciaOverri
             "estimada é R$ 0,00.",
         );
       }
+    } else {
+      alertas.push(
+        "Investimento de automação/adequação informado é zero (R$ 0,00); " +
+          "payback simples não aplicável.",
+      );
     }
   }
 

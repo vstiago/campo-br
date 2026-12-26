@@ -3151,6 +3151,36 @@ def test_parity_energia_irrigacao_full_output() -> None:
             "investimento_automacao_brl": "500.00",
             "competencia": "2026-12",
         },
+        {
+            "potencia_valor": "10",
+            "unidade_potencia": "kw",
+            "horas_diarias_totais": "10",
+            "horas_diarias_beneficio": "8.5001",
+            "tarifa_brl_kwh": "1.00",
+            "investimento_automacao_brl": "0",
+            "competencia": "2027-01",
+        },
+        {
+            "potencia_valor": "100000",
+            "unidade_potencia": "cv",
+            "rendimento_motor_pct": "1",
+            "horas_diarias_totais": "24",
+            "horas_diarias_beneficio": "8.50",
+            "dias_mes": 31,
+            "tarifa_brl_kwh": "20",
+            "regiao_tarifaria": "nordeste_mg_poligono",
+            "grupo_tarifario": "grupo_a",
+            "investimento_automacao_brl": "0.004",
+            "competencia": "2027-01",
+        },
+        {
+            "potencia_valor": "10",
+            "unidade_potencia": "kw",
+            "horas_diarias_totais": "8.50",
+            "tarifa_brl_kwh": "1.00",
+            "investimento_automacao_brl": "0.005",
+            "competencia": "2027-01",
+        },
     ]
     js_outputs = _run_node(
         """

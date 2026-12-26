@@ -127,6 +127,38 @@ def test_tarifa_zero_e_payback_nao_aplicavel() -> None:
     assert any("payback simples" in a for a in res.alertas)
 
 
+def test_investimento_zero_e_horas_exatas_no_alerta() -> None:
+    inp_zero = EnergiaIrrigacaoInput.model_validate(
+        {
+            "potencia_valor": "10",
+            "unidade_potencia": "kw",
+            "horas_diarias_totais": "10",
+            "horas_diarias_beneficio": "8.5001",
+            "tarifa_brl_kwh": "1.00",
+            "investimento_automacao_brl": "0",
+        }
+    )
+    res_zero = calcular_energia_irrigacao(inp_zero)
+    assert res_zero.investimento_automacao_brl == Decimal("0.00")
+    assert res_zero.payback_simples_meses is None
+    assert any("informado é zero (R$ 0,00)" in a for a in res_zero.alertas)
+    assert any("8,5001 h/dia" in a and "8,50 h/dia" in a for a in res_zero.alertas)
+
+    inp_sub = EnergiaIrrigacaoInput.model_validate(
+        {
+            "potencia_valor": "10",
+            "unidade_potencia": "kw",
+            "horas_diarias_totais": "8",
+            "tarifa_brl_kwh": "1.00",
+            "investimento_automacao_brl": "0.004",
+        }
+    )
+    res_sub = calcular_energia_irrigacao(inp_sub)
+    assert res_sub.investimento_automacao_brl == Decimal("0.00")
+    assert res_sub.payback_simples_meses is None
+    assert any("informado é zero (R$ 0,00)" in a for a in res_sub.alertas)
+
+
 def test_checklist_bess_dispensa_e_citacoes_2026() -> None:
     inp = EnergiaIrrigacaoInput.model_validate(
         {

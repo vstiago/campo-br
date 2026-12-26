@@ -4207,7 +4207,7 @@ function buildPanelEnergiaIrrigacao() {
       const fd = new FormData(form);
       const optStr = (key) => {
         const raw = String(fd.get(key) ?? "").trim();
-        return raw ? raw.replace(",", ".") : null;
+        return raw || null;
       };
       const diasRaw = String(fd.get("dias_mes") ?? "30").trim();
       const diasNum = /^\d+$/.test(diasRaw) ? Number.parseInt(diasRaw, 10) : diasRaw;
@@ -4238,14 +4238,14 @@ function buildPanelEnergiaIrrigacao() {
           el("h3", { text: "Resultado — Energia Elétrica Rural & Irrigação" }),
           el("span", {
             className: "badge badge-info",
-            text: `Desconto ${fmtPctBr(res.desconto_pct)} · Base ${res.versao_parametros}`,
+            text: `Desconto ${fmtPctBr(res.desconto_pct)}% · Base ${res.versao_parametros}`,
           }),
         ]),
         el("div", { className: "kpi-grid mt-sm" }, [
           makeKpi(
             "Economia mensal",
             rFormatBrl(res.economia_mensal_brl),
-            `${fmtPctBr(res.desconto_pct)} sobre ${res.consumo_mensal_beneficio_kwh.replace(".", ",")} kWh`,
+            `${fmtPctBr(res.desconto_pct)}% sobre ${res.consumo_mensal_beneficio_kwh.replace(".", ",")} kWh`,
             true,
           ),
           makeKpi(

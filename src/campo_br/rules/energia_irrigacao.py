@@ -49,6 +49,17 @@ def _fmt_ptbr(value: Decimal) -> str:
     return format(value, "f").replace(".", ",")
 
 
+def _fmt_horas_exact(value: Decimal) -> str:
+    txt = format(value, "f")
+    if "." not in txt:
+        return f"{txt},00"
+    int_p, frac_p = txt.split(".", 1)
+    frac_p = frac_p.rstrip("0")
+    if len(frac_p) < 2:
+        frac_p = frac_p.ljust(2, "0")
+    return f"{int_p},{frac_p}"
+
+
 def _build_citations(ep: EnergiaIrrigacaoParams) -> list[LegalCitation]:
     return [
         LegalCitation(
@@ -255,7 +266,8 @@ def calcular_energia_irrigacao(
             "(editável). Informe a tarifa cheia da sua distribuidora para estimativa personalizada."
         )
     if teto_excedido:
-        sol_txt = _fmt_ptbr(_round_half_up_frac(horas_solicitadas_f, 2))
+        assert entrada.horas_diarias_beneficio is not None
+        sol_txt = _fmt_horas_exact(entrada.horas_diarias_beneficio)
         lim_txt = _fmt_ptbr(_round_half_up_frac(limite_diario_f, 2))
         alertas.append(
             f"As horas solicitadas no horário especial ({sol_txt} h/dia) "
@@ -285,6 +297,11 @@ def calcular_energia_irrigacao(
                     "Não foi possível calcular o payback simples porque a economia mensal "
                     "estimada é R$ 0,00."
                 )
+        else:
+            alertas.append(
+                "Investimento de automação/adequação informado é zero (R$ 0,00); "
+                "payback simples não aplicável."
+            )
 
     alertas.append(ep.nota_flexibilizacao_2026)
     alertas.append(ep.nota_bandeira_lei_10438)
