@@ -219,6 +219,8 @@ _ALLOWED_BOOLEAN_COMPOSITE_KEYS: frozenset[str] = frozenset(
         # Flags booleanas do Segurado Especial (WBS 7.2); nunca contêm número de CAF/DAP nem CNPJ.
         "possui_caf_ativa",
         "possui_cnpj_ou_empresa",
+        # Flag booleana do comparador PF vs. PJ Rural (WBS 9.2); nunca contém número de NIS/PIS.
+        "aliquota_zero_pis_cofins",
     }
 )
 

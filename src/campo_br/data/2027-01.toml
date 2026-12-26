@@ -392,4 +392,31 @@ lembrete_antecipado_notificacao_dias = 30
 provisional = false
 legal_basis = "Lei nº 4.504/1964 (Estatuto da Terra, arts. 95 e 96, redação Lei nº 11.443/2007); Decreto nº 59.566/1966 (arts. 13, 17, 18 e 22); Lei nº 8.023/1990; IN SRF nº 83/2001; Lei nº 5.889/1973"
 
+[pj_rural]
+# TODO(2027-mps-inss): atualizar inss_teto_brl após Portaria Interministerial MPS/MF jan/2027
+presuncao_irpj_base_pct = "8.00"
+presuncao_csll_base_pct = "12.00"
+lc224_limite_receita_anual = "5000000.00"
+lc224_fator_majoracao_excedente = "1.10"
+irpj_aliquota_pct = "15.00"
+irpj_adicional_pct = "10.00"
+irpj_adicional_limite_anual = "240000.00"
+csll_aliquota_pct = "9.00"
+pis_cumulativo_pct = "0.65"
+cofins_cumulativo_pct = "3.00"
+pis_nao_cumulativo_pct = "1.65"
+cofins_nao_cumulativo_pct = "7.60"
+inss_pro_labore_individual_pct = "11.00"
+inss_patronal_pro_labore_pct = "20.00"
+inss_teto_brl = "8475.55"
+dividendo_isencao_mensal_brl = "50000.00"
+dividendo_irrf_aliquota_pct = "10.00"
+irpfm_limite_anual_brl = "600000.00"
+substitui_pis_cofins_por_cbs_ibs = true
+nota_lc224_judicializacao = "ATENÇÃO: A majoração de +10% nos percentuais de presunção do Lucro Presumido sobre a receita anual excedente a R$ 5.000.000,00 (LC nº 224/2025) é objeto de judicialização em curso (TRF3/STF). Confirme medidas judiciais aplicáveis com advogado tributarista/contador rural."
+nota_normativa = "Projeção 2027 [PROVISÓRIA]: PIS/COFINS substituídos por CBS/IBS no regime regular de PJ contribuinte (perda da faixa não contribuinte PF de R$ 3,6M/ano — LC nº 214/2025, art. 164; acordo STF 21/12/2026 pendente de referendo). Teto RGPS 2027 mantido provisoriamente em R$ 8.475,55 (aguarda Portaria MPS/MF jan/2027). LC nº 224/2025 (+10% na presunção sobre excedente a R$ 5M/ano) e Lei nº 15.270/2025 (IRRF 10% sobre dividendos mensais > R$ 50.000,00/sócio, sobre o TOTAL do mês) vigentes."
+provisional = true
+legal_basis = "Lei nº 9.249/1995 (arts. 15 e 20); Lei nº 9.430/1996; LC nº 224/2025; LC nº 214/2025 (arts. 164–168, substituição de PIS/COFINS por CBS/IBS); Lei nº 15.270/2025 (art. 6º-A da Lei nº 9.250/1995 — IRRF dividendos e IRPFM); Lei nº 8.212/1991 e Lei nº 8.870/1994; teto RGPS provisório (aguarda Portaria MPS/MF jan/2027)"
+
+
 
