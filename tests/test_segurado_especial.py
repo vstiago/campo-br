@@ -105,7 +105,9 @@ def test_descaracterizantes_empregado_cnpj_e_outra_renda() -> None:
     assert res.elegivel_aposentadoria_rural is False
     assert len(res.riscos_descaracterizacao) == 3
     assert any("permanente" in r for r in res.riscos_descaracterizacao)
-    assert any("§§ 8º e 9º" in r and "§ 14" in r and "MEI" in r for r in res.riscos_descaracterizacao)
+    assert any(
+        "§§ 8º e 9º" in r and "§ 14" in r and "MEI" in r for r in res.riscos_descaracterizacao
+    )
     assert any("1,50%" in p for p in res.compatibilidade_politicas)
     assert len(res.checklist_provas) >= 5
     assert len(res.citacoes) == 3
