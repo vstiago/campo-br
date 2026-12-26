@@ -8,7 +8,10 @@ from campo_br.rules.calendario_campo import (
     gerar_calendario_campo,
 )
 from campo_br.rules.contratos_agrarios import analisar_contrato_agrario
-from campo_br.rules.credito_safra import calcular_credito_safra
+from campo_br.rules.credito_safra import (
+    calcular_credito_safra,
+    simular_cronograma_amortizacao,
+)
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_anual, calcular_irpf_lcdpr
 from campo_br.rules.pf_vs_pj_rural import comparar_pf_vs_pj_rural
@@ -19,6 +22,7 @@ from campo_br.rules.pgpm_pgpaf import (
 )
 from campo_br.rules.raio_x import SAFE_DEEPLINK_KEYS, calcular_raio_x
 from campo_br.rules.reforma_rural import calcular_reforma_rural
+from campo_br.rules.renegociacao_credito import avaliar_renegociacao_credito
 from campo_br.rules.segurado_especial import avaliar_segurado_especial
 from campo_br.rules.terra_itr import calcular_terra_itr
 from campo_br.rules.trabalho_rural import calcular_trabalho_rural
@@ -35,6 +39,7 @@ __all__ = [
     "DTSTAMP_FIXO",
     "SAFE_DEEPLINK_KEYS",
     "analisar_contrato_agrario",
+    "avaliar_renegociacao_credito",
     "avaliar_segurado_especial",
     "build_ics_content",
     "calcular_credito_safra",
@@ -55,5 +60,6 @@ __all__ = [
     "listar_produtos_pgpm",
     "obter_guia_solos_ad",
     "resumo_manifesto_zarc",
+    "simular_cronograma_amortizacao",
     "simular_pgpm_pgpaf",
 ]

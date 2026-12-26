@@ -41,10 +41,12 @@ from campo_br.models.credito_safra import (
     CreditoSafraResult,
     EnquadramentoPlanoSafra,
     GarantiaSafraAvaliacao,
+    JurosCarencia,
     LinhaPlanoSafraAvaliada,
     ParcelaAmortizacao,
     ProagroAvaliacao,
     SimulacaoFinanciamento,
+    SistemaAmortizacao,
     StatusGarantiaSafra,
 )
 from campo_br.params import (
@@ -246,6 +248,175 @@ def _selecionar_linha(
     return next(iter(linhas_por_codigo.values()))
 
 
+def simular_cronograma_amortizacao(
+    *,
+    principal_brl: Decimal,
+    taxa_efetiva_anual_pct: Decimal,
+    prazo_total_meses: int,
+    carencia_meses: int,
+    sistema_amortizacao: SistemaAmortizacao,
+    juros_na_carencia: JurosCarencia,
+    linha_codigo: str,
+    linha_nome: str,
+    linha_enquadramento: EnquadramentoPlanoSafra,
+    linha_elegivel: bool,
+    motivos_inelegibilidade_linha: list[str] | None = None,
+    taxa_nominal_anual_pct: Decimal | None = None,
+    desconto_car_pp: Decimal = ZERO,
+    desconto_praticas_pp: Decimal = ZERO,
+    desconto_total_aplicado_pp: Decimal = ZERO,
+    taxa_piso_zero_aplicado: bool = False,
+) -> SimulacaoFinanciamento:
+    """Calcula cronograma exato SAC/Price com carência em Decimal (prec=50, ROUND_HALF_UP)."""
+    if carencia_meses < 0 or carencia_meses >= prazo_total_meses:
+        raise ValueError(
+            f"carencia_meses ({carencia_meses}) deve estar entre 0 e {prazo_total_meses - 1}."
+        )
+    if prazo_total_meses < 1:
+        raise ValueError("prazo_total_meses deve ser >= 1.")
+
+    i_m = _taxa_anual_para_mensal_efetiva(taxa_efetiva_anual_pct)
+    taxa_efetiva_mensal_pct = quantize_pct(i_m * CEM, places=6)
+
+    principal_inicial = quantize_brl(principal_brl)
+    prazo_total = prazo_total_meses
+    carencia = carencia_meses
+    meses_amort = prazo_total - carencia
+    taxa_nominal = (
+        taxa_nominal_anual_pct if taxa_nominal_anual_pct is not None else taxa_efetiva_anual_pct
+    )
+
+    parcelas: list[ParcelaAmortizacao] = []
+    with localcontext() as ctx:
+        ctx.prec = _CALC_PREC
+        saldo = principal_inicial
+        juros_carencia_total = ZERO
+        juros_capitalizados_total = ZERO
+        juros_amort_total = ZERO
+        amortizado_total = ZERO
+        pago_total = ZERO
+
+        # Fase de carência
+        for mes in range(1, carencia + 1):
+            saldo_ini = saldo
+            juros_mes = quantize_brl(saldo_ini * i_m) if i_m > ZERO else ZERO
+            juros_carencia_total += juros_mes
+
+            if juros_na_carencia == "capitalizar":
+                amort_mes = ZERO
+                prest_mes = ZERO
+                saldo_fim = saldo_ini + juros_mes
+                juros_capitalizados_total += juros_mes
+            else:
+                amort_mes = ZERO
+                prest_mes = juros_mes
+                saldo_fim = saldo_ini
+
+            saldo = saldo_fim
+            pago_total += prest_mes
+            parcelas.append(
+                ParcelaAmortizacao(
+                    mes=mes,
+                    em_carencia=True,
+                    saldo_devedor_inicial_brl=saldo_ini,
+                    juros_mes_brl=juros_mes,
+                    amortizacao_brl=amort_mes,
+                    prestacao_brl=prest_mes,
+                    saldo_devedor_final_brl=saldo_fim,
+                )
+            )
+
+        principal_apos_carencia = saldo
+
+        # Cálculo de referência para SAC e Price (Decimal de alta precisão, zero float)
+        amort_sac_base = quantize_brl(principal_apos_carencia / Decimal(meses_amort))
+        if sistema_amortizacao == "price" and i_m > ZERO and principal_apos_carencia > ZERO:
+            fator = (ONE + i_m) ** meses_amort
+            pmt_price = quantize_brl(principal_apos_carencia * (i_m * fator) / (fator - ONE))
+        else:
+            pmt_price = ZERO
+
+        # Fase de amortização
+        for j in range(1, meses_amort + 1):
+            mes = carencia + j
+            saldo_ini = saldo
+            ultima = j == meses_amort
+            juros_mes = quantize_brl(saldo_ini * i_m) if (i_m > ZERO and saldo_ini > ZERO) else ZERO
+
+            if saldo_ini == ZERO:
+                amort_mes = ZERO
+                prest_mes = ZERO
+                saldo_fim = ZERO
+            elif ultima:
+                amort_mes = saldo_ini
+                prest_mes = amort_mes + juros_mes
+                saldo_fim = ZERO
+            elif sistema_amortizacao == "sac" or i_m == ZERO:
+                amort_mes = min(amort_sac_base, saldo_ini)
+                prest_mes = amort_mes + juros_mes
+                saldo_fim = saldo_ini - amort_mes
+            else:
+                amort_calc = pmt_price - juros_mes
+                amort_mes = min(max(amort_calc, ZERO), saldo_ini)
+                prest_mes = (
+                    pmt_price
+                    if amort_mes == amort_calc and amort_calc >= ZERO
+                    else amort_mes + juros_mes
+                )
+                saldo_fim = saldo_ini - amort_mes
+
+            saldo = saldo_fim
+            juros_amort_total += juros_mes
+            amortizado_total += amort_mes
+            pago_total += prest_mes
+
+            parcelas.append(
+                ParcelaAmortizacao(
+                    mes=mes,
+                    em_carencia=False,
+                    saldo_devedor_inicial_brl=saldo_ini,
+                    juros_mes_brl=juros_mes,
+                    amortizacao_brl=amort_mes,
+                    prestacao_brl=prest_mes,
+                    saldo_devedor_final_brl=saldo_fim,
+                )
+            )
+
+        total_juros = juros_carencia_total + juros_amort_total
+
+    return SimulacaoFinanciamento(
+        linha_codigo=linha_codigo,
+        linha_nome=linha_nome,
+        linha_enquadramento=linha_enquadramento,
+        linha_elegivel=linha_elegivel,
+        motivos_inelegibilidade_linha=list(motivos_inelegibilidade_linha or []),
+        sistema_amortizacao=sistema_amortizacao,
+        juros_na_carencia=juros_na_carencia,
+        prazo_total_meses=prazo_total,
+        carencia_meses=carencia,
+        meses_amortizacao=meses_amort,
+        valor_financiado_brl=principal_inicial,
+        principal_apos_carencia_brl=principal_apos_carencia,
+        taxa_nominal_anual_pct=taxa_nominal,
+        desconto_car_pp=desconto_car_pp,
+        desconto_praticas_pp=desconto_praticas_pp,
+        desconto_total_aplicado_pp=desconto_total_aplicado_pp,
+        taxa_efetiva_anual_pct=taxa_efetiva_anual_pct,
+        taxa_piso_zero_aplicado=taxa_piso_zero_aplicado,
+        taxa_efetiva_mensal_pct=taxa_efetiva_mensal_pct,
+        formula_taxa_mensal=_FORMULA_TAXA_MENSAL,
+        juros_carencia_brl=juros_carencia_total,
+        juros_capitalizados_carencia_brl=juros_capitalizados_total,
+        juros_amortizacao_brl=juros_amort_total,
+        total_juros_brl=total_juros,
+        total_amortizado_brl=amortizado_total,
+        total_pago_brl=pago_total,
+        primeira_prestacao_amortizacao_brl=parcelas[carencia].prestacao_brl,
+        ultima_prestacao_brl=parcelas[-1].prestacao_brl,
+        parcelas=parcelas,
+    )
+
+
 def _simular_amortizacao(
     payload: CreditoSafraInput,
     linha: PlanoSafraLinha,
@@ -290,142 +461,23 @@ def _simular_amortizacao(
             "de validação na instituição financeira."
         )
 
-    i_m = _taxa_anual_para_mensal_efetiva(taxa_efetiva_anual_pct)
-    taxa_efetiva_mensal_pct = quantize_pct(i_m * CEM, places=6)
-
-    principal_inicial = quantize_brl(payload.valor_financiado_brl)
-    prazo_total = payload.prazo_total_meses
-    carencia = payload.carencia_meses
-    meses_amort = prazo_total - carencia
-
-    parcelas: list[ParcelaAmortizacao] = []
-    with localcontext() as ctx:
-        ctx.prec = _CALC_PREC
-        saldo = principal_inicial
-        juros_carencia_total = ZERO
-        juros_capitalizados_total = ZERO
-        juros_amort_total = ZERO
-        amortizado_total = ZERO
-        pago_total = ZERO
-
-        # Fase de carência
-        for mes in range(1, carencia + 1):
-            saldo_ini = saldo
-            juros_mes = quantize_brl(saldo_ini * i_m) if i_m > ZERO else ZERO
-            juros_carencia_total += juros_mes
-
-            if payload.juros_na_carencia == "capitalizar":
-                amort_mes = ZERO
-                prest_mes = ZERO
-                saldo_fim = saldo_ini + juros_mes
-                juros_capitalizados_total += juros_mes
-            else:
-                amort_mes = ZERO
-                prest_mes = juros_mes
-                saldo_fim = saldo_ini
-
-            saldo = saldo_fim
-            pago_total += prest_mes
-            parcelas.append(
-                ParcelaAmortizacao(
-                    mes=mes,
-                    em_carencia=True,
-                    saldo_devedor_inicial_brl=saldo_ini,
-                    juros_mes_brl=juros_mes,
-                    amortizacao_brl=amort_mes,
-                    prestacao_brl=prest_mes,
-                    saldo_devedor_final_brl=saldo_fim,
-                )
-            )
-
-        principal_apos_carencia = saldo
-
-        # Cálculo de referência para SAC e Price (Decimal de alta precisão, zero float)
-        amort_sac_base = quantize_brl(principal_apos_carencia / Decimal(meses_amort))
-        if payload.sistema_amortizacao == "price" and i_m > ZERO and principal_apos_carencia > ZERO:
-            fator = (ONE + i_m) ** meses_amort
-            pmt_price = quantize_brl(principal_apos_carencia * (i_m * fator) / (fator - ONE))
-        else:
-            pmt_price = ZERO
-
-        # Fase de amortização
-        for j in range(1, meses_amort + 1):
-            mes = carencia + j
-            saldo_ini = saldo
-            ultima = j == meses_amort
-            juros_mes = quantize_brl(saldo_ini * i_m) if (i_m > ZERO and saldo_ini > ZERO) else ZERO
-
-            if saldo_ini == ZERO:
-                amort_mes = ZERO
-                prest_mes = ZERO
-                saldo_fim = ZERO
-            elif ultima:
-                amort_mes = saldo_ini
-                prest_mes = amort_mes + juros_mes
-                saldo_fim = ZERO
-            elif payload.sistema_amortizacao == "sac" or i_m == ZERO:
-                amort_mes = min(amort_sac_base, saldo_ini)
-                prest_mes = amort_mes + juros_mes
-                saldo_fim = saldo_ini - amort_mes
-            else:
-                amort_calc = pmt_price - juros_mes
-                amort_mes = min(max(amort_calc, ZERO), saldo_ini)
-                prest_mes = (
-                    pmt_price
-                    if amort_mes == amort_calc and amort_calc >= ZERO
-                    else amort_mes + juros_mes
-                )
-                saldo_fim = saldo_ini - amort_mes
-
-            saldo = saldo_fim
-            juros_amort_total += juros_mes
-            amortizado_total += amort_mes
-            pago_total += prest_mes
-
-            parcelas.append(
-                ParcelaAmortizacao(
-                    mes=mes,
-                    em_carencia=False,
-                    saldo_devedor_inicial_brl=saldo_ini,
-                    juros_mes_brl=juros_mes,
-                    amortizacao_brl=amort_mes,
-                    prestacao_brl=prest_mes,
-                    saldo_devedor_final_brl=saldo_fim,
-                )
-            )
-
-        total_juros = juros_carencia_total + juros_amort_total
-
-    return SimulacaoFinanciamento(
+    return simular_cronograma_amortizacao(
+        principal_brl=payload.valor_financiado_brl,
+        taxa_efetiva_anual_pct=taxa_efetiva_anual_pct,
+        prazo_total_meses=payload.prazo_total_meses,
+        carencia_meses=payload.carencia_meses,
+        sistema_amortizacao=payload.sistema_amortizacao,
+        juros_na_carencia=payload.juros_na_carencia,
         linha_codigo=linha.codigo,
         linha_nome=linha.nome,
         linha_enquadramento=linha.enquadramento,
         linha_elegivel=linha_avaliada.elegivel,
         motivos_inelegibilidade_linha=linha_avaliada.motivos_inelegibilidade,
-        sistema_amortizacao=payload.sistema_amortizacao,
-        juros_na_carencia=payload.juros_na_carencia,
-        prazo_total_meses=prazo_total,
-        carencia_meses=carencia,
-        meses_amortizacao=meses_amort,
-        valor_financiado_brl=principal_inicial,
-        principal_apos_carencia_brl=principal_apos_carencia,
         taxa_nominal_anual_pct=taxa_nominal,
         desconto_car_pp=desconto_car_pp,
         desconto_praticas_pp=desconto_praticas_pp,
         desconto_total_aplicado_pp=desconto_total_pp,
-        taxa_efetiva_anual_pct=taxa_efetiva_anual_pct,
         taxa_piso_zero_aplicado=taxa_piso_zero_aplicado,
-        taxa_efetiva_mensal_pct=taxa_efetiva_mensal_pct,
-        formula_taxa_mensal=_FORMULA_TAXA_MENSAL,
-        juros_carencia_brl=juros_carencia_total,
-        juros_capitalizados_carencia_brl=juros_capitalizados_total,
-        juros_amortizacao_brl=juros_amort_total,
-        total_juros_brl=total_juros,
-        total_amortizado_brl=amortizado_total,
-        total_pago_brl=pago_total,
-        primeira_prestacao_amortizacao_brl=parcelas[carencia].prestacao_brl,
-        ultima_prestacao_brl=parcelas[-1].prestacao_brl,
-        parcelas=parcelas,
     )
 
 
@@ -922,4 +974,4 @@ def calcular_credito_safra(
     )
 
 
-__all__ = ["calcular_credito_safra"]
+__all__ = ["calcular_credito_safra", "simular_cronograma_amortizacao"]
