@@ -3689,7 +3689,11 @@ function buildPanelPecuaria() {
       resultBox.appendChild(card);
     } catch (err) {
       const msg = String(err?.message || err);
-      if (/privacidade|não é permitido|CPF|CNPJ|CAR|CCIR|NIRF|CIB|CAF|DAP|SISBOV|brinco|GTA|inscrição|coordenadas/i.test(msg)) {
+      if (
+        /privacidade|não é permitido|detectad[oa]s? no texto|inscrição|\b(?:CPF|CNPJ|CAR|CCIR|NIRF|CIB|CAF|DAP|SISBOV|brinco|GTA|coordenadas)\b/i.test(
+          msg,
+        )
+      ) {
         showPiiError(resultBox, msg);
       } else {
         clear(resultBox);
