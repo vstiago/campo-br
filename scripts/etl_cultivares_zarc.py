@@ -25,6 +25,7 @@ import re
 import stat
 import sys
 import unicodedata
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -157,7 +158,7 @@ def _decode_text(raw: bytes) -> str:
         return raw.decode("latin-1")
 
 
-def _normalize_record(raw_fields: dict[str, Any]) -> dict[str, str] | None:
+def _normalize_record(raw_fields: Mapping[object, Any]) -> dict[str, str] | None:
     """Extrai exclusivamente campos da whitelist, valida UF e bloqueia PII."""
     clean: dict[str, str] = {}
     for raw_key, raw_val in raw_fields.items():

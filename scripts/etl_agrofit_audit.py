@@ -134,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
         description="Audita cabeçalho CSV do AGROFIT contra allowlist estrita (ADR-002)."
     )
     parser.add_argument("--csv", required=True, type=Path, help="Arquivo CSV do AGROFIT.")
-    parser.add_argument("--json", "as_json", action="store_true", help="Saída JSON.")
+    parser.add_argument("--json", dest="as_json", action="store_true", help="Saída JSON.")
     args = parser.parse_args(argv)
 
     try:
