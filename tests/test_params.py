@@ -495,6 +495,15 @@ def test_strict_decimal_and_immutability() -> None:
     with pytest.raises(ValidationError, match="irpfm_limite_anual_brl"):
         PjRuralParams.model_validate(bad_pjp)
 
+    rc = params.renegociacao_credito
+    assert rc.taxa_inadimplencia_default_anual_pct == Decimal("12.00")
+    assert rc.multa_atraso_default_pct == Decimal("2.00")
+    assert rc.nota_extraordinaria_prazo_contratacao == date(2027, 4, 16)
+    assert "15.577/2026" in rc.nota_extraordinaria_lei
+    assert "5.360/2026" in rc.nota_extraordinaria_resolucao
+    assert rc.proagro_resolucao == "Resolução CMN nº 5.315/2026"
+    assert rc.provisional is False
+
 
 def _assert_no_floats(node: object) -> None:
     assert not isinstance(node, float), f"JSON não deve conter float: {node!r}"
