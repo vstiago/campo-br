@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-eco-site="campo">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com; base-uri 'self'; form-action 'self'"
+  />
+  <meta name="theme-color" content="#8a5a12" />
+  <title>Janela Meteorológica de Pulverização 72h (Delta-T / Stull 2011) — campo-br</title>
+  <meta name="description" content="Calcule o Delta-T (temperatura seca menos bulbo úmido, aproximação de Stull 2011) offline ou consulte a previsão horária 72h no centróide municipal IBGE (Open-Meteo) com limiares educativos Embrapa/FAO e alerta de vento/chuva." />
+  <link rel="canonical" href="https://vstiago.github.io/campo-br/delta-t-clima/" />
+  <link rel="manifest" href="../manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="../icons/icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="../icons/icon-192.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="pt_BR" />
+  <meta property="og:title" content="Janela Meteorológica de Pulverização 72h (Delta-T / Stull 2011) — campo-br" />
+  <meta property="og:description" content="Calcule o Delta-T (temperatura seca menos bulbo úmido, aproximação de Stull 2011) offline ou consulte a previsão horária 72h no centróide municipal IBGE (Open-Meteo) com limiares educativos Embrapa/FAO e alerta de vento/chuva." />
+  <meta property="og:url" content="https://vstiago.github.io/campo-br/delta-t-clima/" />
+  <meta property="og:image" content="https://vstiago.github.io/campo-br/og/delta-t-clima.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <script src="../vendor/ecobr/theme-init.js"></script>
+  <link rel="stylesheet" href="../vendor/ecobr/tokens.css" />
+  <link rel="stylesheet" href="../vendor/ecobr/components.css" />
+  <link rel="stylesheet" href="../styles.css" />
+</head>
+<body data-initial-tab="delta-t-clima">
+  <a class="skip-link" href="#main-content">Ir para o conteúdo principal</a>
+
+  <header class="site-header">
+    <div class="wrap">
+      <div class="header-row">
+        <a class="brand-group" href="../">
+          <img class="brand-mark" src="../icons/icon.svg" alt="" width="44" height="44" />
+          <div>
+            <div class="brand-title-row">
+              <h1 class="brand-title">campo-br</h1>
+              <span class="brand-tag">v0.5.0</span>
+            </div>
+            <p class="brand-sub">Ferramentas determinísticas e offline para o produtor rural brasileiro</p>
+          </div>
+        </a>
+        <div class="header-controls">
+          <span class="status-pill" id="offline-status">Offline-first pronto</span>
+          <button type="button" class="icon-btn" id="btn-theme" aria-label="Alternar tema claro ou escuro">
+            Tema
+          </button>
+        </div>
+      </div>
+      <div class="trust-strip" aria-label="Garantias do aplicativo">
+        <span class="badge">100% no aparelho</span>
+        <span class="badge">Sem cadastro</span>
+        <span class="badge">Dados anônimos</span>
+        <span class="badge badge-info">Base 2026-12 / 2027-01</span>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs-nav" aria-label="Calculadoras rurais">
+    <div class="wrap">
+      <div class="tabs-list" role="tablist">
+        <button type="button" class="tab-btn" role="tab" data-tab="raio-x" aria-selected="false">Raio-X 60s</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="zarc" aria-selected="false">ZARC 2026/27</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="funrural" aria-selected="false">FUNRURAL 2027</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="reforma-rural" aria-selected="false">Reforma Rural</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="credito-safra" aria-selected="false">Crédito Safra</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="terra-itr" aria-selected="false">Terra &amp; ITR</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="irpf-lcdpr" aria-selected="false">IRPF &amp; LCDPR</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="calendario-campo" aria-selected="false">Calendário Rural</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="segurado-especial" aria-selected="false">Segurado Especial</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="trabalho-rural" aria-selected="false">Trabalho Rural</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="compras-publicas" aria-selected="false">PNAE &amp; PAA</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="pgpm-pgpaf" aria-selected="false">PGPM &amp; PGPAF</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="contratos-agrarios" aria-selected="false">Contratos Agrários</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="pf-vs-pj-rural" aria-selected="false">PF vs. PJ Rural</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="renegociacao-credito" aria-selected="false">Renegociação Rural</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="romaneio-graos" aria-selected="false">Romaneio de Grãos</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="pecuaria" aria-selected="false">Pecuária</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="campo-util" aria-selected="false">Canivete Agronômico</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="energia-irrigacao" aria-selected="false">Energia &amp; Irrigação</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="delta-t-clima" aria-selected="true">Delta-T 72h</button>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main-content" class="wrap">
+    <section class="hero-card" id="hero-intro">
+      <h2 id="hero-title">Janela Meteorológica de Pulverização 72h: Delta-T (Stull 2011)</h2>
+      <p id="hero-description">Avalie Delta-T, vento e chuva com faixas educativas Embrapa/FAO 100% offline ou consulte sob demanda a previsão 72h no centróide IBGE — sem GPS privado e sem recomendação de defensivos.</p>
+      <div class="track-bar" aria-label="Trilha de visualização">
+        <span class="track-label">Trilha:</span>
+        <button type="button" class="track-btn is-active" data-track="auto">Automática</button>
+        <button type="button" class="track-btn" data-track="familiar">Familiar</button>
+        <button type="button" class="track-btn" data-track="medio_empresarial">Médio / Empresarial</button>
+        <button type="button" class="track-btn" data-track="tecnico">Técnico</button>
+      </div>
+    </section>
+
+    <div id="app-panels"></div>
+
+    <section class="seo-faq" id="seo-faq-block"><h2>Perguntas frequentes — Janela de Pulverização 72h (Delta-T)</h2><details><summary>A previsão 72h substitui estação meteorológica na lavoura?</summary><p>Não. A consulta opcional ao Open-Meteo usa o centróide público municipal do IBGE, que serve apenas para planejamento preliminar. Antes de aplicar, meça temperatura, umidade e vento no local da lavoura.</p></details><details><summary>O campo-br recomenda defensivos, bicos ou doses?</summary><p>Não. Conforme a Lei nº 14.785/2023, toda recomendação e aplicação de defensivos exige Receita Agronômica emitida por engenheiro agrônomo habilitado.</p></details><p class="small-muted mt-md"><strong>Base normativa:</strong> Lei nº 14.785/2023 (Receita Agronômica obrigatória); referenciais educativos Embrapa / FAO; aproximação psicrométrica de Stull (2011), J. Appl. Meteor. Climatol., 50(11), 2267-2269.</p></section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p class="footer-disclaimer" id="footer-disclaimer-text">
+        Resultado informativo e educacional baseado na legislação federal vigente e dados públicos
+        oficiais. Não substitui engenheiro agrônomo, contador rural, EMATER/ATER ou instituição financeira.
+      </p>
+      <div>
+        <strong>campo-br v0.5.0</strong> — Código aberto sob licença MIT · Ecossistema Aberto BR
+      </div>
+      <nav class="footer-links" aria-label="Links do projeto">
+        <a href="../raio-x/">Raio-X</a>
+        <a href="../zarc/">ZARC</a>
+        <a href="../funrural/">FUNRURAL</a>
+        <a href="../reforma-rural/">Reforma Rural</a>
+        <a href="../credito-safra/">Crédito Safra</a>
+        <a href="../terra-itr/">Terra &amp; ITR</a>
+        <a href="../irpf-lcdpr/">IRPF &amp; LCDPR</a>
+        <a href="../calendario-campo/">Calendário Rural</a>
+        <a href="../segurado-especial/">Segurado Especial</a>
+        <a href="../trabalho-rural/">Trabalho Rural</a>
+        <a href="../compras-publicas/">PNAE &amp; PAA</a>
+        <a href="../pgpm-pgpaf/">PGPM &amp; PGPAF</a>
+        <a href="../contratos-agrarios/">Contratos Agrários</a>
+        <a href="../pf-vs-pj-rural/">PF vs. PJ Rural</a>
+        <a href="../renegociacao-credito/">Renegociação Rural</a>
+        <a href="../romaneio-graos/">Romaneio de Grãos</a>
+        <a href="../pecuaria/">Pecuária</a>
+        <a href="../campo-util/">Canivete Agronômico</a>
+        <a href="../energia-irrigacao/">Energia &amp; Irrigação</a>
+        <a href="../llms.txt">llms.txt</a>
+        <a href="https://github.com/vstiago/campo-br">GitHub</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script type="module" src="../js/app.js"></script>
+</body>
+</html>
