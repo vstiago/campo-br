@@ -20,14 +20,9 @@ import gzip
 import hashlib
 import io
 import json
-import os
 import re
-import stat
 import sys
 import unicodedata
-import urllib.error
-import urllib.parse
-import urllib.request
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -35,6 +30,16 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from campo_br.catalog._fs import (
+    assert_safe_https_gov_url,
+    http_get_bytes_with_backoff,
+)
+from campo_br.catalog._fs import (
+    read_bytes_nofollow as _fs_read_bytes_nofollow,
+)
+from campo_br.catalog._fs import (
+    write_bytes_nofollow as _write_bytes_nofollow,
+)
 from campo_br.catalog.municipios import list_all_municipios
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
@@ -45,10 +50,25 @@ SISSER_SCHEMA_VERSION = "campo-br-sisser-v1"
 SISSER_FILENAME = "sisser-resumo.json.gz"
 SISSER_MANIFEST_FILENAME = "sisser-manifest.json"
 SISSER_CKAN_URL = "https://dados.agricultura.gov.br/api/3/action/package_show?id=sisser3"
+SISSER_2026_2030_URL = (
+    "https://dados.agricultura.gov.br/dataset/sisser3/resource/"
+    "ff8e07b8-3e37-46c3-bab9-54687c993d03/download/sisser_apolices_2026_2030.csv"
+)
+SISSER_2021_2025_URL = (
+    "https://dados.agricultura.gov.br/dataset/sisser3/resource/"
+    "685be178-e946-4956-820e-27c10e40305d/download/sisser_apolices_2021_2025.csv"
+)
+SISSER_INDENIZADAS_2006_2025_URL = (
+    "https://dados.agricultura.gov.br/dataset/sisser3/resource/"
+    "23306c84-5f54-49b5-bd70-16ab261f2ba6/download/base_indenizadas_2006-2025.csv"
+)
 SISSER_FONTE = "MAPA SISSER/PSR (CC-BY)"
 BRT_TZ = ZoneInfo("America/Sao_Paulo")
-USER_AGENT = "campo-br-sisser-etl/0.1 (+https://github.com/vstiago/campo-br)"
-MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024
+USER_AGENT = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+MAX_DOWNLOAD_BYTES = 300 * 1024 * 1024
 MAX_WHEEL_DATA_BYTES = 500 * 1024
 
 _CEM = Decimal("100")
@@ -92,28 +112,30 @@ _ALLOWED_COLUMN_ALIASES: dict[str, str] = {
     "dt_inicio_vigencia": "data_ref",
 }
 
+# Documentação explícita de colunas pessoais/sensíveis descartadas na leitura.
+_FORBIDDEN_PII_COLUMNS: frozenset[str] = frozenset(
+    {
+        "nm_razao_social",
+        "nm_segurado",
+        "nr_documento_segurado",
+        "nr_proposta",
+        "id_proposta",
+        "nr_apolice",
+        "cd_processo_susep",
+        "latitude",
+        "longitude",
+        "nr_grau_lat",
+        "nr_min_lat",
+        "nr_seg_lat",
+        "nr_grau_long",
+        "nr_min_long",
+        "nr_seg_long",
+        "nr_decimal_latitude",
+        "nr_decimal_longitude",
+    }
+)
+
 _YEAR_RE = re.compile(r"\b(20\d{2})\b")
-
-
-class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """Bloqueia redirecionamentos HTTP por segurança."""
-
-    def redirect_request(
-        self,
-        req: urllib.request.Request,
-        fp: Any,
-        code: int,
-        msg: str,
-        headers: Any,
-        newurl: str,
-    ) -> urllib.request.Request | None:
-        raise urllib.error.HTTPError(
-            req.full_url,
-            code,
-            f"Redirect bloqueado por segurança para {newurl}",
-            headers,
-            fp,
-        )
 
 
 @dataclass
@@ -162,53 +184,7 @@ def _q2(value: Decimal) -> Decimal:
 
 
 def _read_bytes_nofollow(path: Path, max_bytes: int = MAX_DOWNLOAD_BYTES) -> bytes:
-    if path.is_symlink():
-        raise ValueError(f"Symlink recusado por segurança: '{path}'.")
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-    try:
-        fd = os.open(str(path), flags)
-    except OSError as exc:
-        raise ValueError(f"Falha ao abrir arquivo com O_NOFOLLOW '{path}': {exc}") from exc
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):
-            raise ValueError(f"Destino não é arquivo regular: '{path}'.")
-        if st.st_size > max_bytes:
-            raise ValueError(f"Arquivo excede limite seguro ({max_bytes} bytes): '{path}'.")
-        chunks: list[bytes] = []
-        total = 0
-        while True:
-            chunk = os.read(fd, 65536)
-            if not chunk:
-                break
-            total += len(chunk)
-            if total > max_bytes:
-                raise ValueError(f"Leitura excedeu limite seguro ({max_bytes} bytes): '{path}'.")
-            chunks.append(chunk)
-        return b"".join(chunks)
-    finally:
-        os.close(fd)
-
-
-def _write_bytes_nofollow(path: Path, data: bytes) -> None:
-    if path.is_symlink():
-        raise ValueError(f"Symlink recusado para escrita por segurança: '{path}'.")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
-    try:
-        fd = os.open(str(path), flags, 0o644)
-    except OSError as exc:
-        raise ValueError(f"Falha ao gravar arquivo com O_NOFOLLOW '{path}': {exc}") from exc
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):
-            raise ValueError(f"Destino de escrita não é arquivo regular: '{path}'.")
-        view = memoryview(data)
-        written = 0
-        while written < len(view):
-            written += os.write(fd, view[written:])
-    finally:
-        os.close(fd)
+    return _fs_read_bytes_nofollow(path, max_bytes)
 
 
 def _build_muni_lookups() -> tuple[dict[str, tuple[str, str]], dict[tuple[str, str], str]]:
@@ -221,78 +197,80 @@ def _build_muni_lookups() -> tuple[dict[str, tuple[str, str]], dict[tuple[str, s
     return by_code, by_name
 
 
-def aggregate_sisser_csv(text: str) -> tuple[dict[str, list[dict[str, Any]]], int, int]:
-    """Lê CSV do SISSER descartando PII na leitura e agrega por ``codigo_ibge x cultura``.
+def _open_csv_nofollow(path: Path) -> io.TextIOWrapper:
+    import codecs
+    import os
+    import stat
 
-    Retorna ``(resumo_por_ibge, linhas_agregadas, linhas_descartadas)``.
+    if path.is_symlink():
+        raise ValueError(f"Symlink recusado por segurança: '{path}'.")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(str(path), flags)
+    except OSError as exc:
+        raise ValueError(f"Falha ao abrir arquivo com O_NOFOLLOW '{path}': {exc}") from exc
+    fd_owned = False
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise ValueError(f"Destino não é arquivo regular: '{path}'.")
+        if st.st_size > MAX_DOWNLOAD_BYTES:
+            raise ValueError(
+                f"Arquivo excede limite seguro ({MAX_DOWNLOAD_BYTES} bytes): '{path}'."
+            )
+        # Detecta UTF-8 vs Latin-1 sem quebrar caractere multibyte na fronteira de 65536 bytes.
+        probe = os.read(fd, 65536)
+        os.lseek(fd, 0, os.SEEK_SET)
+        try:
+            codecs.getincrementaldecoder("utf-8-sig")().decode(probe, final=False)
+            encoding = "utf-8-sig"
+        except UnicodeDecodeError:
+            encoding = "latin-1"
+        raw_fh = os.fdopen(fd, "rb")
+        fd_owned = True
+        return io.TextIOWrapper(raw_fh, encoding=encoding, newline="", errors="replace")
+    finally:
+        if not fd_owned:
+            os.close(fd)
+
+
+def _load_indenizacoes_join_map(path: Path) -> dict[str, Decimal]:
+    """Carrega mapa efêmero em memória ``id_proposta -> soma(indenizacao)``.
+
+    Nunca persiste nem loga ``id_proposta`` ou ``nr_apolice`` — descartado imediatamente
+    após o fim da agregação por ``codigo_ibge x cultura``.
     """
-    sample = text[:4096]
-    delimiter = ";" if sample.count(";") >= sample.count(",") else ","
-    reader = csv.DictReader(io.StringIO(text), delimiter=delimiter)
-    if not reader.fieldnames:
-        return {}, 0, 0
+    totals: dict[str, Decimal] = {}
+    with _open_csv_nofollow(path) as fh:
+        sample = fh.read(4096)
+        fh.seek(0)
+        delimiter = ";" if sample.count(";") >= sample.count(",") else ","
+        reader = csv.DictReader(fh, delimiter=delimiter)
+        if not reader.fieldnames:
+            return totals
+        id_col: str | None = None
+        val_col: str | None = None
+        for raw_col in reader.fieldnames:
+            norm = _normalize_text(raw_col.lstrip("\ufeff"))
+            if norm == "id_proposta":
+                id_col = raw_col
+            elif norm in {"valor_indenizacao", "vl_indenizacao"}:
+                val_col = raw_col
+        if id_col is None or val_col is None:
+            return totals
+        for row in reader:
+            prop_id = (row.get(id_col) or "").strip()
+            if not prop_id:
+                continue
+            val = _parse_decimal_br_or_en(row.get(val_col))
+            if val > _ZERO:
+                totals[prop_id] = totals.get(prop_id, _ZERO) + val
+    return totals
 
-    # Mapeamento estrito apenas das colunas permitidas; qualquer coluna pessoal é ignorada.
-    header_map: dict[str, str] = {}
-    for raw_col in reader.fieldnames:
-        norm_col = raw_col.strip().lstrip("\ufeff").lower()
-        canonical = _ALLOWED_COLUMN_ALIASES.get(norm_col)
-        if canonical is not None and canonical not in header_map.values():
-            header_map[raw_col] = canonical
 
-    by_code, by_name = _build_muni_lookups()
-    buckets: dict[tuple[str, str], _Bucket] = {}
-    used_rows = 0
-    skipped_rows = 0
-
-    for row in reader:
-        # Extrai exclusivamente chaves da whitelist; nenhuma coluna identificadora é copiada.
-        clean: dict[str, str] = {}
-        for orig_col, canon_key in header_map.items():
-            val = row.get(orig_col)
-            clean[canon_key] = val.strip() if isinstance(val, str) else ""
-
-        cultura_raw = clean.get("cultura", "")
-        cultura = re.sub(r"\s+", " ", cultura_raw).strip()
-        if not cultura:
-            skipped_rows += 1
-            continue
-
-        ibge = ""
-        raw_ibge = re.sub(r"\D", "", clean.get("codigo_ibge", ""))
-        if len(raw_ibge) == 7 and raw_ibge in by_code:
-            ibge = raw_ibge
-        else:
-            uf_raw = clean.get("uf", "").upper()
-            mun_raw = clean.get("municipio", "")
-            if uf_raw and mun_raw:
-                ibge = by_name.get((uf_raw, _normalize_text(mun_raw)), "")
-
-        if not ibge:
-            skipped_rows += 1
-            continue
-
-        uf_canon, mun_canon = by_code[ibge]
-        cultura_key = _normalize_text(cultura)
-        bucket_key = (ibge, cultura_key)
-        bucket = buckets.get(bucket_key)
-        if bucket is None:
-            bucket = _Bucket(uf=uf_canon, municipio=mun_canon, cultura=cultura.title())
-            buckets[bucket_key] = bucket
-
-        bucket.apolices_count += 1
-        bucket.premio_total += _parse_decimal_br_or_en(clean.get("premio_brl"))
-        bucket.subvencao_total += _parse_decimal_br_or_en(clean.get("subvencao_brl"))
-        bucket.indenizacao_total += _parse_decimal_br_or_en(clean.get("indenizacao_brl"))
-        bucket.area_total += _parse_decimal_br_or_en(clean.get("area_ha"))
-
-        year_raw = clean.get("ano") or clean.get("data_ref") or ""
-        ym = _YEAR_RE.search(year_raw)
-        if ym:
-            bucket.anos.add(int(ym.group(1)))
-
-        used_rows += 1
-
+def _finalize_buckets(
+    buckets: dict[tuple[str, str], _Bucket],
+) -> dict[str, list[dict[str, Any]]]:
     resumo: dict[str, list[dict[str, Any]]] = {}
     for (ibge, _), bucket in sorted(buckets.items()):
         premio_total = _q2(bucket.premio_total)
@@ -332,25 +310,152 @@ def aggregate_sisser_csv(text: str) -> tuple[dict[str, list[dict[str, Any]]], in
                 "fonte": SISSER_FONTE,
             }
         )
+    return resumo
 
-    return resumo, used_rows, skipped_rows
+
+def _accumulate_reader(
+    reader: csv.DictReader[str],
+    *,
+    buckets: dict[tuple[str, str], _Bucket],
+    by_code: dict[str, tuple[str, str]],
+    by_name: dict[tuple[str, str], str],
+    indenizacoes_by_prop: dict[str, Decimal] | None = None,
+) -> tuple[int, int]:
+    if not reader.fieldnames:
+        return 0, 0
+
+    header_map: dict[str, str] = {}
+    prop_col: str | None = None
+    for raw_col in reader.fieldnames:
+        norm_col = raw_col.strip().lstrip("\ufeff").lower()
+        if indenizacoes_by_prop is not None and norm_col == "id_proposta":
+            prop_col = raw_col
+            continue
+        if norm_col in _FORBIDDEN_PII_COLUMNS:
+            continue
+        canonical = _ALLOWED_COLUMN_ALIASES.get(norm_col)
+        if canonical is not None and canonical not in header_map.values():
+            header_map[raw_col] = canonical
+
+    used_rows = 0
+    skipped_rows = 0
+
+    for row in reader:
+        clean: dict[str, str] = {}
+        for orig_col, canon_key in header_map.items():
+            val = row.get(orig_col)
+            clean[canon_key] = val.strip() if isinstance(val, str) else ""
+
+        cultura_raw = clean.get("cultura", "")
+        cultura = re.sub(r"\s+", " ", cultura_raw).strip()
+        if not cultura:
+            skipped_rows += 1
+            continue
+
+        ibge = ""
+        raw_ibge = re.sub(r"\D", "", clean.get("codigo_ibge", ""))
+        if len(raw_ibge) == 7 and raw_ibge in by_code:
+            ibge = raw_ibge
+        else:
+            uf_raw = clean.get("uf", "").upper()
+            mun_raw = clean.get("municipio", "")
+            if uf_raw and mun_raw:
+                ibge = by_name.get((uf_raw, _normalize_text(mun_raw)), "")
+
+        if not ibge:
+            skipped_rows += 1
+            continue
+
+        uf_canon, mun_canon = by_code[ibge]
+        cultura_key = _normalize_text(cultura)
+        bucket_key = (ibge, cultura_key)
+        bucket = buckets.get(bucket_key)
+        if bucket is None:
+            bucket = _Bucket(uf=uf_canon, municipio=mun_canon, cultura=cultura.title())
+            buckets[bucket_key] = bucket
+
+        bucket.apolices_count += 1
+        bucket.premio_total += _parse_decimal_br_or_en(clean.get("premio_brl"))
+        bucket.subvencao_total += _parse_decimal_br_or_en(clean.get("subvencao_brl"))
+        inden_val = _parse_decimal_br_or_en(clean.get("indenizacao_brl"))
+        if indenizacoes_by_prop is not None and prop_col is not None:
+            prop_key = (row.get(prop_col) or "").strip()
+            if prop_key:
+                inden_val += indenizacoes_by_prop.pop(prop_key, _ZERO)
+        bucket.indenizacao_total += inden_val
+        bucket.area_total += _parse_decimal_br_or_en(clean.get("area_ha"))
+
+        year_raw = clean.get("ano") or clean.get("data_ref") or ""
+        ym = _YEAR_RE.search(year_raw)
+        if ym:
+            bucket.anos.add(int(ym.group(1)))
+
+        used_rows += 1
+
+    return used_rows, skipped_rows
+
+
+def aggregate_sisser_csv(text: str) -> tuple[dict[str, list[dict[str, Any]]], int, int]:
+    """Lê CSV do SISSER descartando PII na leitura e agrega por ``codigo_ibge x cultura``.
+
+    Retorna ``(resumo_por_ibge, linhas_agregadas, linhas_descartadas)``.
+    """
+    sample = text[:4096]
+    delimiter = ";" if sample.count(";") >= sample.count(",") else ","
+    reader = csv.DictReader(io.StringIO(text), delimiter=delimiter)
+    by_code, by_name = _build_muni_lookups()
+    buckets: dict[tuple[str, str], _Bucket] = {}
+    used_rows, skipped_rows = _accumulate_reader(
+        reader,
+        buckets=buckets,
+        by_code=by_code,
+        by_name=by_name,
+    )
+    return _finalize_buckets(buckets), used_rows, skipped_rows
+
+
+def aggregate_sisser_csv_files(
+    csv_paths: list[Path],
+    *,
+    indenizadas_csv: Path | None = None,
+) -> tuple[dict[str, list[dict[str, Any]]], int, int]:
+    """Agrega múltiplos CSVs SISSER em streaming com ``O_NOFOLLOW`` e descarte imediato de PII."""
+    by_code, by_name = _build_muni_lookups()
+    buckets: dict[tuple[str, str], _Bucket] = {}
+    indenizacoes_map = _load_indenizacoes_join_map(indenizadas_csv) if indenizadas_csv else None
+    total_used = 0
+    total_skipped = 0
+
+    for path in csv_paths:
+        with _open_csv_nofollow(path) as fh:
+            sample = fh.read(4096)
+            fh.seek(0)
+            delimiter = ";" if sample.count(";") >= sample.count(",") else ","
+            reader = csv.DictReader(fh, delimiter=delimiter)
+            used, skipped = _accumulate_reader(
+                reader,
+                buckets=buckets,
+                by_code=by_code,
+                by_name=by_name,
+                indenizacoes_by_prop=indenizacoes_map,
+            )
+            total_used += used
+            total_skipped += skipped
+
+    if indenizacoes_map is not None:
+        indenizacoes_map.clear()
+    return _finalize_buckets(buckets), total_used, total_skipped
 
 
 def _fetch_bytes_safe(url: str, *, timeout: float = 15.0) -> bytes:
-    parsed = urllib.parse.urlsplit(url)
-    if parsed.scheme.lower() != "https" or not parsed.netloc:
-        raise ValueError(f"URL SISSER deve usar https://: {url!r}")
-    req = urllib.request.Request(
-        url,
+    safe_url = assert_safe_https_gov_url(url)
+    _, data = http_get_bytes_with_backoff(
+        safe_url,
         headers={"User-Agent": USER_AGENT, "Accept": "application/json, text/csv, */*"},
-        method="GET",
+        timeout=timeout,
+        max_bytes=MAX_DOWNLOAD_BYTES,
     )
-    opener = urllib.request.build_opener(_NoRedirectHandler())
-    with opener.open(req, timeout=timeout) as resp:
-        data = resp.read(MAX_DOWNLOAD_BYTES + 1)
-        if len(data) > MAX_DOWNLOAD_BYTES:
-            raise RuntimeError("Recurso SISSER excedeu limite de tamanho seguro.")
-        return bytes(data)
+    return data
 
 
 def fetch_latest_sisser_csv(*, timeout: float = 15.0) -> str:
@@ -378,6 +483,27 @@ def _gzip_deterministic(payload_bytes: bytes) -> bytes:
     return gzip.compress(payload_bytes, compresslevel=9, mtime=0)
 
 
+def _slim_resumo(resumo: dict[str, list[dict[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
+    """Remove campos redundantes ou default para manter o artefato embutido < 500 KB."""
+    slim: dict[str, list[dict[str, Any]]] = {}
+    for ibge, rows in sorted(resumo.items()):
+        out_rows: list[dict[str, Any]] = []
+        for row in rows:
+            item = {
+                k: v
+                for k, v in row.items()
+                if k not in {"fonte", "codigo_ibge", "uf", "municipio", "anos_referencia"}
+            }
+            if item.get("indenizacao_total_brl") == "0.00":
+                item.pop("indenizacao_total_brl", None)
+            for opt_key in ("sinistralidade_pct", "premio_medio_ha_brl", "subvencao_media_pct"):
+                if item.get(opt_key) is None:
+                    item.pop(opt_key, None)
+            out_rows.append(item)
+        slim[ibge] = out_rows
+    return slim
+
+
 def write_sisser_artifacts(
     resumo: dict[str, list[dict[str, Any]]],
     *,
@@ -388,6 +514,14 @@ def write_sisser_artifacts(
 ) -> dict[str, Any]:
     """Grava ``sisser-resumo.json.gz`` e ``sisser-manifest.json`` com SHA-256."""
     sorted_resumo = {k: resumo[k] for k in sorted(resumo)}
+    years = sorted(
+        {
+            int(y)
+            for rows in sorted_resumo.values()
+            for row in rows
+            for y in row.get("anos_referencia", ())
+        }
+    )
     uncompressed = json.dumps(
         sorted_resumo,
         ensure_ascii=False,
@@ -395,6 +529,17 @@ def write_sisser_artifacts(
         sort_keys=True,
     ).encode("utf-8")
     compressed = _gzip_deterministic(uncompressed)
+    compacted = False
+    if len(compressed) > MAX_WHEEL_DATA_BYTES:
+        slim_resumo = _slim_resumo(sorted_resumo)
+        uncompressed = json.dumps(
+            slim_resumo,
+            ensure_ascii=False,
+            separators=(",", ":"),
+            sort_keys=True,
+        ).encode("utf-8")
+        compressed = _gzip_deterministic(uncompressed)
+        compacted = True
     sha256 = hashlib.sha256(compressed).hexdigest().lower()
 
     web_out_dir.mkdir(parents=True, exist_ok=True)
@@ -418,6 +563,17 @@ def write_sisser_artifacts(
             pkg_data_path.unlink()
 
     series_count = sum(len(rows) for rows in sorted_resumo.values())
+    notas = [
+        "Agregação estrita por codigo_ibge x cultura; colunas pessoais e identificadores "
+        "de apólice são descartados imediatamente na leitura do CSV."
+    ]
+    if years:
+        notas.append(f"Período coberto pelas apólices agregadas: {years[0]}-{years[-1]}.")
+    if compacted:
+        notas.append(
+            "Formato compacto em disco: campos repetitivos (codigo_ibge, uf, municipio, fonte, "
+            "anos_referencia) e defaults 0.00/null foram omitidos para manter o arquivo < 500 KB."
+        )
     manifest: dict[str, Any] = {
         "schema_version": SISSER_SCHEMA_VERSION,
         "status": status,
@@ -432,10 +588,7 @@ def write_sisser_artifacts(
         "municipios_count": len(sorted_resumo),
         "series_count": series_count,
         "embedded_in_wheel": embedded_in_wheel,
-        "notas": [
-            "Agregação estrita por codigo_ibge x cultura; colunas pessoais e identificadores "
-            "de apólice são descartados imediatamente na leitura do CSV."
-        ],
+        "notas": notas,
     }
     manifest_bytes = (
         json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
@@ -450,7 +603,19 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="ETL Zero-PII do SISSER/PSR (agregação estrita por município x cultura)."
     )
-    parser.add_argument("--csv", type=Path, default=None, help="Arquivo CSV local do SISSER.")
+    parser.add_argument(
+        "--csv",
+        type=Path,
+        action="append",
+        default=None,
+        help="Arquivo CSV local do SISSER (pode ser repetido para múltiplos períodos).",
+    )
+    parser.add_argument(
+        "--indenizadas-csv",
+        type=Path,
+        default=None,
+        help="CSV opcional de indenizações (join efêmero em memória por ID_PROPOSTA).",
+    )
     parser.add_argument("--pkg-data-dir", type=Path, default=DEFAULT_PKG_DATA_DIR)
     parser.add_argument("--web-out-dir", type=Path, default=DEFAULT_WEB_OUT_DIR)
     parser.add_argument("--timeout", type=float, default=15.0)
@@ -466,13 +631,11 @@ def main(argv: list[str] | None = None) -> int:
     status = "aguardando_coleta"
 
     try:
-        if args.csv is not None:
-            raw_bytes = _read_bytes_nofollow(args.csv)
-            try:
-                text = raw_bytes.decode("utf-8-sig")
-            except UnicodeDecodeError:
-                text = raw_bytes.decode("latin-1")
-            resumo, _, _ = aggregate_sisser_csv(text)
+        if args.csv:
+            resumo, used, skipped = aggregate_sisser_csv_files(
+                args.csv, indenizadas_csv=args.indenizadas_csv
+            )
+            print(f"[sisser] Agregação concluída: used={used} skipped={skipped}", file=sys.stderr)
             status = "ok" if resumo else "aguardando_coleta"
         elif not args.no_network:
             text = fetch_latest_sisser_csv(timeout=args.timeout)

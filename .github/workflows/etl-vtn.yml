@@ -1,0 +1,48 @@
+name: ETL VTN/ITR (RFB)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv and Python 3.12
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen --group dev
+
+      - name: Download official RFB VTN 2026 PDF to temp and run ETL
+        run: |
+          set -euo pipefail
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TMP_DIR"' EXIT
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+          curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 -A "$UA" --max-time 120 \
+            -o "$TMP_DIR/vtn_2026.pdf" \
+            "https://www.gov.br/receitafederal/pt-br/centrais-de-conteudo/publicacoes/documentos-tecnicos/vtn/tabela-vtn-2026-para-publicacao-6.pdf"
+          uv run --with pypdf python scripts/etl_vtn.py \
+            --pdf "$TMP_DIR/vtn_2026.pdf" \
+            --ano 2026
+
+      - name: Upload VTN reference snapshot artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vtn-snapshot
+          path: |
+            src/campo_br/data/vtn-manifest.json
+            src/campo_br/data/vtn-referencia.json.gz
+            web/data/vtn/vtn-manifest.json
+            web/data/vtn/vtn-referencia.json.gz
+          retention-days: 7

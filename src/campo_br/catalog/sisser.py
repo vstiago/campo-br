@@ -9,10 +9,10 @@ from __future__ import annotations
 import gzip
 import hashlib
 import hmac
+import io
 import json
 import os
 import re
-import stat
 import unicodedata
 from decimal import Decimal
 from importlib.resources import files
@@ -21,6 +21,8 @@ from typing import Any
 
 from pydantic import Field, field_validator
 
+from campo_br.catalog._fs import read_regular_file_nofollow as _read_regular_file_nofollow
+from campo_br.catalog.municipios import get_municipio
 from campo_br.models._base import StrictOutputModel, UfBrasil
 
 SISSER_MANIFEST_FILENAME = "sisser-manifest.json"
@@ -88,33 +90,6 @@ def _normalize_text(value: str) -> str:
     return " ".join(ascii_only.lower().split())
 
 
-def _read_regular_file_nofollow(path: Path, max_bytes: int) -> bytes:
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-    try:
-        fd = os.open(str(path), flags)
-    except OSError as exc:
-        raise ValueError(f"Acesso seguro recusado para '{path}': {exc}") from exc
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):
-            raise ValueError(f"Arquivo '{path}' não é um arquivo regular.")
-        if st.st_size > max_bytes:
-            raise ValueError(f"Arquivo '{path}' excede o limite seguro de {max_bytes} bytes.")
-        chunks: list[bytes] = []
-        total = 0
-        while True:
-            chunk = os.read(fd, 65536)
-            if not chunk:
-                break
-            total += len(chunk)
-            if total > max_bytes:
-                raise ValueError(f"Leitura de '{path}' excedeu limite de {max_bytes} bytes.")
-            chunks.append(chunk)
-        return b"".join(chunks)
-    finally:
-        os.close(fd)
-
-
 def _resolve_local_dir(local_dir: Path | None) -> Path | None:
     if local_dir is not None:
         return local_dir
@@ -170,9 +145,15 @@ def _load_sisser_map(*, local_dir: Path | None = None) -> tuple[SisserManifest, 
             f"SHA-256 inválido para {manifest.filename}: esperado {manifest.sha256}, "
             f"obtido {actual_sha}."
         )
-    decompressed = gzip.decompress(gz_bytes)
+    with gzip.GzipFile(fileobj=io.BytesIO(gz_bytes), mode="rb") as gz_fh:
+        decompressed = gz_fh.read(MAX_SISSER_UNCOMPRESSED_BYTES + 1)
     if len(decompressed) > MAX_SISSER_UNCOMPRESSED_BYTES:
         raise ValueError("Conteúdo descompactado de SISSER excedeu limite seguro.")
+    if len(decompressed) != manifest.uncompressed_size_bytes:
+        raise ValueError(
+            f"Tamanho descompactado inválido para {manifest.filename}: "
+            f"esperado {manifest.uncompressed_size_bytes} bytes, obtido {len(decompressed)} bytes."
+        )
     payload = json.loads(decompressed.decode("utf-8"))
     if not isinstance(payload, dict):
         raise ValueError("Formato inválido na base SISSER.")
@@ -204,8 +185,21 @@ def get_sisser_municipio(
         return manifest, []
     cult_filter = _normalize_text(cultura) if cultura else None
     results: list[SisserResumoCultura] = []
+    muni_meta: tuple[str, str] | None = None
     for row in rows_raw:
-        item = SisserResumoCultura.model_validate(row)
+        if not isinstance(row, dict):
+            continue
+        hydrated = dict(row)
+        hydrated.setdefault("codigo_ibge", ibge)
+        hydrated.setdefault("fonte", manifest.fonte)
+        hydrated.setdefault("indenizacao_total_brl", "0.00")
+        if "uf" not in hydrated or "municipio" not in hydrated:
+            if muni_meta is None:
+                muni = get_municipio(ibge)
+                muni_meta = (muni.uf, muni.name)
+            hydrated.setdefault("uf", muni_meta[0])
+            hydrated.setdefault("municipio", muni_meta[1])
+        item = SisserResumoCultura.model_validate(hydrated)
         if cult_filter is not None and cult_filter not in _normalize_text(item.cultura):
             continue
         results.append(item)

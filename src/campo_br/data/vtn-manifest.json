@@ -1,5 +1,5 @@
 {
-  "ano_referencia": null,
+  "ano_referencia": 2026,
   "aptidoes": [
     "lavoura_aptidao_boa",
     "lavoura_aptidao_regular",
@@ -11,12 +11,12 @@
   "aviso_legal": "Referência fiscal de VTN informada à Receita Federal para o ITR — não representa avaliação de mercado ou laudo agronômico.",
   "embedded_in_wheel": true,
   "filename": "vtn-referencia.json.gz",
-  "fonte": "Receita Federal do Brasil (RFB) — Tabela de VTN para fins de ITR",
-  "gerado_em": "2026-12-25T21:00:28-03:00",
-  "municipios_count": 0,
+  "fonte": "Receita Federal do Brasil (RFB) — Tabela de VTN 2026 para fins de ITR",
+  "gerado_em": "2026-12-26T06:17:04-03:00",
+  "municipios_count": 3077,
   "schema_version": "campo-br-vtn-v1",
-  "sha256": "694735d2026dd25f1fcedb44649393c5ae6c3644b717e84d9cc9f44750c50e2a",
-  "size_bytes": 22,
-  "status": "aguardando_coleta",
-  "uncompressed_size_bytes": 2
+  "sha256": "99d8ffa78518a73873be5446024ecfcb183f290834e2a6085f404acc6d3710b2",
+  "size_bytes": 126303,
+  "status": "ok",
+  "uncompressed_size_bytes": 1012453
 }

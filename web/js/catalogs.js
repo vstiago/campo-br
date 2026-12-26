@@ -320,18 +320,20 @@ export async function loadZarcShardForUf(uf) {
     throw new Error(`Nome de shard ZARC inválido no manifesto: '${entry.filename}'.`);
   }
   const url = resolveDataUrl(`data/zarc/${entry.filename}`);
-  const { buf: gzBuf, fromCache } = await fetchBytesWithOptionalCache(url, ZARC_CACHE_NAME);
-  const shard = await verifyAndGunzipJson(gzBuf, {
-    expectedSha256: entry.sha256,
-    expectedSizeBytes: entry.size_bytes,
-    label: entry.filename,
-  });
-  if (shard.uf !== code || Number(shard.row_count) !== Number(entry.row_count)) {
-    throw new Error(`Metadados divergentes no shard ZARC ${code}.`);
-  }
-  if (!fromCache) {
-    await writeVerifiedCacheBytes(url, ZARC_CACHE_NAME, gzBuf);
-  }
+  const shard = await fetchVerifyAndCacheGz(
+    url,
+    ZARC_CACHE_NAME,
+    {
+      expectedSha256: entry.sha256,
+      expectedSizeBytes: entry.size_bytes,
+      label: entry.filename,
+    },
+    (parsed) => {
+      if (parsed.uf !== code || Number(parsed.row_count) !== Number(entry.row_count)) {
+        throw new Error(`Metadados divergentes no shard ZARC ${code}.`);
+      }
+    },
+  );
   memCache.zarcShards.set(code, shard);
   return shard;
 }

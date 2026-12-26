@@ -523,7 +523,7 @@ def _generate_og_images() -> list[Path]:
             "Plano Safra, Terra/ITR, IRPF/LCDPR, .ics, Segurado Especial, Trabalho Rural, "
             "PNAE 45%/PAA e PGPM/PGPAF."
         ),
-        category="Ecossistema Aberto BR · v0.2.0",
+        category="Ecossistema Aberto BR · v0.3.0",
         pills=("12 Calculadoras", "5.573 Municípios", "ZARC & PNCP SHA-256"),
         brand_name="campo-br",
         accent_hex=ACCENT_HEX,
@@ -585,8 +585,12 @@ def _build_llms_txt() -> str:
             "antes da descompressão.",
             "- Snapshot PNCP rural institucional e anônimo com 35 editais reais em 11 UFs "
             "(verificado via SHA-256 antes do cache).",
-            "- Catálogos VTN (RFB) e SISSER/PSR (MAPA CC-BY) com ETLs prontos e manifestos "
-            "honestos em aguardando_coleta.",
+            "- Tabela de referência fiscal VTN 2026 (RFB) com 3.077 municípios em 22 UFs "
+            "(verificada via SHA-256).",
+            "- Histórico agregado SISSER/PSR (MAPA CC-BY, 2021-2026) com 4.063 municípios e "
+            "15.407 séries município x cultura, estritamente anônimo e verificado via SHA-256.",
+            "- Catálogo de cultivares SISZARC (MAPA CC-BY) com ETL limpo e manifesto honesto "
+            "em aguardando_coleta.",
             "- Versões normativas: 2026-12 e 2027-01 (provisório onde pendente de ato).",
         ]
     )

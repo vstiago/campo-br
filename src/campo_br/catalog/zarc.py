@@ -35,10 +35,13 @@ from typing import Any, cast
 
 from pydantic import Field, field_validator, model_validator
 
+from campo_br.catalog._fs import read_regular_file_nofollow
 from campo_br.models._base import StrictOutputModel, UfBrasil
 
 DEFAULT_GITHUB_REPO = "vstiago/campo-br"
 ZARC_MANIFEST_FILENAME = "zarc-manifest.json"
+_MAX_ZARC_MANIFEST_BYTES = 1024 * 1024
+_MAX_ZARC_SHARD_BYTES = 20 * 1024 * 1024
 _SHARD_FILENAME_RE = re.compile(r"zarc-[A-Z]{2}\.json\.gz")
 _RELEASE_TAG_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 _SHA256_HEX_RE = re.compile(r"[0-9a-fA-F]{64}")
@@ -349,13 +352,19 @@ def get_zarc_manifest(
     resolved_local = _resolve_local_dir(local_dir)
     if resolved_local is not None:
         local_manifest = resolved_local / ZARC_MANIFEST_FILENAME
-        if local_manifest.is_file():
-            return ZarcManifest.model_validate_json(local_manifest.read_text(encoding="utf-8"))
+        if local_manifest.exists() or local_manifest.is_symlink():
+            raw_local = read_regular_file_nofollow(local_manifest, _MAX_ZARC_MANIFEST_BYTES).decode(
+                "utf-8"
+            )
+            return ZarcManifest.model_validate_json(raw_local)
 
     resolved_cache = cache_dir if cache_dir is not None else _default_cache_dir()
     cached_manifest = resolved_cache / ZARC_MANIFEST_FILENAME
-    if cached_manifest.is_file():
-        return ZarcManifest.model_validate_json(cached_manifest.read_text(encoding="utf-8"))
+    if cached_manifest.exists() or cached_manifest.is_symlink():
+        raw_cache = read_regular_file_nofollow(cached_manifest, _MAX_ZARC_MANIFEST_BYTES).decode(
+            "utf-8"
+        )
+        return ZarcManifest.model_validate_json(raw_cache)
 
     raw = files("campo_br.data").joinpath(ZARC_MANIFEST_FILENAME).read_text(encoding="utf-8")
     return ZarcManifest.model_validate_json(raw)
@@ -377,15 +386,15 @@ def _locate_or_fetch_shard_bytes(
     resolved_local = _resolve_local_dir(local_dir)
     if resolved_local is not None:
         local_path = resolved_local / entry.filename
-        if local_path.is_file():
-            raw_bytes = local_path.read_bytes()
+        if local_path.exists() or local_path.is_symlink():
+            raw_bytes = read_regular_file_nofollow(local_path, _MAX_ZARC_SHARD_BYTES)
             _verify_shard_bytes(raw_bytes, entry, f"local:{local_path}")
             return raw_bytes, entry, f"local:{local_path}", local_path
 
     resolved_cache = cache_dir if cache_dir is not None else _default_cache_dir()
     cache_path = resolved_cache / entry.filename
-    if cache_path.is_file():
-        raw_bytes = cache_path.read_bytes()
+    if cache_path.exists() or cache_path.is_symlink():
+        raw_bytes = read_regular_file_nofollow(cache_path, _MAX_ZARC_SHARD_BYTES)
         _verify_shard_bytes(raw_bytes, entry, f"cache:{cache_path}")
         return raw_bytes, entry, f"cache:{cache_path}", cache_path
 

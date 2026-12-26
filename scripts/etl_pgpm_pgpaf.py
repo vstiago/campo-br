@@ -13,8 +13,6 @@ import argparse
 import csv
 import io
 import json
-import os
-import stat
 import sys
 import tomllib
 from datetime import date
@@ -24,6 +22,8 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from campo_br.catalog._fs import read_bytes_nofollow as _fs_read_bytes_nofollow
+from campo_br.catalog._fs import write_bytes_nofollow as _write_bytes_nofollow
 from campo_br.core.zero_pii import detect_pii_in_string
 from campo_br.params import PgpmPgpafCatalog
 
@@ -33,53 +33,7 @@ MAX_INPUT_BYTES = 10 * 1024 * 1024
 
 
 def _read_bytes_nofollow(path: Path, max_bytes: int = MAX_INPUT_BYTES) -> bytes:
-    if path.is_symlink():
-        raise ValueError(f"Symlink recusado por segurança: '{path}'.")
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-    try:
-        fd = os.open(str(path), flags)
-    except OSError as exc:
-        raise ValueError(f"Falha ao abrir arquivo com O_NOFOLLOW '{path}': {exc}") from exc
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):
-            raise ValueError(f"Destino não é arquivo regular: '{path}'.")
-        if st.st_size > max_bytes:
-            raise ValueError(f"Arquivo excede limite seguro ({max_bytes} bytes): '{path}'.")
-        chunks: list[bytes] = []
-        total = 0
-        while True:
-            chunk = os.read(fd, 65536)
-            if not chunk:
-                break
-            total += len(chunk)
-            if total > max_bytes:
-                raise ValueError(f"Leitura excedeu limite seguro ({max_bytes} bytes): '{path}'.")
-            chunks.append(chunk)
-        return b"".join(chunks)
-    finally:
-        os.close(fd)
-
-
-def _write_bytes_nofollow(path: Path, data: bytes) -> None:
-    if path.is_symlink():
-        raise ValueError(f"Symlink recusado para escrita por segurança: '{path}'.")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
-    try:
-        fd = os.open(str(path), flags, 0o644)
-    except OSError as exc:
-        raise ValueError(f"Falha ao gravar arquivo com O_NOFOLLOW '{path}': {exc}") from exc
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):
-            raise ValueError(f"Destino de escrita não é arquivo regular: '{path}'.")
-        view = memoryview(data)
-        written = 0
-        while written < len(view):
-            written += os.write(fd, view[written:])
-    finally:
-        os.close(fd)
+    return _fs_read_bytes_nofollow(path, max_bytes)
 
 
 def _norm_decimal_str(raw: str | None) -> str | None:

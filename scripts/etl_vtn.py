@@ -22,20 +22,25 @@ import argparse
 import gzip
 import hashlib
 import json
-import os
 import re
-import stat
 import sys
 import unicodedata
-import urllib.error
-import urllib.parse
-import urllib.request
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from campo_br.catalog._fs import (
+    assert_safe_https_gov_url,
+    http_get_bytes_with_backoff,
+)
+from campo_br.catalog._fs import (
+    read_bytes_nofollow as _fs_read_bytes_nofollow,
+)
+from campo_br.catalog._fs import (
+    write_bytes_nofollow as _write_bytes_nofollow,
+)
 from campo_br.catalog.municipios import list_all_municipios
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
@@ -45,13 +50,20 @@ DEFAULT_WEB_OUT_DIR = ROOT_DIR / "web" / "data" / "vtn"
 VTN_SCHEMA_VERSION = "campo-br-vtn-v1"
 VTN_FILENAME = "vtn-referencia.json.gz"
 VTN_MANIFEST_FILENAME = "vtn-manifest.json"
-VTN_FONTE = "Receita Federal do Brasil (RFB) — Tabela de VTN para fins de ITR"
+VTN_FONTE = "Receita Federal do Brasil (RFB) — Tabela de VTN 2026 para fins de ITR"
+VTN_2026_PDF_URL = (
+    "https://www.gov.br/receitafederal/pt-br/centrais-de-conteudo/publicacoes/"
+    "documentos-tecnicos/vtn/tabela-vtn-2026-para-publicacao-6.pdf"
+)
 VTN_AVISO_LEGAL = (
     "Referência fiscal de VTN informada à Receita Federal para o ITR — "
     "não representa avaliação de mercado ou laudo agronômico."
 )
 BRT_TZ = ZoneInfo("America/Sao_Paulo")
-USER_AGENT = "campo-br-vtn-etl/0.1 (+https://github.com/vstiago/campo-br)"
+USER_AGENT = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
 MAX_PDF_BYTES = 20 * 1024 * 1024
 MAX_WHEEL_DATA_BYTES = 500 * 1024
 
@@ -64,8 +76,29 @@ APTIDOES_KEYS: tuple[str, ...] = (
     "preservacao_fauna_flora",
 )
 
-# Linha esperada: "Nome do Município / UF  12.345,67  10.000,00  ..." (ou "Município - UF")
-_MONEY_TOKEN_RE = re.compile(r"\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2}|-")
+# Grafias históricas usadas pela RFB em 2026 para municípios IBGE já existentes.
+_RFB_TO_IBGE_ALIASES: dict[tuple[str, str], str] = {
+    ("MG", "amparo da serra"): "amparo do serra",
+    ("MG", "brasopolis"): "brazopolis",
+    ("MT", "santo antonio do leverger"): "santo antonio de leverger",
+    ("PA", "eldorado dos carajas"): "eldorado do carajas",
+    ("PA", "santa isabel do para"): "santa izabel do para",
+    ("RJ", "parati"): "paraty",
+    ("RS", "santana do livramento"): "sant'ana do livramento",
+    ("SC", "balneario de picarras"): "balneario picarras",
+    ("TO", "fortaleza do tabocao"): "tabocao",
+}
+
+# Token de valor RFB: número BR com 2 casas decimais, "s/informação" ou "-".
+_VAL_TOKEN_PAT = r"(?:\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2}|s/informa[cç][aã]o|-)"
+_MONEY_TOKEN_RE = re.compile(_VAL_TOKEN_PAT, re.IGNORECASE)
+# Layout oficial RFB 2026: "UF MUNICIPIO v1 v2 v3 v4 v5 v6 [1|2]"
+_RFB_UF_FIRST_ROW_RE = re.compile(
+    rf"^(?P<uf>[A-Z]{{2}})\s+(?P<muni>.+?)\s+"
+    rf"(?P<vals>(?:{_VAL_TOKEN_PAT}\s+){{5}}{_VAL_TOKEN_PAT})\s+(?P<fonte>[12])$",
+    re.IGNORECASE,
+)
+# Layout legado suportado por fixtures/testes: "Nome do Município / UF  12.345,67 ..."
 _ROW_LINE_RE = re.compile(
     r"^(?P<muni>[A-Za-zÀ-ÖØ-öø-ÿ0-9'\u2019.\-\s]+?)\s*(?:[/-]\s*|\s+)(?P<uf>[A-Z]{2})\s+(?P<vals>.+)$"
 )
@@ -107,41 +140,26 @@ VALID_UFS: frozenset[str] = frozenset(
 )
 
 
-class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """Bloqueia redirecionamentos HTTP por segurança."""
-
-    def redirect_request(
-        self,
-        req: urllib.request.Request,
-        fp: Any,
-        code: int,
-        msg: str,
-        headers: Any,
-        newurl: str,
-    ) -> urllib.request.Request | None:
-        raise urllib.error.HTTPError(
-            req.full_url,
-            code,
-            f"Redirect bloqueado por segurança para {newurl}",
-            headers,
-            fp,
-        )
-
-
 def _normalize_text(value: str) -> str:
     decomposed = unicodedata.normalize("NFKD", value)
     ascii_only = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
     return re.sub(r"\s+", " ", ascii_only).strip().lower()
 
 
+def _normalize_text_loose(value: str) -> str:
+    base = _normalize_text(value)
+    base = base.replace("'", " ").replace("\u2019", " ").replace("-", " ").replace(".", " ")
+    return re.sub(r"\s+", " ", base).strip()
+
+
 def _parse_br_money(token: str) -> str | None:
     cleaned = token.strip()
-    if not cleaned or cleaned == "-":
+    if not cleaned or cleaned == "-" or _normalize_text(cleaned).startswith("s/informa"):
         return None
     normalized = cleaned.replace(".", "").replace(",", ".")
     try:
         dec = Decimal(normalized)
-        if not dec.is_finite() or dec < Decimal("0"):
+        if not dec.is_finite() or dec <= Decimal("0"):
             return None
         return format(dec.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), "f")
     except InvalidOperation:
@@ -149,60 +167,35 @@ def _parse_br_money(token: str) -> str | None:
 
 
 def _read_bytes_nofollow(path: Path, max_bytes: int = MAX_PDF_BYTES) -> bytes:
-    if path.is_symlink():
-        raise ValueError(f"Symlink recusado por segurança: '{path}'.")
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-    try:
-        fd = os.open(str(path), flags)
-    except OSError as exc:
-        raise ValueError(f"Falha ao abrir arquivo com O_NOFOLLOW '{path}': {exc}") from exc
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):
-            raise ValueError(f"Destino não é arquivo regular: '{path}'.")
-        if st.st_size > max_bytes:
-            raise ValueError(f"Arquivo excede limite seguro ({max_bytes} bytes): '{path}'.")
-        chunks: list[bytes] = []
-        total = 0
-        while True:
-            chunk = os.read(fd, 65536)
-            if not chunk:
-                break
-            total += len(chunk)
-            if total > max_bytes:
-                raise ValueError(f"Leitura excedeu limite seguro ({max_bytes} bytes): '{path}'.")
-            chunks.append(chunk)
-        return b"".join(chunks)
-    finally:
-        os.close(fd)
+    return _fs_read_bytes_nofollow(path, max_bytes)
 
 
-def _write_bytes_nofollow(path: Path, data: bytes) -> None:
-    if path.is_symlink():
-        raise ValueError(f"Symlink recusado para escrita por segurança: '{path}'.")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
-    try:
-        fd = os.open(str(path), flags, 0o644)
-    except OSError as exc:
-        raise ValueError(f"Falha ao gravar arquivo com O_NOFOLLOW '{path}': {exc}") from exc
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):
-            raise ValueError(f"Destino de escrita não é arquivo regular: '{path}'.")
-        view = memoryview(data)
-        written = 0
-        while written < len(view):
-            written += os.write(fd, view[written:])
-    finally:
-        os.close(fd)
-
-
-def _build_muni_lookup() -> dict[tuple[str, str], str]:
-    lookup: dict[tuple[str, str], str] = {}
+def _build_muni_lookups() -> tuple[dict[tuple[str, str], str], dict[tuple[str, str], str]]:
+    exact: dict[tuple[str, str], str] = {}
+    loose: dict[tuple[str, str], str] = {}
     for muni in list_all_municipios():
-        lookup[(muni.uf, _normalize_text(muni.name))] = str(muni.code_muni)
-    return lookup
+        code = str(muni.code_muni)
+        exact[(muni.uf, _normalize_text(muni.name))] = code
+        loose[(muni.uf, _normalize_text_loose(muni.name))] = code
+    return exact, loose
+
+
+def _resolve_ibge(
+    uf_raw: str,
+    muni_raw: str,
+    exact_lookup: dict[tuple[str, str], str],
+    loose_lookup: dict[tuple[str, str], str],
+) -> str | None:
+    norm_muni = _normalize_text(muni_raw)
+    hit = exact_lookup.get((uf_raw, norm_muni))
+    if hit is not None:
+        return hit
+    alias = _RFB_TO_IBGE_ALIASES.get((uf_raw, norm_muni))
+    if alias is not None:
+        hit = exact_lookup.get((uf_raw, _normalize_text(alias)))
+        if hit is not None:
+            return hit
+    return loose_lookup.get((uf_raw, _normalize_text_loose(muni_raw)))
 
 
 def parse_vtn_text(
@@ -213,9 +206,11 @@ def parse_vtn_text(
 ) -> tuple[dict[str, dict[str, Any]], int | None, int]:
     """Extrai registros de VTN por código IBGE a partir de texto tabular da RFB.
 
-    Retorna ``(registros_por_ibge, ano_detectado, linhas_ignoradas)``.
+    Suporta o layout oficial RFB 2026 (``UF MUNICIPIO v1..v6 fonte``) e o layout
+    legado (``MUNICIPIO / UF v1..v6``). Retorna ``(registros_por_ibge, ano_detectado,
+    linhas_ignoradas)``.
     """
-    lookup = _build_muni_lookup()
+    exact_lookup, loose_lookup = _build_muni_lookups()
     uf_fallback = default_uf.strip().upper() if default_uf else None
     detected_year = ano_referencia
     if detected_year is None:
@@ -228,35 +223,48 @@ def parse_vtn_text(
 
     for raw_line in text.splitlines():
         line = re.sub(r"\s+", " ", raw_line).strip()
-        if not line:
+        if not line or line.startswith("UF ") or line == "UF":
             continue
-        match = _ROW_LINE_RE.match(line)
-        if match is None:
-            # Suporta linha sem coluna explícita de UF quando --default-uf for informado
-            if uf_fallback not in VALID_UFS:
-                continue
-            tokens = _MONEY_TOKEN_RE.findall(line)
-            if len(tokens) < 6:
-                continue
-            first_val_idx = line.find(tokens[0])
-            if first_val_idx <= 0:
-                continue
-            muni_raw = line[:first_val_idx].strip(" -/")
-            uf_raw = str(uf_fallback)
-            vals_raw = tokens[-6:]
-        else:
-            muni_raw = match.group("muni").strip(" -/")
-            uf_raw = match.group("uf").strip().upper()
-            if uf_raw not in VALID_UFS:
-                continue
-            vals_raw = _MONEY_TOKEN_RE.findall(match.group("vals"))
-            if len(vals_raw) < 6:
+
+        rfb_match = _RFB_UF_FIRST_ROW_RE.match(line)
+        if rfb_match is not None and rfb_match.group("uf").upper() in VALID_UFS:
+            uf_raw = rfb_match.group("uf").upper()
+            muni_raw = rfb_match.group("muni").strip(" -/")
+            vals_raw = _MONEY_TOKEN_RE.findall(rfb_match.group("vals"))
+            if len(vals_raw) != 6:
                 skipped += 1
                 continue
-            vals_raw = vals_raw[:6]
+        else:
+            match = _ROW_LINE_RE.match(line)
+            if match is None:
+                if uf_fallback not in VALID_UFS:
+                    continue
+                tokens = _MONEY_TOKEN_RE.findall(line)
+                if len(tokens) < 6:
+                    continue
+                first_val_idx = line.find(tokens[0])
+                if first_val_idx <= 0:
+                    continue
+                muni_raw = line[:first_val_idx].strip(" -/")
+                uf_raw = str(uf_fallback)
+                vals_raw = tokens[-6:]
+            else:
+                muni_raw = match.group("muni").strip(" -/")
+                uf_raw = match.group("uf").strip().upper()
+                if uf_raw not in VALID_UFS:
+                    continue
+                vals_raw = _MONEY_TOKEN_RE.findall(match.group("vals"))
+                if len(vals_raw) < 6:
+                    skipped += 1
+                    continue
+                vals_raw = vals_raw[:6]
 
-        ibge = lookup.get((uf_raw, _normalize_text(muni_raw)))
+        ibge = _resolve_ibge(uf_raw, muni_raw, exact_lookup, loose_lookup)
         if ibge is None:
+            skipped += 1
+            continue
+
+        if ibge in records:
             skipped += 1
             continue
 
@@ -302,21 +310,15 @@ def extract_text_from_pdf(pdf_bytes_or_path: bytes | Path) -> str:
 
 
 def download_pdf_safe(url: str, *, timeout: float = 15.0) -> bytes:
-    """Baixa PDF oficial via HTTPS sem seguir redirecionamentos."""
-    parsed = urllib.parse.urlsplit(url)
-    if parsed.scheme.lower() != "https" or not parsed.netloc:
-        raise ValueError(f"URL VTN deve usar https://: {url!r}")
-    req = urllib.request.Request(
-        url,
+    """Baixa PDF oficial via HTTPS ``.gov.br`` sem seguir redirecionamentos."""
+    safe_url = assert_safe_https_gov_url(url)
+    _, data = http_get_bytes_with_backoff(
+        safe_url,
         headers={"User-Agent": USER_AGENT, "Accept": "application/pdf"},
-        method="GET",
+        timeout=timeout,
+        max_bytes=MAX_PDF_BYTES,
     )
-    opener = urllib.request.build_opener(_NoRedirectHandler())
-    with opener.open(req, timeout=timeout) as resp:
-        data = resp.read(MAX_PDF_BYTES + 1)
-        if len(data) > MAX_PDF_BYTES:
-            raise RuntimeError("PDF de VTN excedeu limite de tamanho seguro.")
-        return bytes(data)
+    return data
 
 
 def _gzip_deterministic(payload_bytes: bytes) -> bytes:

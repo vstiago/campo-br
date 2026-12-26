@@ -38,8 +38,10 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any, Protocol, cast
+from typing import Protocol, cast
 
+from campo_br.catalog._fs import _NoRedirectHandler as _NoRedirectHandler
+from campo_br.catalog._fs import build_no_redirect_opener
 from campo_br.catalog.municipios import MunicipioAgro, get_municipio
 from campo_br.catalog.zarc import ZarcRow, get_zarc_manifest, query_zarc
 from campo_br.core.citations import AVISO_LEGAL_CAMPO, ActionStep, LegalCitation
@@ -251,27 +253,6 @@ class _SupportsRead(Protocol):
     def read(self, size: int = -1) -> bytes: ...
 
 
-class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """Bloqueia qualquer redirecionamento HTTP (301/302/303/307/308) contra SSRF/downgrade."""
-
-    def redirect_request(
-        self,
-        req: urllib.request.Request,
-        fp: Any,
-        code: int,
-        msg: str,
-        headers: Any,
-        newurl: str,
-    ) -> urllib.request.Request | None:
-        raise urllib.error.HTTPError(
-            req.full_url,
-            code,
-            f"Redirecionamento HTTP {code} bloqueado por política de segurança",
-            headers,
-            fp,
-        )
-
-
 HttpOpener = Callable[[urllib.request.Request, float], AbstractContextManager[_SupportsRead]]
 
 
@@ -298,7 +279,7 @@ def _default_http_opener(
     req: urllib.request.Request,
     timeout: float,
 ) -> AbstractContextManager[_SupportsRead]:
-    opener = urllib.request.build_opener(_NoRedirectHandler())
+    opener = build_no_redirect_opener()
     return cast(AbstractContextManager[_SupportsRead], opener.open(req, timeout=timeout))
 
 
