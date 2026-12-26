@@ -22,20 +22,25 @@ import argparse
 import gzip
 import hashlib
 import json
-import os
 import re
-import stat
 import sys
 import unicodedata
-import urllib.error
-import urllib.parse
-import urllib.request
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from campo_br.catalog._fs import (
+    assert_safe_https_gov_url,
+    http_get_bytes_with_backoff,
+)
+from campo_br.catalog._fs import (
+    read_bytes_nofollow as _fs_read_bytes_nofollow,
+)
+from campo_br.catalog._fs import (
+    write_bytes_nofollow as _write_bytes_nofollow,
+)
 from campo_br.catalog.municipios import list_all_municipios
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
@@ -107,27 +112,6 @@ VALID_UFS: frozenset[str] = frozenset(
 )
 
 
-class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """Bloqueia redirecionamentos HTTP por segurança."""
-
-    def redirect_request(
-        self,
-        req: urllib.request.Request,
-        fp: Any,
-        code: int,
-        msg: str,
-        headers: Any,
-        newurl: str,
-    ) -> urllib.request.Request | None:
-        raise urllib.error.HTTPError(
-            req.full_url,
-            code,
-            f"Redirect bloqueado por segurança para {newurl}",
-            headers,
-            fp,
-        )
-
-
 def _normalize_text(value: str) -> str:
     decomposed = unicodedata.normalize("NFKD", value)
     ascii_only = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
@@ -149,53 +133,7 @@ def _parse_br_money(token: str) -> str | None:
 
 
 def _read_bytes_nofollow(path: Path, max_bytes: int = MAX_PDF_BYTES) -> bytes:
-    if path.is_symlink():
-        raise ValueError(f"Symlink recusado por segurança: '{path}'.")
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-    try:
-        fd = os.open(str(path), flags)
-    except OSError as exc:
-        raise ValueError(f"Falha ao abrir arquivo com O_NOFOLLOW '{path}': {exc}") from exc
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):
-            raise ValueError(f"Destino não é arquivo regular: '{path}'.")
-        if st.st_size > max_bytes:
-            raise ValueError(f"Arquivo excede limite seguro ({max_bytes} bytes): '{path}'.")
-        chunks: list[bytes] = []
-        total = 0
-        while True:
-            chunk = os.read(fd, 65536)
-            if not chunk:
-                break
-            total += len(chunk)
-            if total > max_bytes:
-                raise ValueError(f"Leitura excedeu limite seguro ({max_bytes} bytes): '{path}'.")
-            chunks.append(chunk)
-        return b"".join(chunks)
-    finally:
-        os.close(fd)
-
-
-def _write_bytes_nofollow(path: Path, data: bytes) -> None:
-    if path.is_symlink():
-        raise ValueError(f"Symlink recusado para escrita por segurança: '{path}'.")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
-    try:
-        fd = os.open(str(path), flags, 0o644)
-    except OSError as exc:
-        raise ValueError(f"Falha ao gravar arquivo com O_NOFOLLOW '{path}': {exc}") from exc
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):
-            raise ValueError(f"Destino de escrita não é arquivo regular: '{path}'.")
-        view = memoryview(data)
-        written = 0
-        while written < len(view):
-            written += os.write(fd, view[written:])
-    finally:
-        os.close(fd)
+    return _fs_read_bytes_nofollow(path, max_bytes)
 
 
 def _build_muni_lookup() -> dict[tuple[str, str], str]:
@@ -302,21 +240,15 @@ def extract_text_from_pdf(pdf_bytes_or_path: bytes | Path) -> str:
 
 
 def download_pdf_safe(url: str, *, timeout: float = 15.0) -> bytes:
-    """Baixa PDF oficial via HTTPS sem seguir redirecionamentos."""
-    parsed = urllib.parse.urlsplit(url)
-    if parsed.scheme.lower() != "https" or not parsed.netloc:
-        raise ValueError(f"URL VTN deve usar https://: {url!r}")
-    req = urllib.request.Request(
-        url,
+    """Baixa PDF oficial via HTTPS ``.gov.br`` sem seguir redirecionamentos."""
+    safe_url = assert_safe_https_gov_url(url)
+    _, data = http_get_bytes_with_backoff(
+        safe_url,
         headers={"User-Agent": USER_AGENT, "Accept": "application/pdf"},
-        method="GET",
+        timeout=timeout,
+        max_bytes=MAX_PDF_BYTES,
     )
-    opener = urllib.request.build_opener(_NoRedirectHandler())
-    with opener.open(req, timeout=timeout) as resp:
-        data = resp.read(MAX_PDF_BYTES + 1)
-        if len(data) > MAX_PDF_BYTES:
-            raise RuntimeError("PDF de VTN excedeu limite de tamanho seguro.")
-        return bytes(data)
+    return data
 
 
 def _gzip_deterministic(payload_bytes: bytes) -> bytes:

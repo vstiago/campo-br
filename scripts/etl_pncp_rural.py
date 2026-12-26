@@ -17,9 +17,7 @@ import argparse
 import gzip
 import hashlib
 import json
-import os
 import re
-import stat
 import sys
 import time
 import unicodedata
@@ -32,6 +30,16 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from campo_br.catalog._fs import (
+    assert_safe_https_gov_url,
+    build_no_redirect_opener,
+)
+from campo_br.catalog._fs import (
+    read_bytes_nofollow as _fs_read_bytes_nofollow,
+)
+from campo_br.catalog._fs import (
+    write_bytes_nofollow as _write_bytes_nofollow,
+)
 from campo_br.catalog.municipios import search_municipios
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
@@ -131,27 +139,6 @@ class NonRetryablePncpError(RuntimeError):
     """Erro HTTP 400/422 de validação de parâmetro (não repetir)."""
 
 
-class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """Bloqueia qualquer redirecionamento HTTP por segurança (zero SSRF)."""
-
-    def redirect_request(
-        self,
-        req: urllib.request.Request,
-        fp: Any,
-        code: int,
-        msg: str,
-        headers: Any,
-        newurl: str,
-    ) -> urllib.request.Request | None:
-        raise urllib.error.HTTPError(
-            req.full_url,
-            code,
-            f"Redirect bloqueado por segurança para {newurl}",
-            headers,
-            fp,
-        )
-
-
 def _normalize_text(text: str) -> str:
     nfd = unicodedata.normalize("NFD", text)
     ascii_only = "".join(ch for ch in nfd if unicodedata.category(ch) != "Mn")
@@ -202,65 +189,19 @@ def _parse_decimal_str(raw: Any) -> Decimal | None:
 
 
 def _read_bytes_nofollow(path: Path, max_bytes: int = MAX_DOWNLOAD_BYTES) -> bytes:
-    if path.is_symlink():
-        raise ValueError(f"Symlink recusado por segurança: '{path}'.")
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-    try:
-        fd = os.open(str(path), flags)
-    except OSError as exc:
-        raise ValueError(f"Falha ao abrir arquivo com O_NOFOLLOW '{path}': {exc}") from exc
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):
-            raise ValueError(f"Destino não é arquivo regular: '{path}'.")
-        if st.st_size > max_bytes:
-            raise ValueError(f"Arquivo excede limite seguro ({max_bytes} bytes): '{path}'.")
-        chunks: list[bytes] = []
-        total = 0
-        while True:
-            chunk = os.read(fd, 65536)
-            if not chunk:
-                break
-            total += len(chunk)
-            if total > max_bytes:
-                raise ValueError(f"Leitura excedeu limite seguro ({max_bytes} bytes): '{path}'.")
-            chunks.append(chunk)
-        return b"".join(chunks)
-    finally:
-        os.close(fd)
-
-
-def _write_bytes_nofollow(path: Path, data: bytes) -> None:
-    if path.is_symlink():
-        raise ValueError(f"Symlink recusado para escrita por segurança: '{path}'.")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
-    try:
-        fd = os.open(str(path), flags, 0o644)
-    except OSError as exc:
-        raise ValueError(f"Falha ao gravar arquivo com O_NOFOLLOW '{path}': {exc}") from exc
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):
-            raise ValueError(f"Destino de escrita não é arquivo regular: '{path}'.")
-        view = memoryview(data)
-        written = 0
-        while written < len(view):
-            written += os.write(fd, view[written:])
-    finally:
-        os.close(fd)
+    return _fs_read_bytes_nofollow(path, max_bytes)
 
 
 def _validate_official_url(url: str) -> str:
-    parsed = urllib.parse.urlsplit(url.strip())
-    if parsed.scheme.lower() != "https" or not parsed.netloc:
+    try:
+        return assert_safe_https_gov_url(
+            url,
+            allowed_hosts=_ALLOWED_OFFICIAL_HOSTS,
+            allow_gov_br=True,
+            max_length=300,
+        )
+    except ValueError:
         return ""
-    host = parsed.netloc.lower().split(":", 1)[0]
-    if host in _ALLOWED_OFFICIAL_HOSTS or host.endswith(".gov.br"):
-        if re.search(r"\s", url) or len(url) > 300:
-            return ""
-        return url.strip()
-    return ""
 
 
 def _resolve_codigo_ibge(raw_unidade: dict[str, Any], uf: str, mun: str) -> str | None:
@@ -399,7 +340,7 @@ def classify_rural_notice(
 
 
 def _build_safe_opener() -> urllib.request.OpenerDirector:
-    return urllib.request.build_opener(_NoRedirectHandler())
+    return build_no_redirect_opener()
 
 
 def fetch_pncp_page(

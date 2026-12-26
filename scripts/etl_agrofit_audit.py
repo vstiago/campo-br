@@ -14,12 +14,12 @@ import argparse
 import csv
 import io
 import json
-import os
-import stat
 import sys
 import unicodedata
 from pathlib import Path
 from typing import Any
+
+from campo_br.catalog._fs import read_prefix_nofollow
 
 ALLOWED_AGROFIT_COLUMNS: frozenset[str] = frozenset(
     {
@@ -67,20 +67,7 @@ def _normalize_col(raw: str) -> str:
 
 
 def _read_header_bytes_nofollow(path: Path, max_bytes: int = MAX_HEADER_READ_BYTES) -> bytes:
-    if path.is_symlink():
-        raise ValueError(f"Symlink recusado por segurança: '{path}'.")
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-    try:
-        fd = os.open(str(path), flags)
-    except OSError as exc:
-        raise ValueError(f"Falha ao abrir arquivo com O_NOFOLLOW '{path}': {exc}") from exc
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):
-            raise ValueError(f"Destino não é arquivo regular: '{path}'.")
-        return os.read(fd, max_bytes)
-    finally:
-        os.close(fd)
+    return read_prefix_nofollow(path, max_bytes)
 
 
 def audit_agrofit_header(header_line_or_csv: str) -> dict[str, Any]:

@@ -13,7 +13,6 @@ import io
 import json
 import os
 import re
-import stat
 import unicodedata
 from importlib.resources import files
 from pathlib import Path
@@ -21,6 +20,7 @@ from typing import Any
 
 from pydantic import Field, field_validator
 
+from campo_br.catalog._fs import read_regular_file_nofollow as _read_regular_file_nofollow
 from campo_br.catalog.zarc import _VALID_UFS
 from campo_br.models._base import StrictOutputModel, UfBrasil
 
@@ -89,33 +89,6 @@ def _normalize_uf(uf: str) -> str:
     if cleaned not in _VALID_UFS:
         raise ValueError(f"UF inválida: {uf!r}. Use sigla de UF brasileira (ex.: MT, PR, RS).")
     return cleaned
-
-
-def _read_regular_file_nofollow(path: Path, max_bytes: int) -> bytes:
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-    try:
-        fd = os.open(str(path), flags)
-    except OSError as exc:
-        raise ValueError(f"Acesso seguro recusado para '{path}': {exc}") from exc
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):
-            raise ValueError(f"Arquivo '{path}' não é um arquivo regular.")
-        if st.st_size > max_bytes:
-            raise ValueError(f"Arquivo '{path}' excede o limite seguro de {max_bytes} bytes.")
-        chunks: list[bytes] = []
-        total = 0
-        while True:
-            chunk = os.read(fd, 65536)
-            if not chunk:
-                break
-            total += len(chunk)
-            if total > max_bytes:
-                raise ValueError(f"Leitura de '{path}' excedeu limite de {max_bytes} bytes.")
-            chunks.append(chunk)
-        return b"".join(chunks)
-    finally:
-        os.close(fd)
 
 
 def _resolve_local_dir(local_dir: Path | None) -> Path | None:
