@@ -3,16 +3,18 @@
   "embedded_in_wheel": true,
   "filename": "sisser-resumo.json.gz",
   "fonte": "MAPA SISSER/PSR (CC-BY)",
-  "gerado_em": "2026-12-25T21:01:26-03:00",
+  "gerado_em": "2026-12-26T06:23:03-03:00",
   "license": "CC-BY (MAPA Dados Abertos)",
-  "municipios_count": 0,
+  "municipios_count": 4063,
   "notas": [
-    "Agregação estrita por codigo_ibge x cultura; colunas pessoais e identificadores de apólice são descartados imediatamente na leitura do CSV."
+    "Agregação estrita por codigo_ibge x cultura; colunas pessoais e identificadores de apólice são descartados imediatamente na leitura do CSV.",
+    "Período coberto pelas apólices agregadas: 2021-2026.",
+    "Formato compacto em disco: campos repetitivos (codigo_ibge, uf, municipio, fonte, anos_referencia) e defaults 0.00/null foram omitidos para manter o arquivo < 500 KB."
   ],
   "schema_version": "campo-br-sisser-v1",
-  "series_count": 0,
-  "sha256": "694735d2026dd25f1fcedb44649393c5ae6c3644b717e84d9cc9f44750c50e2a",
-  "size_bytes": 22,
-  "status": "aguardando_coleta",
-  "uncompressed_size_bytes": 2
+  "series_count": 15407,
+  "sha256": "f1faa81abab933f1a7fde8f2b8cc970bb85830b02497327713079e43a514f5f5",
+  "size_bytes": 464404,
+  "status": "ok",
+  "uncompressed_size_bytes": 3306733
 }

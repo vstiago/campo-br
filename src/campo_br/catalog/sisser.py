@@ -21,6 +21,7 @@ from typing import Any
 from pydantic import Field, field_validator
 
 from campo_br.catalog._fs import read_regular_file_nofollow as _read_regular_file_nofollow
+from campo_br.catalog.municipios import get_municipio
 from campo_br.models._base import StrictOutputModel, UfBrasil
 
 SISSER_MANIFEST_FILENAME = "sisser-manifest.json"
@@ -177,8 +178,21 @@ def get_sisser_municipio(
         return manifest, []
     cult_filter = _normalize_text(cultura) if cultura else None
     results: list[SisserResumoCultura] = []
+    muni_meta: tuple[str, str] | None = None
     for row in rows_raw:
-        item = SisserResumoCultura.model_validate(row)
+        if not isinstance(row, dict):
+            continue
+        hydrated = dict(row)
+        hydrated.setdefault("codigo_ibge", ibge)
+        hydrated.setdefault("fonte", manifest.fonte)
+        hydrated.setdefault("indenizacao_total_brl", "0.00")
+        if "uf" not in hydrated or "municipio" not in hydrated:
+            if muni_meta is None:
+                muni = get_municipio(ibge)
+                muni_meta = (muni.uf, muni.name)
+            hydrated.setdefault("uf", muni_meta[0])
+            hydrated.setdefault("municipio", muni_meta[1])
+        item = SisserResumoCultura.model_validate(hydrated)
         if cult_filter is not None and cult_filter not in _normalize_text(item.cultura):
             continue
         results.append(item)
