@@ -6,6 +6,7 @@ import asyncio
 import json
 import re
 import shutil
+import subprocess
 import tomllib
 from decimal import Decimal
 from pathlib import Path
