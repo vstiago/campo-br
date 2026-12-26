@@ -198,6 +198,7 @@ def _build_muni_lookups() -> tuple[dict[str, tuple[str, str]], dict[tuple[str, s
 
 
 def _open_csv_nofollow(path: Path) -> io.TextIOWrapper:
+    import codecs
     import os
     import stat
 
@@ -208,23 +209,29 @@ def _open_csv_nofollow(path: Path) -> io.TextIOWrapper:
         fd = os.open(str(path), flags)
     except OSError as exc:
         raise ValueError(f"Falha ao abrir arquivo com O_NOFOLLOW '{path}': {exc}") from exc
-    st = os.fstat(fd)
-    if not stat.S_ISREG(st.st_mode):
-        os.close(fd)
-        raise ValueError(f"Destino não é arquivo regular: '{path}'.")
-    if st.st_size > MAX_DOWNLOAD_BYTES:
-        os.close(fd)
-        raise ValueError(f"Arquivo excede limite seguro ({MAX_DOWNLOAD_BYTES} bytes): '{path}'.")
-    # Detecta UTF-8 vs Latin-1 sem carregar o arquivo inteiro em RAM.
-    probe = os.read(fd, 65536)
-    os.lseek(fd, 0, os.SEEK_SET)
+    fd_owned = False
     try:
-        probe.decode("utf-8-sig")
-        encoding = "utf-8-sig"
-    except UnicodeDecodeError:
-        encoding = "latin-1"
-    raw_fh = os.fdopen(fd, "rb")
-    return io.TextIOWrapper(raw_fh, encoding=encoding, newline="", errors="replace")
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise ValueError(f"Destino não é arquivo regular: '{path}'.")
+        if st.st_size > MAX_DOWNLOAD_BYTES:
+            raise ValueError(
+                f"Arquivo excede limite seguro ({MAX_DOWNLOAD_BYTES} bytes): '{path}'."
+            )
+        # Detecta UTF-8 vs Latin-1 sem quebrar caractere multibyte na fronteira de 65536 bytes.
+        probe = os.read(fd, 65536)
+        os.lseek(fd, 0, os.SEEK_SET)
+        try:
+            codecs.getincrementaldecoder("utf-8-sig")().decode(probe, final=False)
+            encoding = "utf-8-sig"
+        except UnicodeDecodeError:
+            encoding = "latin-1"
+        raw_fh = os.fdopen(fd, "rb")
+        fd_owned = True
+        return io.TextIOWrapper(raw_fh, encoding=encoding, newline="", errors="replace")
+    finally:
+        if not fd_owned:
+            os.close(fd)
 
 
 def _load_indenizacoes_join_map(path: Path) -> dict[str, Decimal]:

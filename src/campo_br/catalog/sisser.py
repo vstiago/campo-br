@@ -9,6 +9,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import hmac
+import io
 import json
 import os
 import re
@@ -144,9 +145,15 @@ def _load_sisser_map(*, local_dir: Path | None = None) -> tuple[SisserManifest, 
             f"SHA-256 inválido para {manifest.filename}: esperado {manifest.sha256}, "
             f"obtido {actual_sha}."
         )
-    decompressed = gzip.decompress(gz_bytes)
+    with gzip.GzipFile(fileobj=io.BytesIO(gz_bytes), mode="rb") as gz_fh:
+        decompressed = gz_fh.read(MAX_SISSER_UNCOMPRESSED_BYTES + 1)
     if len(decompressed) > MAX_SISSER_UNCOMPRESSED_BYTES:
         raise ValueError("Conteúdo descompactado de SISSER excedeu limite seguro.")
+    if len(decompressed) != manifest.uncompressed_size_bytes:
+        raise ValueError(
+            f"Tamanho descompactado inválido para {manifest.filename}: "
+            f"esperado {manifest.uncompressed_size_bytes} bytes, obtido {len(decompressed)} bytes."
+        )
     payload = json.loads(decompressed.decode("utf-8"))
     if not isinstance(payload, dict):
         raise ValueError("Formato inválido na base SISSER.")

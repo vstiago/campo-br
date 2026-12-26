@@ -14,6 +14,7 @@ import { gerarCalendarioCampo } from "./calendario-campo.js";
 import { calcularCreditoSafra } from "./credito-safra.js";
 import { calcularFunrural } from "./funrural.js";
 import { calcularIrpfLcdpr } from "./irpf-lcdpr.js";
+import { normalizeText } from "./money.js";
 import { assertNoRuralPii } from "./pii.js";
 import { simularPgpmPgpaf } from "./pgpm-pgpaf.js";
 import { simularPnaePaa } from "./pnae-paa.js";
@@ -387,10 +388,26 @@ export async function registerCampoWebMcpTools(paramsPayload, muniCatalog) {
         guardRuralPii(args);
         const muni = getMuniOrThrow(byCode, args.code_muni);
         const { manifest, data } = await loadSisserResumo();
-        const allRows = Array.isArray(data[String(muni.code_muni)]) ? data[String(muni.code_muni)] : [];
-        const cultFilter = args.cultura ? String(args.cultura).trim().toLowerCase() : "";
+        const rawRows = Array.isArray(data[String(muni.code_muni)]) ? data[String(muni.code_muni)] : [];
+        const allRows = rawRows.map((r) => ({
+          codigo_ibge: String(muni.code_muni),
+          uf: muni.uf,
+          municipio: muni.name,
+          cultura: r.cultura,
+          apolices_count: r.apolices_count,
+          area_total_ha: r.area_total_ha,
+          premio_total_brl: r.premio_total_brl,
+          premio_medio_ha_brl: r.premio_medio_ha_brl ?? null,
+          subvencao_total_brl: r.subvencao_total_brl,
+          subvencao_media_pct: r.subvencao_media_pct ?? null,
+          indenizacao_total_brl: r.indenizacao_total_brl ?? "0.00",
+          sinistralidade_pct: r.sinistralidade_pct ?? null,
+          anos_referencia: Array.isArray(r.anos_referencia) ? r.anos_referencia : [],
+          fonte: r.fonte ?? manifest.fonte,
+        }));
+        const cultFilter = args.cultura ? normalizeText(String(args.cultura)) : "";
         const rows = cultFilter
-          ? allRows.filter((r) => String(r.cultura || "").toLowerCase().includes(cultFilter))
+          ? allRows.filter((r) => normalizeText(String(r.cultura || "")).includes(cultFilter))
           : allRows;
         return {
           status: manifest.status,

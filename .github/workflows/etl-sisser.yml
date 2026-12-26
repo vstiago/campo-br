@@ -29,13 +29,13 @@ jobs:
           TMP_DIR="$(mktemp -d)"
           trap 'rm -rf "$TMP_DIR"' EXIT
           UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-          curl -fsSL -A "$UA" --max-time 180 \
+          curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 -A "$UA" --max-time 180 \
             -o "$TMP_DIR/sisser_2026_2030.csv" \
             "https://dados.agricultura.gov.br/dataset/sisser3/resource/ff8e07b8-3e37-46c3-bab9-54687c993d03/download/sisser_apolices_2026_2030.csv"
-          curl -fsSL -A "$UA" --max-time 300 \
+          curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 -A "$UA" --max-time 300 \
             -o "$TMP_DIR/sisser_2021_2025.csv" \
             "https://dados.agricultura.gov.br/dataset/sisser3/resource/685be178-e946-4956-820e-27c10e40305d/download/sisser_apolices_2021_2025.csv"
-          curl -fsSL -A "$UA" --max-time 180 \
+          curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 -A "$UA" --max-time 180 \
             -o "$TMP_DIR/base_indenizadas_2006_2025.csv" \
             "https://dados.agricultura.gov.br/dataset/sisser3/resource/23306c84-5f54-49b5-bd70-16ab261f2ba6/download/base_indenizadas_2006-2025.csv"
           uv run python scripts/etl_sisser.py \

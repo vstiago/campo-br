@@ -6,9 +6,11 @@ Mantém implementação 100% stdlib para preservar o wheel enxuto (``click``, ``
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import re
 import stat
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -59,14 +61,28 @@ def assert_safe_https_gov_url(
     cleaned = url.strip()
     if not cleaned or len(cleaned) > max_length or _CONTROL_OR_WS_RE.search(cleaned):
         raise ValueError(f"URL inválida ou insegura: {url!r}.")
+    if "\\" in cleaned:
+        raise ValueError(f"Barra invertida não permitida na URL: {url!r}.")
     parsed = urllib.parse.urlsplit(cleaned)
     if parsed.scheme.lower() != "https" or not parsed.netloc:
         raise ValueError(f"URL deve usar https:// com host explícito: {url!r}.")
     if parsed.username is not None or parsed.password is not None:
         raise ValueError(f"Credenciais embutidas não são permitidas na URL: {url!r}.")
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError(f"Porta inválida na URL: {url!r}.") from exc
+    if port is not None and port != 443:
+        raise ValueError(f"Porta não permitida na URL (apenas 443): {url!r}.")
     host = (parsed.hostname or "").lower().rstrip(".")
     if not host:
         raise ValueError(f"Host ausente na URL: {url!r}.")
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        raise ValueError(f"Endereço IP literal não permitido na URL: {host!r}.")
 
     normalized_allowed = tuple(h.lower().rstrip(".") for h in allowed_hosts)
     is_gov = allow_gov_br and (host == "gov.br" or host.endswith(".gov.br"))
@@ -216,7 +232,7 @@ def http_get_bytes_with_backoff(
             last_exc = exc
             if attempt + 1 >= attempts:
                 raise
-        time.sleep(backoff_seconds * (2**attempt))
+        time.sleep(min(backoff_seconds * (2**attempt), 30.0))
 
     if last_exc is not None:
         raise last_exc
@@ -233,7 +249,7 @@ def stream_https_to_file_nofollow(
     allowed_hosts: tuple[str, ...] = (),
     allow_gov_br: bool = True,
 ) -> int:
-    """Baixa recurso HTTPS ``.gov.br`` em streaming direto para arquivo regular ``O_NOFOLLOW``."""
+    """Baixa HTTPS ``.gov.br`` em streaming para arquivo temporário e promove via ``os.replace``."""
     safe_url = assert_safe_https_gov_url(
         url,
         allowed_hosts=allowed_hosts,
@@ -244,17 +260,15 @@ def stream_https_to_file_nofollow(
     dest.parent.mkdir(parents=True, exist_ok=True)
     req = urllib.request.Request(safe_url, headers=headers or {}, method="GET")
     opener = build_no_redirect_opener()
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
-    try:
-        fd = os.open(str(dest), flags, 0o644)
-    except OSError as exc:
-        raise ValueError(f"Falha ao gravar arquivo com O_NOFOLLOW '{dest}': {exc}") from exc
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{dest.name}.", suffix=".tmp", dir=str(dest.parent))
+    tmp_path = Path(tmp_name)
 
     total = 0
+    fd_closed = False
     try:
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode):
-            raise ValueError(f"Destino de escrita não é arquivo regular: '{dest}'.")
+            raise ValueError(f"Arquivo temporário não é regular: '{tmp_path}'.")
         with opener.open(req, timeout=timeout) as resp:
             while True:
                 chunk = resp.read(_DEFAULT_READ_CHUNK_BYTES)
@@ -269,13 +283,16 @@ def stream_https_to_file_nofollow(
                 written = 0
                 while written < len(view):
                     written += os.write(fd, view[written:])
+        os.close(fd)
+        fd_closed = True
+        if dest.is_symlink():
+            raise ValueError(f"Symlink recusado para escrita por segurança: '{dest}'.")
+        os.replace(tmp_path, dest)
     except Exception:
-        os.close(fd)
-        if dest.exists() and not dest.is_symlink():
-            dest.unlink(missing_ok=True)
+        if not fd_closed:
+            os.close(fd)
+        tmp_path.unlink(missing_ok=True)
         raise
-    else:
-        os.close(fd)
     return total
 
 

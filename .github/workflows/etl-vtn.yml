@@ -29,7 +29,7 @@ jobs:
           TMP_DIR="$(mktemp -d)"
           trap 'rm -rf "$TMP_DIR"' EXIT
           UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-          curl -fsSL -A "$UA" --max-time 120 \
+          curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 -A "$UA" --max-time 120 \
             -o "$TMP_DIR/vtn_2026.pdf" \
             "https://www.gov.br/receitafederal/pt-br/centrais-de-conteudo/publicacoes/documentos-tecnicos/vtn/tabela-vtn-2026-para-publicacao-6.pdf"
           uv run --with pypdf python scripts/etl_vtn.py \
