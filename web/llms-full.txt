@@ -23,6 +23,7 @@ Licença: MIT
 - [PF vs. PJ Rural 2027](https://vstiago.github.io/campo-br/pf-vs-pj-rural/): Compare a carga tributária total anual entre PF Rural (IRPF, FUNRURAL e IBS/CBS), PJ Lucro Presumido (LC nº 224/2025 acima de R$ 5M) e PJ Lucro Real, incluindo pró-labore/INSS e dividendos da Lei nº 15.270/2025.
 - [Renegociação Rural (MCR 2-6-4)](https://vstiago.github.io/campo-br/renegociacao-credito/): Validador dos requisitos do MCR 2-6-4 e Súmula 298 do STJ com cruzamento offline S2iD/DOU, simulador SAC/Price de cronograma alongado, comparativo com encargos de inadimplência e checklist documental pré-vencimento.
 - [Conferência de Romaneio & Desconto de Grãos](https://vstiago.github.io/campo-br/romaneio-graos/): Confira na fila da balança os descontos de umidade, impureza, avariados e quebra técnica mensal em soja, milho, arroz, feijão e trigo, comparando cascata vs. soma linear e o peso líquido em kg, sacas de 60 kg e R$.
+- [Pecuária (Corte & Leite) + Lotação ITR](https://vstiago.github.io/campo-br/pecuaria/): Calcule lotação em UA/ha (Embrapa, 450 kg PV) vs. cabeças ajustadas do ITR (IN SRF nº 256/2002), verifique dispensa regional (1.000/500/200 ha), impacto no GU/alíquota do ITR, arrobas de boi gordo e margem mensal do leite.
 
 ## Dados públicos e integridade
 - Base municipal offline com 5.573 municípios IBGE (Módulos Fiscais INCRA, Biomas, Amazônia Legal, SUDENE/Semiárido, S2iD/DOU e AdaptaBrasil).
@@ -146,6 +147,13 @@ Descrição: Confira na fila da balança os descontos de umidade, impureza, avar
 Base normativa: Lei nº 9.972/2000, IN MAPA nº 11/2007 (alt. IN nº 37/2007 — Soja), IN MAPA nº 60/2011 (Milho), IN MAPA nº 6/2009 (Arroz), IN MAPA nº 12/2008 (Feijão) e IN MAPA nº 38/2010 (Trigo).
 - **P:** Por que o desconto em cascata é diferente da soma linear? **R:** No desconto em cascata, cada etapa incide sobre o peso já descontado pela etapa anterior, refletindo a perda física real de massa. A soma linear aplica todas as taxas sobre o peso bruto da carga, tendendo a descontar mais peso.
 - **P:** Este cálculo substitui o laudo de classificação do armazém? **R:** Não. Trata-se de conferência educativa e rápida. A classificação oficial depende de amostragem representativa e laudo emitido por entidade credenciada no MAPA (Lei nº 9.972/2000), com pesagem aferida pelo INMETRO.
+
+### Pecuária (Corte & Leite) + Lotação ITR
+Rota: https://vstiago.github.io/campo-br/pecuaria/
+Descrição: Calcule lotação em UA/ha (Embrapa, 450 kg PV) vs. cabeças ajustadas do ITR (IN SRF nº 256/2002), verifique dispensa regional (1.000/500/200 ha), impacto no GU/alíquota do ITR, arrobas de boi gordo e margem mensal do leite.
+Base normativa: Lei nº 9.393/1996 (art. 10, § 1º, V, b e Anexo), IN SRF nº 256/2002 (Anexo I), Manual DITR 2026 da Receita Federal (17/03/2026) e referenciais Embrapa.
+- **P:** Qual é a diferença entre UA e cabeças ajustadas no ITR? **R:** No manejo zootécnico (Embrapa), 1 UA equivale a 450 kg de peso vivo e varia por categoria (bezerro, novilho, vaca, touro). Na DITR/ITR (IN SRF nº 256/2002), o cálculo usa cabeças ajustadas: grande porte = 1,00 e médio porte = 0,25 (4:1).
+- **P:** Quando o imóvel é dispensado do índice de lotação mínima no ITR? **R:** Imóveis com área total inferior a 1.000 ha (Amazônia Ocidental/Pantanal), 500 ha (Amazônia Oriental/Polígono das Secas) ou 200 ha (demais municípios) têm a pastagem declarada aceita integralmente sem corte pelo índice.
 
 ## Política de privacidade e aritmética exata
 - Nenhum dado pessoal ou fundiário (CPF, CNPJ, CAR, CCIR, NIRF/CIB, CAF/DAP, matrícula ou coordenadas privadas) é aceito ou transmitido.

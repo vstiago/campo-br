@@ -23,6 +23,7 @@ Licença: MIT
 - [PF vs. PJ Rural 2027](https://vstiago.github.io/campo-br/pf-vs-pj-rural/): Compare a carga tributária total anual entre PF Rural (IRPF, FUNRURAL e IBS/CBS), PJ Lucro Presumido (LC nº 224/2025 acima de R$ 5M) e PJ Lucro Real, incluindo pró-labore/INSS e dividendos da Lei nº 15.270/2025.
 - [Renegociação Rural (MCR 2-6-4)](https://vstiago.github.io/campo-br/renegociacao-credito/): Validador dos requisitos do MCR 2-6-4 e Súmula 298 do STJ com cruzamento offline S2iD/DOU, simulador SAC/Price de cronograma alongado, comparativo com encargos de inadimplência e checklist documental pré-vencimento.
 - [Conferência de Romaneio & Desconto de Grãos](https://vstiago.github.io/campo-br/romaneio-graos/): Confira na fila da balança os descontos de umidade, impureza, avariados e quebra técnica mensal em soja, milho, arroz, feijão e trigo, comparando cascata vs. soma linear e o peso líquido em kg, sacas de 60 kg e R$.
+- [Pecuária (Corte & Leite) + Lotação ITR](https://vstiago.github.io/campo-br/pecuaria/): Calcule lotação em UA/ha (Embrapa, 450 kg PV) vs. cabeças ajustadas do ITR (IN SRF nº 256/2002), verifique dispensa regional (1.000/500/200 ha), impacto no GU/alíquota do ITR, arrobas de boi gordo e margem mensal do leite.
 
 ## Dados públicos e integridade
 - Base municipal offline com 5.573 municípios IBGE (Módulos Fiscais INCRA, Biomas, Amazônia Legal, SUDENE/Semiárido, S2iD/DOU e AdaptaBrasil).

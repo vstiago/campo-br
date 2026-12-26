@@ -516,7 +516,7 @@ def test_mcp_annotations_prompts_and_resources_catalog() -> None:
     async def _run() -> None:
         server = create_mcp_server()
         tools = await server.list_tools()
-        assert len(tools) == 22
+        assert len(tools) == 23
         assert tuple(t.name for t in tools) == MCP_TOOL_NAMES
         for tool in tools:
             assert tool.annotations is not None
@@ -1047,6 +1047,13 @@ def test_mcp_top_level_extra_forbid_all_tools(tmp_path: Path) -> None:
                     "peso_bruto_kg": "42000.00",
                     "tara_kg": "12000.00",
                     "umidade_pct": "18.50",
+                }
+            },
+            "calcular_pecuaria": {
+                "entrada": {
+                    "code_muni": IBGE_SORRISO_MT,
+                    "area_pastagem_ha": "400.00",
+                    "vacas": 60,
                 }
             },
             "consultar_vtn_municipio": {"entrada": {"code_muni": IBGE_SORRISO_MT}},
@@ -1589,7 +1596,7 @@ def test_cli_mcp_webmcp_pgpm_pgpaf() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 18
+    assert info["count"] == 19
     assert info["bonus"] == "3332.70"
 
 
@@ -1709,7 +1716,7 @@ def test_cli_mcp_webmcp_contratos_agrarios(tmp_path: Path) -> None:
         check=True,
     )
     info2 = json.loads(proc.stdout)
-    assert info2["count"] == 18
+    assert info2["count"] == 19
     assert info2["excede"] is True
     assert info2["risco"] == "medio"
 
@@ -1807,7 +1814,7 @@ def test_cli_mcp_webmcp_pf_vs_pj_rural() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 18
+    assert info["count"] == 19
     assert info["baseIrpj"] == "488000.00"
     assert info["excedente"] == "1000000.00"
 
@@ -1933,7 +1940,7 @@ def test_cli_mcp_webmcp_renegociacao_credito() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 18
+    assert info["count"] == 19
     assert info["status"] == "elegivel_com_requisitos"
     assert info["economia"] == "9000.00"
 
@@ -2052,6 +2059,140 @@ def test_cli_mcp_webmcp_romaneio_graos() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 18
+    assert info["count"] == 19
     assert info["peso_liquido_kg"] == "27808.18"
     assert info["status"] == "desconto_maior_no_romaneio"
+
+
+def test_cli_mcp_webmcp_pecuaria() -> None:
+    runner = CliRunner()
+    res_json = runner.invoke(
+        cli_main,
+        [
+            "pecuaria",
+            "--codigo-ibge",
+            str(IBGE_SORRISO_MT),
+            "--area-total",
+            "600.00",
+            "--area-pastagem",
+            "400.00",
+            "--area-outras",
+            "50.00",
+            "--area-aproveitavel",
+            "500.00",
+            "--vtn-total",
+            "3000000.00",
+            "--vacas",
+            "60",
+            "--bois-terminacao",
+            "20",
+            "--ovinos-caprinos",
+            "20",
+            "--json",
+        ],
+    )
+    assert res_json.exit_code == 0, res_json.output
+    data = json.loads(res_json.output)
+    assert data["ua_total"] == "82.00"
+    assert data["cabecas_ajustadas_itr"] == "85.00"
+    assert data["lotacao_itr"]["area_pastagem_aceita_itr_ha"] == "340.00"
+    assert data["impacto_gu_itr"]["queda_faixa_gu"] is True
+
+    res_txt = runner.invoke(
+        cli_main,
+        [
+            "pecuaria",
+            "--area-pastagem",
+            "100.00",
+            "--vacas",
+            "25",
+            "--boi-qtd",
+            "10",
+            "--boi-peso-vivo",
+            "540.00",
+            "--boi-rendimento-pct",
+            "52.00",
+            "--boi-preco-arroba",
+            "320.00",
+        ],
+    )
+    assert res_txt.exit_code == 0, res_txt.output
+    assert "Pecuária" in res_txt.output
+    assert "Boi Gordo" in res_txt.output
+
+    async def _run_mcp() -> None:
+        server = create_mcp_server()
+        res = await server.call_tool(
+            "calcular_pecuaria",
+            {
+                "entrada": {
+                    "code_muni": IBGE_SORRISO_MT,
+                    "area_total_imovel_ha": "600.00",
+                    "area_pastagem_ha": "400.00",
+                    "area_outras_utilizadas_ha": "50.00",
+                    "area_aproveitavel_total_ha": "500.00",
+                    "vtn_total_brl": "3000000.00",
+                    "vacas": 60,
+                    "bois_terminacao": 20,
+                    "ovinos_caprinos": 20,
+                }
+            },
+        )
+        payload = _parse_mcp_tool_json(res)
+        assert payload["ua_total"] == "82.00"
+        assert payload["cabecas_ajustadas_itr"] == "85.00"
+        assert payload["lotacao_itr"]["area_pastagem_aceita_itr_ha"] == "340.00"
+
+    asyncio.run(_run_mcp())
+
+    node = shutil.which("node")
+    assert node is not None
+    root = Path(__file__).resolve().parent.parent
+    from campo_br.catalog.municipios import get_municipio
+
+    sorriso_js = get_municipio(IBGE_SORRISO_MT).model_dump(mode="json")
+    js_check = f"""
+    import fs from "node:fs";
+    import {{ registerCampoWebMcpTools }} from "./web/js/webmcp.js";
+
+    const registered = new Map();
+    Object.defineProperty(globalThis, "navigator", {{
+      value: {{ modelContext: {{ registerTool: async (t) => registered.set(t.name, t) }} }},
+      configurable: true,
+    }});
+    const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+    const muni = {json.dumps(sorriso_js, ensure_ascii=False)};
+    await registerCampoWebMcpTools(params, {{ byCode: new Map([[muni.code_muni, muni]]) }});
+    const tool = registered.get("calcular_pecuaria");
+    if (!tool) throw new Error("calcular_pecuaria não registrada no WebMCP");
+    const out = await tool.execute({{
+      code_muni: {IBGE_SORRISO_MT},
+      area_total_imovel_ha: "600.00",
+      area_pastagem_ha: "400.00",
+      area_outras_utilizadas_ha: "50.00",
+      area_aproveitavel_total_ha: "500.00",
+      vtn_total_brl: "3000000.00",
+      vacas: 60,
+      bois_terminacao: 20,
+      ovinos_caprinos: 20,
+    }});
+    if (!out?.ok) throw new Error("WebMCP retornou ok=false");
+    console.log(JSON.stringify({{
+      count: registered.size,
+      ua_total: out.resultado.ua_total,
+      cab_ajust: out.resultado.cabecas_ajustadas_itr,
+      aceita: out.resultado.lotacao_itr.area_pastagem_aceita_itr_ha,
+    }}));
+    """
+    proc = subprocess.run(
+        [node, "--input-type=module", "-e", js_check],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    info = json.loads(proc.stdout)
+    assert info["count"] == 19
+    assert info["ua_total"] == "82.00"
+    assert info["cab_ajust"] == "85.00"
+    assert info["aceita"] == "340.00"

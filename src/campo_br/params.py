@@ -547,6 +547,91 @@ class RomaneioGraosParams(StrictOutputModel):
         return self
 
 
+class PecuariaCategoriaParams(StrictOutputModel):
+    """Coeficiente referencial de UA (Embrapa) e porte ITR por categoria de rebanho."""
+
+    codigo: Literal[
+        "touro_reprodutor",
+        "vaca_adulta",
+        "boi_terminacao",
+        "novilho_recria",
+        "bezerro_desmama",
+        "equino_adulto",
+        "bubalino_adulto",
+        "ovino_caprino",
+    ]
+    campo_entrada: Literal[
+        "touros",
+        "vacas",
+        "bois_terminacao",
+        "novilhos_recria",
+        "bezerros",
+        "equinos",
+        "bubalinos",
+        "ovinos_caprinos",
+    ]
+    nome: str = Field(min_length=1)
+    peso_vivo_ref_kg: StrictDecimal = Field(gt=0)
+    coef_ua: StrictDecimal = Field(gt=0)
+    porte_itr: Literal["grande", "medio"]
+
+
+class PecuariaZonaParams(StrictOutputModel):
+    """Índice referencial provisório de lotação mínima do ITR por zona pecuária."""
+
+    codigo: Literal["zp1", "zp2", "zp3", "zp4", "zp5"]
+    nome: str = Field(min_length=1)
+    indice_cab_ha: StrictDecimal = Field(gt=0)
+    provisional: bool
+
+
+class PecuariaParams(StrictOutputModel):
+    """Parâmetros normativos e zootécnicos para pecuária (corte, leite e ITR)."""
+
+    ua_referencia_kg: StrictDecimal = Field(gt=0)
+    arroba_kg: StrictDecimal = Field(gt=0)
+    dias_mes_leite: StrictInt = Field(ge=28, le=31)
+    fator_itr_grande_porte: StrictDecimal = Field(gt=0)
+    fator_itr_medio_porte: StrictDecimal = Field(gt=0)
+    limiar_dispensa_amazonia_ocidental_pantanal_ha: StrictDecimal = Field(gt=0)
+    limiar_dispensa_amazonia_oriental_semiarido_ha: StrictDecimal = Field(gt=0)
+    limiar_dispensa_demais_ha: StrictDecimal = Field(gt=0)
+    nota_ua_vs_itr: str = Field(min_length=1)
+    nota_zonas_pecuaria: str = Field(min_length=1)
+    url_lei_9393: str = Field(min_length=1)
+    url_manual_ditr: str = Field(min_length=1)
+    url_embrapa: str = Field(min_length=1)
+    categorias: list[PecuariaCategoriaParams] = Field(min_length=8, max_length=8)
+    zonas_pecuaria: list[PecuariaZonaParams] = Field(min_length=5, max_length=5)
+    provisional: bool
+    legal_basis: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _validate_pecuaria(self) -> PecuariaParams:
+        campos = [c.campo_entrada for c in self.categorias]
+        expected_campos = {
+            "touros",
+            "vacas",
+            "bois_terminacao",
+            "novilhos_recria",
+            "bezerros",
+            "equinos",
+            "bubalinos",
+            "ovinos_caprinos",
+        }
+        if len(campos) != len(set(campos)) or set(campos) != expected_campos:
+            raise ValueError(
+                f"pecuaria.categorias deve conter exatamente {sorted(expected_campos)}."
+            )
+        zonas = [z.codigo for z in self.zonas_pecuaria]
+        expected_zonas = {"zp1", "zp2", "zp3", "zp4", "zp5"}
+        if len(zonas) != len(set(zonas)) or set(zonas) != expected_zonas:
+            raise ValueError(
+                f"pecuaria.zonas_pecuaria deve conter exatamente {sorted(expected_zonas)}."
+            )
+        return self
+
+
 class StatutoryParams(StrictOutputModel):
     """Conjunto completo e imutável de parâmetros normativos de uma versão."""
 
@@ -568,6 +653,7 @@ class StatutoryParams(StrictOutputModel):
     pj_rural: PjRuralParams
     renegociacao_credito: RenegociacaoCreditoParams
     romaneio_graos: RomaneioGraosParams
+    pecuaria: PecuariaParams
 
 
 class PgpaFMeta(StrictOutputModel):
@@ -770,6 +856,9 @@ __all__ = [
     "ItrFaixaAliquota",
     "ItrParams",
     "MetaParams",
+    "PecuariaCategoriaParams",
+    "PecuariaParams",
+    "PecuariaZonaParams",
     "PgpaFEntry",
     "PgpaFMeta",
     "PgpaFRegras",

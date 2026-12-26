@@ -16,6 +16,7 @@ import { calcularCreditoSafra } from "./credito-safra.js";
 import { calcularFunrural } from "./funrural.js";
 import { calcularIrpfLcdpr } from "./irpf-lcdpr.js";
 import { normalizeText } from "./money.js";
+import { calcularPecuaria } from "./pecuaria.js";
 import { compararPfVsPjRural } from "./pf-vs-pj-rural.js";
 import { assertNoRuralPii } from "./pii.js";
 import { simularPgpmPgpaf } from "./pgpm-pgpaf.js";
@@ -624,6 +625,72 @@ export async function registerCampoWebMcpTools(paramsPayload, muniCatalog) {
       execute: async (args) => {
         guardRuralPii(args);
         return conferirRomaneioGraos(args, paramsPayload, args.competencia || null);
+      },
+    },
+    {
+      name: "calcular_pecuaria",
+      description:
+        "Calcula lotação zootécnica em UA/ha (Embrapa, 450 kg PV), cabeças ajustadas e lotação mínima do ITR (IN SRF nº 256/2002, dispensa 1000/500/200 ha), impacto no GU/alíquota do ITR, boi gordo (@ = 15 kg carcaça) e leite (base 30 dias/mês) em aritmética exata BigInt. Nunca informe SISBOV, brinco, GTA ou inscrição estadual.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          code_muni: { type: "integer", minimum: 1000000, maximum: 9999999 },
+          regiao_itr: {
+            type: "string",
+            enum: ["amazonia_ocidental_pantanal", "amazonia_oriental_semiarido", "demais"],
+          },
+          area_total_imovel_ha: { type: "string" },
+          area_pastagem_ha: { type: "string" },
+          area_outras_utilizadas_ha: { type: "string" },
+          area_aproveitavel_total_ha: { type: "string" },
+          area_tributavel_ha: { type: "string" },
+          vtn_total_brl: { type: "string" },
+          zona_pecuaria: { type: "string", enum: ["zp1", "zp2", "zp3", "zp4", "zp5"] },
+          indice_lotacao_override_cab_ha: { type: "string" },
+          touros: { type: "integer", minimum: 0, maximum: 5000000 },
+          vacas: { type: "integer", minimum: 0, maximum: 5000000 },
+          bois_terminacao: { type: "integer", minimum: 0, maximum: 5000000 },
+          novilhos_recria: { type: "integer", minimum: 0, maximum: 5000000 },
+          bezerros: { type: "integer", minimum: 0, maximum: 5000000 },
+          equinos: { type: "integer", minimum: 0, maximum: 5000000 },
+          bubalinos: { type: "integer", minimum: 0, maximum: 5000000 },
+          ovinos_caprinos: { type: "integer", minimum: 0, maximum: 5000000 },
+          boi_gordo: {
+            type: "object",
+            properties: {
+              quantidade_cabecas_venda: { type: "integer", minimum: 0, maximum: 5000000 },
+              peso_vivo_medio_kg: { type: "string" },
+              quebra_transporte_pct: { type: "string" },
+              rendimento_carcaca_pct: { type: "string" },
+              preco_arroba_brl: { type: "string" },
+              custo_total_lote_brl: { type: "string" },
+            },
+            required: ["peso_vivo_medio_kg", "rendimento_carcaca_pct", "preco_arroba_brl"],
+            additionalProperties: false,
+          },
+          leite: {
+            type: "object",
+            properties: {
+              producao_diaria_litros: { type: "string" },
+              custo_por_litro_brl: { type: "string" },
+              preco_recebido_litro_brl: { type: "string" },
+              custo_fixo_mensal_brl: { type: "string" },
+            },
+            required: ["producao_diaria_litros", "custo_por_litro_brl", "preco_recebido_litro_brl"],
+            additionalProperties: false,
+          },
+          competencia: { type: "string", enum: ["2026-12", "2027-01"] },
+        },
+        required: ["area_pastagem_ha"],
+        additionalProperties: false,
+      },
+      execute: async (args) => {
+        guardRuralPii(args);
+        const muni =
+          args.code_muni !== undefined && args.code_muni !== null
+            ? getMuniOrThrow(byCode, args.code_muni)
+            : null;
+        return calcularPecuaria(args, paramsPayload, muni, args.competencia || null);
       },
     },
   ];

@@ -14,6 +14,7 @@ from campo_br.rules.credito_safra import (
 )
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_anual, calcular_irpf_lcdpr
+from campo_br.rules.pecuaria import calcular_pecuaria
 from campo_br.rules.pf_vs_pj_rural import comparar_pf_vs_pj_rural
 from campo_br.rules.pgpm_pgpaf import (
     listar_produtos_pgpaf,
@@ -47,6 +48,7 @@ __all__ = [
     "calcular_funrural",
     "calcular_irpf_anual",
     "calcular_irpf_lcdpr",
+    "calcular_pecuaria",
     "calcular_raio_x",
     "calcular_reforma_rural",
     "calcular_terra_itr",

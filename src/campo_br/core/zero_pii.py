@@ -24,6 +24,7 @@ PROHIBITED_PII_KEYS: frozenset[str] = frozenset(
         "titulo_eleitoral",
         "inscricao_estadual",
         "ie",
+        "ie_produtor",
         "inscricao_municipal",
         "im",
         "nome",
@@ -90,6 +91,14 @@ PROHIBITED_PII_KEYS: frozenset[str] = frozenset(
         "numero_romaneio",
         "fazenda",
         "nome_fazenda",
+        # Identificação individual animal / trânsito pecuário
+        "sisbov",
+        "numero_sisbov",
+        "codigo_sisbov",
+        "brinco",
+        "numero_brinco",
+        "gta",
+        "numero_gta",
         # Identificadores fundiários e cadastrais rurais
         "car",
         "codigo_car",
@@ -223,6 +232,9 @@ _PROHIBITED_KEY_TOKENS: frozenset[str] = frozenset(
         "motorista",
         "cerealista",
         "fazenda",
+        "sisbov",
+        "brinco",
+        "gta",
     }
 )
 

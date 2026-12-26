@@ -497,3 +497,115 @@ quebrados_max_pct = "1.50"
 provisional = true
 observacao = "Referência simplificada Tipo 1: umidade 13,00%, impurezas 1,00%, referência de avariados 1,50% (ardidos/mofados 0,50%, quebrados/triguilhos 1,50%). A IN MAPA nº 38/2010 avalia também Peso Hectolítrico (PH) e Número de Queda."
 
+[pecuaria]
+ua_referencia_kg = "450.00"
+arroba_kg = "15.00"
+dias_mes_leite = 30
+fator_itr_grande_porte = "1.00"
+fator_itr_medio_porte = "0.25"
+limiar_dispensa_amazonia_ocidental_pantanal_ha = "1000.00"
+limiar_dispensa_amazonia_oriental_semiarido_ha = "500.00"
+limiar_dispensa_demais_ha = "200.00"
+nota_ua_vs_itr = "Diferença normativa: no manejo zootécnico (Embrapa), 1 UA equivale a 450,00 kg de peso vivo e varia conforme a categoria animal. Na DITR/ITR (IN SRF nº 256/2002 e Manual DITR 2026), o cálculo oficial usa 'cabeças ajustadas': grande porte (bovinos, bubalinos, equinos, asininos, muares) = 1,00 cabeça e médio porte (ovinos e caprinos) = 0,25 cabeça (4 para 1)."
+nota_zonas_pecuaria = "Tabela simplificada referencial por Zona de Pecuária (ZP1 a ZP5, provisória). O índice oficial obrigatório do município consta no Anexo I da IN SRF nº 256/2002 e no Manual/Minhas Declarações DITR da Receita Federal — informe 'indice_lotacao_override_cab_ha' para usar o índice exato do seu município."
+url_lei_9393 = "https://www.planalto.gov.br/ccivil_03/leis/l9393.htm"
+url_manual_ditr = "https://www.gov.br/receitafederal/pt-br/assuntos/orientacao-tributaria/declaracoes-e-demonstrativos/ditr/manual-itr/declarar/atividade-pecuaria"
+url_embrapa = "https://www.embrapa.br/gado-de-corte"
+provisional = true
+legal_basis = "Lei nº 9.393/1996 (art. 10, § 1º, V, b); IN SRF nº 256/2002 (Anexo I — índices de lotação mínima por zona pecuária); Manual DITR 2026 da Receita Federal (atualizado em 17/03/2026); Referenciais zootécnicos Embrapa (1 UA = 450 kg PV)"
+
+[[pecuaria.categorias]]
+codigo = "touro_reprodutor"
+campo_entrada = "touros"
+nome = "Touro / Reprodutor"
+peso_vivo_ref_kg = "675.00"
+coef_ua = "1.50"
+porte_itr = "grande"
+
+[[pecuaria.categorias]]
+codigo = "vaca_adulta"
+campo_entrada = "vacas"
+nome = "Vaca adulta (cria/leite)"
+peso_vivo_ref_kg = "450.00"
+coef_ua = "1.00"
+porte_itr = "grande"
+
+[[pecuaria.categorias]]
+codigo = "boi_terminacao"
+campo_entrada = "bois_terminacao"
+nome = "Boi em terminação / engorda"
+peso_vivo_ref_kg = "450.00"
+coef_ua = "1.00"
+porte_itr = "grande"
+
+[[pecuaria.categorias]]
+codigo = "novilho_recria"
+campo_entrada = "novilhos_recria"
+nome = "Novilho / novilha (recria)"
+peso_vivo_ref_kg = "337.50"
+coef_ua = "0.75"
+porte_itr = "grande"
+
+[[pecuaria.categorias]]
+codigo = "bezerro_desmama"
+campo_entrada = "bezerros"
+nome = "Bezerro(a) até desmama"
+peso_vivo_ref_kg = "180.00"
+coef_ua = "0.40"
+porte_itr = "grande"
+
+[[pecuaria.categorias]]
+codigo = "equino_adulto"
+campo_entrada = "equinos"
+nome = "Equino / asinino / muar adulto"
+peso_vivo_ref_kg = "450.00"
+coef_ua = "1.00"
+porte_itr = "grande"
+
+[[pecuaria.categorias]]
+codigo = "bubalino_adulto"
+campo_entrada = "bubalinos"
+nome = "Bubalino adulto"
+peso_vivo_ref_kg = "495.00"
+coef_ua = "1.10"
+porte_itr = "grande"
+
+[[pecuaria.categorias]]
+codigo = "ovino_caprino"
+campo_entrada = "ovinos_caprinos"
+nome = "Ovino / caprino"
+peso_vivo_ref_kg = "45.00"
+coef_ua = "0.10"
+porte_itr = "medio"
+
+[[pecuaria.zonas_pecuaria]]
+codigo = "zp1"
+nome = "ZP 1 — Alta capacidade de suporte (ref. intensiva)"
+indice_cab_ha = "0.50"
+provisional = true
+
+[[pecuaria.zonas_pecuaria]]
+codigo = "zp2"
+nome = "ZP 2 — Média-alta capacidade de suporte"
+indice_cab_ha = "0.35"
+provisional = true
+
+[[pecuaria.zonas_pecuaria]]
+codigo = "zp3"
+nome = "ZP 3 — Média capacidade de suporte (referência padrão)"
+indice_cab_ha = "0.25"
+provisional = true
+
+[[pecuaria.zonas_pecuaria]]
+codigo = "zp4"
+nome = "ZP 4 — Média-baixa capacidade de suporte"
+indice_cab_ha = "0.20"
+provisional = true
+
+[[pecuaria.zonas_pecuaria]]
+codigo = "zp5"
+nome = "ZP 5 — Extensiva / baixa capacidade de suporte"
+indice_cab_ha = "0.15"
+provisional = true
+
+
