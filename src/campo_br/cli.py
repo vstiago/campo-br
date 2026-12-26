@@ -33,6 +33,7 @@ from campo_br.models.calendario_campo import CalendarioCampoInput, CalendarioCam
 from campo_br.models.campo_util import CampoUtilInput, CampoUtilResult
 from campo_br.models.contratos_agrarios import ContratoAgrarioInput, ContratoAgrarioResult
 from campo_br.models.credito_safra import CreditoSafraInput, CreditoSafraResult
+from campo_br.models.energia_irrigacao import EnergiaIrrigacaoInput, EnergiaIrrigacaoResult
 from campo_br.models.funrural import FunruralInput, FunruralResult
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput, IrpfLcdprResult
 from campo_br.models.pecuaria import PecuariaInput, PecuariaResult
@@ -55,6 +56,7 @@ from campo_br.rules.calendario_campo import gerar_calendario_campo
 from campo_br.rules.campo_util import calcular_campo_util
 from campo_br.rules.contratos_agrarios import analisar_contrato_agrario
 from campo_br.rules.credito_safra import calcular_credito_safra
+from campo_br.rules.energia_irrigacao import calcular_energia_irrigacao
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
 from campo_br.rules.pecuaria import calcular_pecuaria
@@ -2670,6 +2672,181 @@ def cmd_campo_util(
             _emit_json(res)
         else:
             _render_campo_util(res)
+
+    _run_safe(_exec)
+
+
+def _render_energia_irrigacao(res: EnergiaIrrigacaoResult) -> None:
+    grupo_lbl = "Grupo A (Alta/Média Tensão)" if res.grupo_tarifario == "grupo_a" else "Grupo B"
+    ativ_lbl = "Irrigação" if res.atividade == "irrigacao" else "Aquicultura"
+    click.echo("Energia Elétrica Rural & Irrigação (REN ANEEL nº 1.000/2021)")
+    click.echo(f"Parâmetros: {res.versao_parametros}{_format_provisional_tag(res.provisional)}")
+    click.echo(f"Atividade: {ativ_lbl} | {grupo_lbl} | {res.regiao_nome}")
+    click.echo(
+        f"Potência: {_fmt_dec_br(res.potencia_informada)} {res.unidade_potencia} "
+        f"(mecânica {_fmt_dec_br(res.potencia_mecanica_kw)} kW | "
+        f"rendimento {_fmt_dec_br(res.rendimento_motor_pct)}% -> "
+        f"elétrica {_fmt_dec_br(res.potencia_eletrica_kw)} kW)"
+    )
+    click.echo(
+        f"Operação: {_fmt_dec_br(res.horas_diarias_totais)} h/dia × {res.dias_mes} dias/mês | "
+        f"com benefício: {_fmt_dec_br(res.horas_beneficio_aplicadas)} h/dia "
+        f"(teto {_fmt_dec_br(res.horas_beneficio_limite_legal)} h/dia) | "
+        f"fora: {_fmt_dec_br(res.horas_fora_beneficio)} h/dia"
+    )
+    click.echo(
+        f"Consumo mensal: {_fmt_dec_br(res.consumo_mensal_total_kwh)} kWh "
+        f"(benefício: {_fmt_dec_br(res.consumo_mensal_beneficio_kwh)} kWh | "
+        f"fora: {_fmt_dec_br(res.consumo_mensal_fora_kwh)} kWh)"
+    )
+    tarifa_tag = " (mediana ilustrativa)" if res.usou_tarifa_referencia else ""
+    click.echo(
+        f"Tarifa cheia: {format_brl(res.tarifa_brl_kwh)}/kWh{tarifa_tag} | "
+        f"Desconto TUSD+TE: {_fmt_dec_br(res.desconto_pct)}%"
+    )
+    click.echo(f"Custo mensal sem benefício: {format_brl(res.custo_sem_beneficio_mensal_brl)}")
+    click.echo(f"Economia mensal estimada:   {format_brl(res.economia_mensal_brl)}")
+    click.echo(f"Custo mensal com benefício: {format_brl(res.custo_com_beneficio_mensal_brl)}")
+    click.echo(f"Economia anual estimada:    {format_brl(res.economia_anual_brl)}")
+    if res.investimento_automacao_brl is not None:
+        pb_txt = (
+            f"{_fmt_dec_br(res.payback_simples_meses)} meses"
+            if res.payback_simples_meses is not None
+            else "não aplicável"
+        )
+        click.echo(
+            f"Automação/timer ({format_brl(res.investimento_automacao_brl)}): "
+            f"payback simples = {pb_txt}"
+        )
+    click.echo("\nChecklist regulatório:")
+    for item in res.checklist_enquadramento:
+        click.echo(f"  [{item.status.upper()}] {item.titulo}: {item.detalhe}")
+    if res.alertas:
+        click.echo("\nAlertas:")
+        for alerta in res.alertas:
+            click.echo(f"  - {alerta}")
+    click.echo(f"\nNota: {res.nota_extincao_b2_rural}")
+    click.echo(f"Aviso: {res.aviso_legal}")
+
+
+@main.command(
+    "energia-irrigacao",
+    help="Desconto tarifário de irrigação/aquicultura (REN ANEEL nº 1.000/2021).",
+)
+@click.option("--potencia", required=True, type=str, help="Potência do conjunto (> 0).")
+@click.option(
+    "--unidade-potencia",
+    default="cv",
+    type=click.Choice(["cv", "kw"]),
+    show_default=True,
+)
+@click.option(
+    "--rendimento-pct",
+    default="100.00",
+    type=str,
+    show_default=True,
+    help="Rendimento do motor elétrico (1 a 100%).",
+)
+@click.option("--horas-dia", required=True, type=str, help="Horas totais diárias (> 0 a 24).")
+@click.option(
+    "--horas-beneficio",
+    default=None,
+    type=str,
+    help="Horas diárias no horário especial (omissão usa min(horas-dia, 8.50)).",
+)
+@click.option("--dias-mes", default=30, type=int, show_default=True)
+@click.option(
+    "--tarifa",
+    default=None,
+    type=str,
+    help="Tarifa cheia R$/kWh sem desconto (omissão usa mediana ilustrativa TOML).",
+)
+@click.option(
+    "--atividade",
+    default="irrigacao",
+    type=click.Choice(["irrigacao", "aquicultura"]),
+    show_default=True,
+)
+@click.option(
+    "--regiao",
+    default="demais_regioes",
+    type=click.Choice(
+        ["nordeste_mg_poligono", "norte_centro_oeste_mg_demais", "demais_regioes"]
+    ),
+    show_default=True,
+)
+@click.option(
+    "--grupo",
+    default="grupo_b",
+    type=click.Choice(["grupo_a", "grupo_b"]),
+    show_default=True,
+)
+@click.option(
+    "--investimento-automacao",
+    default=None,
+    type=str,
+    help="Investimento em timer/automação/medição (R$) para payback simples.",
+)
+@click.option("--classe-rural-ativa", is_flag=True)
+@click.option("--possui-licenca-ambiental", is_flag=True)
+@click.option("--possui-outorga-agua", is_flag=True)
+@click.option("--dispensa-licenca-ou-outorga", is_flag=True)
+@click.option("--medicao-separada-ou-programada", is_flag=True)
+@click.option("--inclui-bess", is_flag=True, help="Inclui carregamento de baterias (BESS).")
+@click.option(
+    "--competencia",
+    default=None,
+    type=click.Choice(["2026-12", "2027-01"]),
+)
+@click.option("--json", "as_json", is_flag=True, help="Emite saída JSON exata.")
+def cmd_energia_irrigacao(
+    potencia: str,
+    unidade_potencia: str,
+    rendimento_pct: str,
+    horas_dia: str,
+    horas_beneficio: str | None,
+    dias_mes: int,
+    tarifa: str | None,
+    atividade: str,
+    regiao: str,
+    grupo: str,
+    investimento_automacao: str | None,
+    classe_rural_ativa: bool,
+    possui_licenca_ambiental: bool,
+    possui_outorga_agua: bool,
+    dispensa_licenca_ou_outorga: bool,
+    medicao_separada_ou_programada: bool,
+    inclui_bess: bool,
+    competencia: str | None,
+    as_json: bool,
+) -> None:
+    def _exec() -> None:
+        raw: dict[str, Any] = {
+            "potencia_valor": potencia,
+            "unidade_potencia": unidade_potencia,
+            "rendimento_motor_pct": rendimento_pct,
+            "horas_diarias_totais": horas_dia,
+            "horas_diarias_beneficio": horas_beneficio,
+            "dias_mes": dias_mes,
+            "tarifa_brl_kwh": tarifa,
+            "atividade": atividade,
+            "regiao_tarifaria": regiao,
+            "grupo_tarifario": grupo,
+            "investimento_automacao_brl": investimento_automacao,
+            "classe_rural_ativa": classe_rural_ativa,
+            "possui_licenca_ambiental": possui_licenca_ambiental,
+            "possui_outorga_agua": possui_outorga_agua,
+            "dispensa_licenca_ou_outorga": dispensa_licenca_ou_outorga,
+            "medicao_separada_ou_programada": medicao_separada_ou_programada,
+            "inclui_carregamento_bateria_bess": inclui_bess,
+            "competencia": competencia,
+        }
+        payload = EnergiaIrrigacaoInput.model_validate(raw)
+        res = calcular_energia_irrigacao(payload, data_referencia=competencia)
+        if as_json:
+            _emit_json(res)
+        else:
+            _render_energia_irrigacao(res)
 
     _run_safe(_exec)
 

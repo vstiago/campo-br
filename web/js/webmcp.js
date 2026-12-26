@@ -14,6 +14,7 @@ import { gerarCalendarioCampo } from "./calendario-campo.js";
 import { UNIDADES_AREA, UNIDADES_MASSA, calcularCampoUtil } from "./campo-util.js";
 import { analisarContratoAgrario } from "./contratos-agrarios.js";
 import { calcularCreditoSafra } from "./credito-safra.js";
+import { calcularEnergiaIrrigacao } from "./energia-irrigacao.js";
 import { calcularFunrural } from "./funrural.js";
 import { calcularIrpfLcdpr } from "./irpf-lcdpr.js";
 import { normalizeText } from "./money.js";
@@ -763,6 +764,45 @@ export async function registerCampoWebMcpTools(paramsPayload, muniCatalog) {
       execute: async (args) => {
         guardRuralPii(args);
         return calcularCampoUtil(args, paramsPayload, args.competencia || null);
+      },
+    },
+    {
+      name: "simular_energia_irrigacao",
+      description:
+        "Simula desconto tarifário TUSD+TE para irrigação/aquicultura (REN ANEEL nº 1.000/2021, " +
+        "art. 186), flexibilização MME nº 137/2026 (até 3 períodos fora de 17h00–21h30), payback " +
+        "de automação e vedação BESS (REN nº 1.162/2026). Sem cadastro e sem número da unidade.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          potencia_valor: { type: "string" },
+          unidade_potencia: { type: "string", enum: ["cv", "kw"] },
+          rendimento_motor_pct: { type: "string" },
+          horas_diarias_totais: { type: "string" },
+          horas_diarias_beneficio: { type: "string" },
+          dias_mes: { type: "integer", minimum: 1, maximum: 31 },
+          tarifa_brl_kwh: { type: "string" },
+          atividade: { type: "string", enum: ["irrigacao", "aquicultura"] },
+          regiao_tarifaria: {
+            type: "string",
+            enum: ["nordeste_mg_poligono", "norte_centro_oeste_mg_demais", "demais_regioes"],
+          },
+          grupo_tarifario: { type: "string", enum: ["grupo_a", "grupo_b"] },
+          investimento_automacao_brl: { type: "string" },
+          classe_rural_ativa: { type: "boolean" },
+          possui_licenca_ambiental: { type: "boolean" },
+          possui_outorga_agua: { type: "boolean" },
+          dispensa_licenca_ou_outorga: { type: "boolean" },
+          medicao_separada_ou_programada: { type: "boolean" },
+          inclui_carregamento_bateria_bess: { type: "boolean" },
+          competencia: { type: "string", enum: ["2026-12", "2027-01"] },
+        },
+        required: ["potencia_valor", "horas_diarias_totais"],
+        additionalProperties: false,
+      },
+      execute: async (args) => {
+        guardRuralPii(args);
+        return calcularEnergiaIrrigacao(args, paramsPayload, args.competencia || null);
       },
     },
   ];

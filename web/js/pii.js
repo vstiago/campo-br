@@ -84,6 +84,15 @@ export const RURAL_PROHIBITED_KEYS = new Set([
   "inseticidas",
   "fungicida",
   "fungicidas",
+  // Identificadores de unidade consumidora / fatura de energia elétrica
+  "unidade_consumidora",
+  "numero_uc",
+  "codigo_uc",
+  "codigo_instalacao",
+  "numero_instalacao",
+  "numero_medidor",
+  "conta_luz_pdf",
+  "fatura_pdf",
   // Fundiários / cadastrais rurais
   "car",
   "codigo_car",
@@ -242,6 +251,14 @@ const PROHIBITED_KEY_PHRASES = [
   "laudo_pdf",
   "nome_comercial",
   "calda_receita",
+  "unidade_consumidora",
+  "numero_uc",
+  "codigo_uc",
+  "codigo_instalacao",
+  "numero_instalacao",
+  "numero_medidor",
+  "conta_luz_pdf",
+  "fatura_pdf",
 ];
 
 const ALLOWED_BOOLEAN_COMPOSITE_KEYS = new Set([
