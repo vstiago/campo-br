@@ -12,8 +12,9 @@ const VALID_UFS = [
   "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO",
 ];
 
-// Impede o SW de gravar shards PNCP/VTN/SISSER/Cultivares antes da verificação SHA-256 em catalogs.js.
+// Impede o SW de gravar shards ZARC/PNCP/VTN/SISSER/Cultivares antes da verificação SHA-256 em catalogs.js.
 const VERIFIED_DATA_BYPASS_PATHS = [
+  ...VALID_UFS.map((uf) => `./data/zarc/zarc-${uf}.json.gz`),
   ...VALID_UFS.map((uf) => `./data/pncp/pncp-${uf}.json.gz`),
   "./data/vtn/vtn-referencia.json.gz",
   "./data/sisser/sisser-resumo.json.gz",
@@ -72,10 +73,6 @@ const PRECACHE_URLS = [
   "./data/cultivares/cultivares-manifest.json",
 ];
 
-function isZarcShardRequest(pathname) {
-  return pathname.includes("/data/zarc/zarc-") && pathname.endsWith(".json.gz");
-}
-
 self.EcoBrSw.registerServiceWorker(self, {
   cachePrefix: "campo-br-",
   cacheName: CACHE_NAME,
@@ -88,7 +85,6 @@ self.EcoBrSw.registerServiceWorker(self, {
   ],
   bypassPathPrefixes: VERIFIED_DATA_BYPASS_PATHS,
   precacheUrls: PRECACHE_URLS,
-  runtimeCaches: [{ cacheName: ZARC_CACHE_NAME, match: isZarcShardRequest }],
   offlineRedirectSingleSlug: true,
   networkFirstMatcher: (url) => {
     const p = url.pathname;
