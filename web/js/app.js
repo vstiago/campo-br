@@ -2360,7 +2360,7 @@ function buildPanelContratosAgrarios() {
       ]),
       el("div", { className: "field" }, [
         el("label", { for: "ca-cota", text: "Cota-parte do proprietário (%)" }),
-        el("input", { id: "ca-cota", name: "cota_parte_proprietario_pct", type: "text", value: "20,00" }),
+        el("input", { id: "ca-cota", name: "cota_parte_pct", type: "text", value: "20,00" }),
       ]),
       el("div", { className: "field" }, [
         el("label", { for: "ca-atividade", text: "Atividade (prazo mínimo legal)" }),
@@ -2391,11 +2391,11 @@ function buildPanelContratosAgrarios() {
       ]),
       el("div", { className: "field" }, [
         el("label", { for: "ca-receita", text: "Receita anual do proprietário (R$)" }),
-        el("input", { id: "ca-receita", name: "receita_anual_proprietario_brl", type: "text", value: "120000,00" }),
+        el("input", { id: "ca-receita", name: "receita_anual_brl", type: "text", value: "120000,00" }),
       ]),
       el("div", { className: "field" }, [
         el("label", { for: "ca-despesas", text: "Despesas proporcionais dedutíveis (R$)" }),
-        el("input", { id: "ca-despesas", name: "despesas_proprietario_brl", type: "text", value: "30000,00" }),
+        el("input", { id: "ca-despesas", name: "despesas_anuais_brl", type: "text", value: "30000,00" }),
       ]),
       el("div", { className: "field" }, [
         el("label", { for: "ca-prejuizo", text: "Prejuízo rural acumulado anterior (R$)" }),
@@ -2439,15 +2439,15 @@ function buildPanelContratosAgrarios() {
         {
           tipo_contrato: String(fd.get("tipo_contrato") || "parceria"),
           modalidade_parceria: String(fd.get("modalidade_parceria") || "terra_nua"),
-          cota_parte_proprietario_pct: String(fd.get("cota_parte_proprietario_pct") || "20,00"),
+          cota_parte_pct: String(fd.get("cota_parte_pct") || "20,00"),
           atividade_contrato: String(fd.get("atividade_contrato") || "lavoura_temporaria"),
           data_inicio: String(fd.get("data_inicio") || ""),
           data_fim_prevista: String(fd.get("data_fim_prevista") || "") || null,
           valor_imovel_cadastral_brl: String(fd.get("valor_imovel_cadastral_brl") || "").trim() || null,
           arrendamento_parcial_intensivo: fd.get("arrendamento_parcial_intensivo") === "on",
           valor_arrendamento_anual_brl: String(fd.get("valor_arrendamento_anual_brl") || "").trim() || null,
-          receita_anual_proprietario_brl: String(fd.get("receita_anual_proprietario_brl") || "0"),
-          despesas_proprietario_brl: String(fd.get("despesas_proprietario_brl") || "0"),
+          receita_anual_brl: String(fd.get("receita_anual_brl") || "0"),
+          despesas_anuais_brl: String(fd.get("despesas_anuais_brl") || "0"),
           prejuizo_acumulado_anterior_brl: String(fd.get("prejuizo_acumulado_anterior_brl") || "0"),
           outras_rendas_tributaveis_anuais_brl: String(fd.get("outras_rendas_tributaveis_anuais_brl") || "0"),
           pagamento_fixo_sem_risco: fd.get("pagamento_fixo_sem_risco") === "on",

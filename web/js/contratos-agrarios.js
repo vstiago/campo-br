@@ -260,9 +260,9 @@ export function analisarContratoAgrario(input, paramsPayload, versionOrDate = nu
     throw new Error(`atividade_contrato inválida: ${atividade}.`);
   }
 
-  const cotaInput = rat(input.cota_parte_proprietario_pct ?? "20.00");
+  const cotaInput = rat(input.cota_parte_pct ?? "20.00");
   if (rCmp(cotaInput, R_ZERO) <= 0 || rCmp(cotaInput, R_CEM) > 0) {
-    throw new Error("cota_parte_proprietario_pct deve estar entre > 0% e 100%.");
+    throw new Error("cota_parte_pct deve estar entre > 0% e 100%.");
   }
 
   const dataInicioYmd = parseIsoUtc(input.data_inicio, "data_inicio");
@@ -289,8 +289,8 @@ export function analisarContratoAgrario(input, paramsPayload, versionOrDate = nu
   }
 
   const arrendParcialIntensivo = Boolean(input.arrendamento_parcial_intensivo);
-  const receitaPropExata = rat(input.receita_anual_proprietario_brl ?? "0");
-  const despesasPropExata = rat(input.despesas_proprietario_brl ?? "0");
+  const receitaPropExata = rat(input.receita_anual_brl ?? "0");
+  const despesasPropExata = rat(input.despesas_anuais_brl ?? "0");
   const prejuizoAntExato = rat(input.prejuizo_acumulado_anterior_brl ?? "0");
   const outrasRendasExato = rat(input.outras_rendas_tributaveis_anuais_brl ?? "0");
 
@@ -490,8 +490,8 @@ export function analisarContratoAgrario(input, paramsPayload, versionOrDate = nu
 
   const parceriaRes = calcularIrpfLcdpr(
     {
-      receita_bruta_anual: input.receita_anual_proprietario_brl ?? "0",
-      despesas_custeio_investimento: input.despesas_proprietario_brl ?? "0",
+      receita_bruta_anual: input.receita_anual_brl ?? "0",
+      despesas_custeio_investimento: input.despesas_anuais_brl ?? "0",
       prejuizo_acumulado_anterior: input.prejuizo_acumulado_anterior_brl ?? "0",
       outras_rendas_tributaveis_anuais: input.outras_rendas_tributaveis_anuais_brl ?? "0",
       exploracao_em_parceria_ou_condominio: false,

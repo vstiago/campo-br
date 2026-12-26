@@ -81,7 +81,7 @@ class ContratoAgrarioInput(StrictInputModel):
             "proprietário na parceria rural."
         ),
     )
-    cota_parte_proprietario_pct: StrictDecimalInput = Field(
+    cota_parte_pct: StrictDecimalInput = Field(
         default=Decimal("20.00"),
         gt=0,
         le=100,
@@ -127,15 +127,15 @@ class ContratoAgrarioInput(StrictInputModel):
         ge=0,
         description=(
             "Valor anual do arrendamento em R$ (opcional). Se omitido, utiliza "
-            "receita_anual_proprietario_brl para comparação lado a lado."
+            "receita_anual_brl para comparação lado a lado."
         ),
     )
-    receita_anual_proprietario_brl: StrictDecimalInput = Field(
+    receita_anual_brl: StrictDecimalInput = Field(
         default=ZERO,
         ge=0,
         description="Receita bruta anual estimada cabível ao proprietário em R$.",
     )
-    despesas_proprietario_brl: StrictDecimalInput = Field(
+    despesas_anuais_brl: StrictDecimalInput = Field(
         default=ZERO,
         ge=0,
         description=(

@@ -479,7 +479,7 @@ export async function registerCampoWebMcpTools(paramsPayload, muniCatalog) {
               "pecuaria_ultra_extensiva",
             ],
           },
-          cota_parte_proprietario_pct: { type: "string" },
+          cota_parte_pct: { type: "string" },
           atividade_contrato: {
             type: "string",
             enum: [
@@ -496,8 +496,8 @@ export async function registerCampoWebMcpTools(paramsPayload, muniCatalog) {
           valor_imovel_cadastral_brl: { type: "string" },
           arrendamento_parcial_intensivo: { type: "boolean" },
           valor_arrendamento_anual_brl: { type: "string" },
-          receita_anual_proprietario_brl: { type: "string" },
-          despesas_proprietario_brl: { type: "string" },
+          receita_anual_brl: { type: "string" },
+          despesas_anuais_brl: { type: "string" },
           prejuizo_acumulado_anterior_brl: { type: "string" },
           outras_rendas_tributaveis_anuais_brl: { type: "string" },
           pagamento_fixo_sem_risco: { type: "boolean" },

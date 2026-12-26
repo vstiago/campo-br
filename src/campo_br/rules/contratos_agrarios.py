@@ -256,7 +256,7 @@ def analisar_contrato_agrario(
     alinea, desc_modalidade, teto_parceria_pct = _resolver_teto_parceria(
         payload.modalidade_parceria, cp
     )
-    cota_pct = quantize_pct(payload.cota_parte_proprietario_pct, places=2)
+    cota_pct = quantize_pct(payload.cota_parte_pct, places=2)
     teto_parceria_q = quantize_pct(teto_parceria_pct, places=2)
     excede_teto_parceria = cota_pct > teto_parceria_q
     excesso_parceria_pp = (
@@ -285,7 +285,7 @@ def analisar_contrato_agrario(
     valor_arrendamento_exato = (
         payload.valor_arrendamento_anual_brl
         if payload.valor_arrendamento_anual_brl is not None
-        else payload.receita_anual_proprietario_brl
+        else payload.receita_anual_brl
     )
     valor_arrendamento_brl = quantize_brl(valor_arrendamento_exato)
     pct_teto_arr = (
@@ -434,8 +434,8 @@ def analisar_contrato_agrario(
     # Reutiliza calcular_irpf_lcdpr passando diretamente a cota anual do proprietário (100% dela)
     parceria_res = calcular_irpf_lcdpr(
         IrpfLcdprInput(
-            receita_bruta_anual=payload.receita_anual_proprietario_brl,
-            despesas_custeio_investimento=payload.despesas_proprietario_brl,
+            receita_bruta_anual=payload.receita_anual_brl,
+            despesas_custeio_investimento=payload.despesas_anuais_brl,
             prejuizo_acumulado_anterior=payload.prejuizo_acumulado_anterior_brl,
             outras_rendas_tributaveis_anuais=outras_exato,
             exploracao_em_parceria_ou_condominio=False,
@@ -461,7 +461,7 @@ def analisar_contrato_agrario(
             parceria_res.irpf_rural_isolado_arbitrado_brl,
         )
 
-    receita_prop_brl = quantize_brl(payload.receita_anual_proprietario_brl)
+    receita_prop_brl = quantize_brl(payload.receita_anual_brl)
     parceria_aliq_efetiva_iso = (
         quantize_pct((parceria_melhor_iso * CEM) / receita_prop_brl, places=2)
         if receita_prop_brl > ZERO
