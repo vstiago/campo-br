@@ -92,7 +92,8 @@ def _build_citations(cp: CampoUtilParams) -> list[LegalCitation]:
             url_oficial=cp.url_iac,
             resumo=(
                 "Fórmula clássica (CTC em cmolc/dm³): NC (t/ha) = ((V2 - V1) * CTC) / PRNT; "
-                f"equivale a ((V2 - V1) * CTC_mmolc) / ({_fmt_ptbr(cp.calagem_divisor_prnt)} * PRNT) "
+                "equivale a ((V2 - V1) * CTC_mmolc) / "
+                f"({_fmt_ptbr(cp.calagem_divisor_prnt)} * PRNT) "
                 f"com 1 cmolc/dm³ = {_fmt_ptbr(cp.calagem_divisor_prnt)} mmolc/dm³."
             ),
             provisional=cp.provisional,
