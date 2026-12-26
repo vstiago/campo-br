@@ -1580,6 +1580,39 @@
         "prazo_opcao_funrural": "2027-02-19",
         "provisional": false
       },
+      "campo_util": {
+        "al_mg_fator_default": "2.00",
+        "area_fatores_ha": {
+          "alqueire_baiano": "9.68",
+          "alqueire_mineiro_goiano": "4.84",
+          "alqueire_norte": "2.7225",
+          "alqueire_paulista": "2.42",
+          "hectare": "1.00",
+          "metro_quadrado": "0.0001",
+          "quadra_sesmaria_rs": "87.12",
+          "tarefa_baiana": "0.4356",
+          "tarefa_cearense": "0.363",
+          "tarefa_sergipana": "0.3025"
+        },
+        "ca_mg_minimo_default": "2.00",
+        "calagem_divisor_prnt": "10.00",
+        "calibracao_fator_constante": "600.00",
+        "legal_basis": "Lei nº 14.785/2023 (defensivos agrícolas e Receita Agronômica); Boletim Técnico 100 do IAC (saturação por bases); 5ª Aproximação CFSEMG / Embrapa Solos (Al³⁺ e Ca+Mg, calibração hidráulica e semeadura)",
+        "massa_fatores_kg": {
+          "arroba": "15.00",
+          "quilograma": "1.00",
+          "saca_60kg": "60.00",
+          "tonelada": "1000.00"
+        },
+        "nota_al_mg_metodo": "Método Al³⁺ / Ca+Mg (5ª Aproximação — CFSEMG/Embrapa): NC = (Y * Al + max(0, X - (Ca + Mg))) * (100 / PRNT). Os fatores Y (tampão/textura) e X (exigência mínima de Ca+Mg) variam conforme a cultura e a textura do solo; os defaults 2,00 são referenciais e editáveis.",
+        "nota_calibracao_lei_14785": "Cálculo exclusivamente físico e hidráulico de volume de calda (L/ha) e autonomia do tanque. Não recomenda nem prescreve defensivos, princípios ativos ou doses comerciais. Conforme a Lei nº 14.785/2023, a aplicação de defensivos agrícolas exige Receita Agronômica emitida por profissional habilitado.",
+        "nota_conversao_regional": "As medidas agrárias regionais históricas variam conforme costume local em alguns estados; os fatores adotados seguem as equivalências tradicionais de referência em hectares.",
+        "provisional": true,
+        "semeadura_fator_gramas_ha": "10000.00",
+        "url_embrapa": "https://www.embrapa.br/solos",
+        "url_iac": "https://www.iac.sp.gov.br/areadoinstituto/solos/",
+        "url_lei_14785": "https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2023/lei/l14785.htm"
+      },
       "codigo_florestal": {
         "art67_max_modulos_fiscais": "4.0",
         "legal_basis": "Lei nº 12.651/2012 (Código Florestal — arts. 12 e 67)",
@@ -2251,6 +2284,39 @@
         "legal_basis": "Lei nº 13.606/2018; IN RFB nº 2.110/2022 (opção FUNRURAL); acordo STF 21/12/2026 (CBS/CNPJ técnico em 01/03/2027, provisório); IN RFB DITR anual; IN RFB nº 1.848/2018 e nº 1.903/2019 (LCDPR); MCR/Plano Safra",
         "prazo_opcao_funrural": "2027-02-19",
         "provisional": true
+      },
+      "campo_util": {
+        "al_mg_fator_default": "2.00",
+        "area_fatores_ha": {
+          "alqueire_baiano": "9.68",
+          "alqueire_mineiro_goiano": "4.84",
+          "alqueire_norte": "2.7225",
+          "alqueire_paulista": "2.42",
+          "hectare": "1.00",
+          "metro_quadrado": "0.0001",
+          "quadra_sesmaria_rs": "87.12",
+          "tarefa_baiana": "0.4356",
+          "tarefa_cearense": "0.363",
+          "tarefa_sergipana": "0.3025"
+        },
+        "ca_mg_minimo_default": "2.00",
+        "calagem_divisor_prnt": "10.00",
+        "calibracao_fator_constante": "600.00",
+        "legal_basis": "Lei nº 14.785/2023 (defensivos agrícolas e Receita Agronômica); Boletim Técnico 100 do IAC (saturação por bases); 5ª Aproximação CFSEMG / Embrapa Solos (Al³⁺ e Ca+Mg, calibração hidráulica e semeadura)",
+        "massa_fatores_kg": {
+          "arroba": "15.00",
+          "quilograma": "1.00",
+          "saca_60kg": "60.00",
+          "tonelada": "1000.00"
+        },
+        "nota_al_mg_metodo": "Método Al³⁺ / Ca+Mg (5ª Aproximação — CFSEMG/Embrapa): NC = (Y * Al + max(0, X - (Ca + Mg))) * (100 / PRNT). Os fatores Y (tampão/textura) e X (exigência mínima de Ca+Mg) variam conforme a cultura e a textura do solo; os defaults 2,00 são referenciais e editáveis.",
+        "nota_calibracao_lei_14785": "Cálculo exclusivamente físico e hidráulico de volume de calda (L/ha) e autonomia do tanque. Não recomenda nem prescreve defensivos, princípios ativos ou doses comerciais. Conforme a Lei nº 14.785/2023, a aplicação de defensivos agrícolas exige Receita Agronômica emitida por profissional habilitado.",
+        "nota_conversao_regional": "As medidas agrárias regionais históricas variam conforme costume local em alguns estados; os fatores adotados seguem as equivalências tradicionais de referência em hectares.",
+        "provisional": true,
+        "semeadura_fator_gramas_ha": "10000.00",
+        "url_embrapa": "https://www.embrapa.br/solos",
+        "url_iac": "https://www.iac.sp.gov.br/areadoinstituto/solos/",
+        "url_lei_14785": "https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2023/lei/l14785.htm"
       },
       "codigo_florestal": {
         "art67_max_modulos_fiscais": "4.0",
