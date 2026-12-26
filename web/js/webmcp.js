@@ -16,6 +16,7 @@ import { calcularCreditoSafra } from "./credito-safra.js";
 import { calcularFunrural } from "./funrural.js";
 import { calcularIrpfLcdpr } from "./irpf-lcdpr.js";
 import { normalizeText } from "./money.js";
+import { compararPfVsPjRural } from "./pf-vs-pj-rural.js";
 import { assertNoRuralPii } from "./pii.js";
 import { simularPgpmPgpaf } from "./pgpm-pgpaf.js";
 import { simularPnaePaa } from "./pnae-paa.js";
@@ -512,6 +513,41 @@ export async function registerCampoWebMcpTools(paramsPayload, muniCatalog) {
       execute: async (args) => {
         guardRuralPii(args);
         return analisarContratoAgrario(args, paramsPayload, args.versao_normativa || null);
+      },
+    },
+    {
+      name: "comparar_pf_vs_pj_rural",
+      description:
+        "Compara PF Rural vs. PJ Lucro Presumido (LC 224/2025) vs. PJ Lucro Real Simplificado: IRPF, FUNRURAL, CBS/IBS 2027, PIS/COFINS 2026, pró-labore/INSS sem dupla contagem, dividendos Lei 15.270/2025 e ponto de equilíbrio (sem cadastro).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          receita_bruta_anual_brl: { type: "string" },
+          despesas_dedutiveis_anual_brl: { type: "string" },
+          folha_salarial_anual_brl: { type: "string" },
+          insumos_creditaveis_anual_brl: { type: "string" },
+          num_socios: { type: "integer", minimum: 1, maximum: 50 },
+          pro_labore_mensal_por_socio_brl: { type: "string" },
+          outras_rendas_pf_anuais_brl: { type: "string" },
+          prejuizo_acumulado_anterior_brl: { type: "string" },
+          regime_produto_reforma: {
+            type: "string",
+            enum: ["redutor_60", "cesta_basica_zero", "aliquota_padrao"],
+          },
+          aliquota_media_insumos_pct: { type: "string" },
+          aliquota_zero_pis_cofins: { type: "boolean" },
+          distribuir_lucros_mensalmente: { type: "boolean" },
+          rat_folha_pct: { type: "string" },
+          fap: { type: "string" },
+          percentual_receita_jan_fev_pct: { type: "string" },
+          versao_normativa: { type: "string", enum: ["2026-12", "2027-01"] },
+        },
+        required: ["receita_bruta_anual_brl"],
+        additionalProperties: false,
+      },
+      execute: async (args) => {
+        guardRuralPii(args);
+        return compararPfVsPjRural(args, paramsPayload, args.versao_normativa || null);
       },
     },
   ];

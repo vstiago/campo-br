@@ -163,6 +163,7 @@ const ALLOWED_BOOLEAN_COMPOSITE_KEYS = new Set([
   "possui_car_validado",
   "possui_caf_ativa",
   "possui_cnpj_ou_empresa",
+  "aliquota_zero_pis_cofins",
 ]);
 
 const ALLOWED_OPTIONAL_BOOLEAN_COMPOSITE_KEYS = new Set(["imovel_em_poligono_secas"]);

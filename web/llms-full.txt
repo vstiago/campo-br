@@ -20,6 +20,7 @@ Licença: MIT
 - [Compras Públicas (PNAE 45% & PAA)](https://vstiago.github.io/campo-br/compras-publicas/): Simule a nova cota mínima de 45% do PNAE, tetos por CAF e entidade executora, acréscimo de até 30% para orgânicos, referência PAA CDS e editais abertos no PNCP.
 - [PGPAF & PGPM (Desconto Pronaf e Preço Mínimo)](https://vstiago.github.io/campo-br/pgpm-pgpaf/): Simule o desconto PGPAF no Pronaf (tetos R$ 5.000,00 custeio e R$ 2.000,00 investimento, cesta de 4 produtos) e compare seu preço com o mínimo oficial da PGPM.
 - [Contratos Agrários (Arrendamento vs. Parceria)](https://vstiago.github.io/campo-br/contratos-agrarios/): Valide os tetos legais da parceria (20% a 75%) e do arrendamento (15%/30%), prazos mínimos (3/5/7 anos), notificação de 6 meses (.ics), risco de falsa parceria e comparativo IRPF anual.
+- [PF vs. PJ Rural 2027](https://vstiago.github.io/campo-br/pf-vs-pj-rural/): Compare a carga tributária total anual entre PF Rural (IRPF, FUNRURAL e IBS/CBS), PJ Lucro Presumido (LC nº 224/2025 acima de R$ 5M) e PJ Lucro Real, incluindo pró-labore/INSS e dividendos da Lei nº 15.270/2025.
 
 ## Dados públicos e integridade
 - Base municipal offline com 5.573 municípios IBGE (Módulos Fiscais INCRA, Biomas, Amazônia Legal, SUDENE/Semiárido, S2iD/DOU e AdaptaBrasil).
@@ -122,6 +123,13 @@ Descrição: Valide os tetos legais da parceria (20% a 75%) e do arrendamento (1
 Base normativa: Lei nº 4.504/1964 (arts. 95 e 96, redação Lei nº 11.443/2007), Decreto nº 59.566/1966 (arts. 13, 17, 18 e 22), Lei nº 8.023/1990, IN SRF nº 83/2001 e Lei nº 5.889/1973.
 - **P:** O arrendamento rural pode ser fixado em sacas ou arrobas? **R:** Não. Pelo art. 18 do Decreto nº 59.566/1966, o preço do arrendamento deve ser fixado em dinheiro; cláusula em quantidade fixa de frutos é nula/vedada pelo STJ.
 - **P:** O que acontece se não houver notificação 6 meses antes do vencimento? **R:** O contrato de arrendamento ou parceria pode sofrer renovação compulsória automática por prazo igual, salvo notificação tempestiva de retomada ou preferência (Decreto nº 59.566/1966, art. 22).
+
+### PF vs. PJ Rural 2027
+Rota: https://vstiago.github.io/campo-br/pf-vs-pj-rural/
+Descrição: Compare a carga tributária total anual entre PF Rural (IRPF, FUNRURAL e IBS/CBS), PJ Lucro Presumido (LC nº 224/2025 acima de R$ 5M) e PJ Lucro Real, incluindo pró-labore/INSS e dividendos da Lei nº 15.270/2025.
+Base normativa: Lei nº 9.249/1995 (arts. 15 e 20), Lei nº 9.430/1996, LC nº 224/2025, LC nº 214/2025 (arts. 164-168), Lei nº 15.270/2025 (art. 6º-A da Lei nº 9.250/1995), Lei nº 8.212/1991 e Lei nº 8.870/1994.
+- **P:** Quando incide o imposto de 10% sobre dividendos na PJ rural? **R:** Pela Lei nº 15.270/2025 (vigente desde 01/01/2026), se a distribuição mensal ao mesmo sócio superar R$ 50.000,00, o IRRF de 10% incide sobre o TOTAL distribuído naquele mês por sócio, e não apenas sobre o excedente.
+- **P:** A majoração da LC nº 224/2025 atinge toda a receita do Lucro Presumido? **R:** Não. O acréscimo de +10% no percentual de presunção (8,8% IRPJ e 13,2% CSLL) aplica-se apenas à parcela da receita bruta anual excedente a R$ 5.000.000,00. A medida também é objeto de judicialização em curso (TRF3/STF).
 
 ## Política de privacidade e aritmética exata
 - Nenhum dado pessoal ou fundiário (CPF, CNPJ, CAR, CCIR, NIRF/CIB, CAF/DAP, matrícula ou coordenadas privadas) é aceito ou transmitido.

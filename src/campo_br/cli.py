@@ -33,6 +33,7 @@ from campo_br.models.contratos_agrarios import ContratoAgrarioInput, ContratoAgr
 from campo_br.models.credito_safra import CreditoSafraInput, CreditoSafraResult
 from campo_br.models.funrural import FunruralInput, FunruralResult
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput, IrpfLcdprResult
+from campo_br.models.pf_vs_pj_rural import PfVsPjRuralInput, PfVsPjRuralResult
 from campo_br.models.pgpm_pgpaf import PgpmPgpafInput, PgpmPgpafResult
 from campo_br.models.pnae_paa import PnaePaaInput, PnaePaaResult
 from campo_br.models.raio_x import RaioXProdutorInput, RaioXResult
@@ -47,6 +48,7 @@ from campo_br.rules.contratos_agrarios import analisar_contrato_agrario
 from campo_br.rules.credito_safra import calcular_credito_safra
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
+from campo_br.rules.pf_vs_pj_rural import comparar_pf_vs_pj_rural
 from campo_br.rules.pgpm_pgpaf import simular_pgpm_pgpaf
 from campo_br.rules.pnae_paa import simular_pnae_paa
 from campo_br.rules.raio_x import calcular_raio_x
@@ -1503,6 +1505,214 @@ def cmd_contratos_agrarios(
             _emit_json(res)
         else:
             _render_contratos_agrarios(res, output_ics=output_ics)
+
+    _run_safe(_exec)
+
+
+def _render_pf_vs_pj_rural(res: PfVsPjRuralResult) -> None:
+    pf = res.cenario_pf
+    lp = res.cenario_pj_lucro_presumido
+    lr = res.cenario_pj_lucro_real
+    pl = res.pro_labore_inss
+    pe = res.ponto_equilibrio_lp_lr
+
+    click.echo("Comparador PF vs. PJ Rural")
+    click.echo(f"Parâmetros: {res.versao_parametros}{_format_provisional_tag(res.provisional)}")
+    if res.perda_isencao_pf_3_6m:
+        click.echo(
+            "Atenção: perda da faixa não contribuinte PF "
+            f"(< {format_brl(res.limite_nao_contribuinte_pf_brl)}/ano) na PJ em 2027."
+        )
+    click.echo("")
+    click.echo("Ranking lado a lado (menor carga total anual):")
+    for item in res.ranking:
+        click.echo(
+            f"  {item.posicao}º {item.nome}: {format_brl(item.carga_total_brl)} "
+            f"({_fmt_dec_br(item.aliquota_efetiva_pct)}% da receita) | "
+            f"lucro líquido {format_brl(item.lucro_liquido_estimado_brl)} | "
+            f"dif. vs. vencedor {format_brl(item.diferenca_vs_vencedor_brl)}"
+        )
+    click.echo(
+        f"Economia do vencedor: {format_brl(res.economia_vs_segundo_brl)} vs. 2º colocado | "
+        f"{format_brl(res.economia_vs_pf_brl)} vs. PF."
+    )
+    click.echo("")
+    click.echo(
+        f"PF Rural: IRPF ({pf.opcao_irpf}) {format_brl(pf.irpf_rural_melhor_brl)} + "
+        f"FUNRURAL ({pf.opcao_funrural}) {format_brl(pf.funrural_melhor_brl)} + "
+        f"IBS/CBS {format_brl(pf.ibs_cbs_pf_brl)} = {format_brl(pf.carga_total_brl)}"
+    )
+    click.echo(
+        f"PJ Lucro Presumido: IRPJ {format_brl(lp.irpj_total_brl)} "
+        f"(adic. {format_brl(lp.irpj_adicional_brl)}) + CSLL {format_brl(lp.csll_brl)} + "
+        f"FUNRURAL ({lp.opcao_funrural}) {format_brl(lp.funrural_melhor_brl)} + "
+        f"Consumo {format_brl(lp.consumo_brl)} + "
+        f"INSS pró-labore (patr.+ind.) "
+        f"{format_brl(lp.inss_patronal_pro_labore_brl + lp.inss_socios_individual_brl)} + "
+        f"IRRF div. {format_brl(lp.dividendos.irrf_anual_total_brl)} = "
+        f"{format_brl(lp.carga_total_brl)}"
+    )
+    click.echo(
+        f"PJ Lucro Real: IRPJ {format_brl(lr.irpj_total_brl)} "
+        f"(adic. {format_brl(lr.irpj_adicional_brl)}) + CSLL {format_brl(lr.csll_brl)} + "
+        f"FUNRURAL ({lr.opcao_funrural}) {format_brl(lr.funrural_melhor_brl)} + "
+        f"Consumo {format_brl(lr.consumo_brl)} + "
+        f"INSS pró-labore (patr.+ind.) "
+        f"{format_brl(lr.inss_patronal_pro_labore_brl + lr.inss_socios_individual_brl)} + "
+        f"IRRF div. {format_brl(lr.dividendos.irrf_anual_total_brl)} = "
+        f"{format_brl(lr.carga_total_brl)}"
+    )
+    click.echo(
+        f"Pró-labore ({pl.num_socios} sócio(s)): "
+        f"{format_brl(pl.pro_labore_mensal_por_socio_brl)}/mês/sócio | "
+        f"INSS individual {format_brl(pl.inss_individual_anual_total_brl)}/ano | "
+        f"INSS patronal {format_brl(pl.inss_patronal_pro_labore_anual_brl)}/ano"
+    )
+    click.echo(f"Ponto de equilíbrio LP vs. LR: {pe.nota}")
+    if res.alertas:
+        click.echo("")
+        click.echo("Alertas:")
+        for alerta in res.alertas:
+            click.echo(f"  - {alerta}")
+    click.echo("")
+    click.echo(f"Aviso: {res.aviso_legal}")
+
+
+@main.command(
+    "pf-vs-pj-rural",
+    help=(
+        "Comparador integrado PF vs. PJ Rural (Lucro Presumido LC 224 vs. Lucro Real, "
+        "FUNRURAL, CBS/IBS 2027 e dividendos Lei 15.270/2025)."
+    ),
+)
+@click.option("--receita", required=True, type=str, help="Receita bruta anual em R$.")
+@click.option(
+    "--despesas",
+    default="0.00",
+    show_default=True,
+    type=str,
+    help="Despesas dedutíveis anuais em R$ (sem folha nem pró-labore).",
+)
+@click.option(
+    "--folha",
+    default="0.00",
+    show_default=True,
+    type=str,
+    help="Folha salarial anual de empregados em R$ (sem pró-labore).",
+)
+@click.option(
+    "--insumos",
+    default="0.00",
+    show_default=True,
+    type=str,
+    help="Insumos anuais creditáveis (CBS/IBS 2027 / PIS-COFINS 2026) em R$.",
+)
+@click.option("--socios", default=1, show_default=True, type=int, help="Quantidade de sócios.")
+@click.option(
+    "--pro-labore-mensal",
+    default="0.00",
+    show_default=True,
+    type=str,
+    help="Pró-labore mensal bruto por sócio em R$.",
+)
+@click.option(
+    "--outras-rendas",
+    default="0.00",
+    show_default=True,
+    type=str,
+    help="Outras rendas tributáveis anuais PF em R$.",
+)
+@click.option(
+    "--prejuizo-anterior",
+    default="0.00",
+    show_default=True,
+    type=str,
+    help="Prejuízo rural acumulado de anos anteriores em R$.",
+)
+@click.option(
+    "--regime-produto",
+    default="redutor_60",
+    show_default=True,
+    type=click.Choice(["redutor_60", "cesta_basica_zero", "aliquota_padrao"]),
+    help="Regime predominante da produção no IBS/CBS (2027).",
+)
+@click.option(
+    "--aliquota-insumos-pct",
+    default=None,
+    type=str,
+    help="Alíquota média efetiva de IBS/CBS sobre insumos (%).",
+)
+@click.option(
+    "--aliquota-zero-pis-cofins",
+    is_flag=True,
+    help="Em 2026-12, aplica alíquota zero de PIS/COFINS.",
+)
+@click.option(
+    "--nao-distribuir-lucros",
+    is_flag=True,
+    help="Não simula distribuição mensal de lucros aos sócios.",
+)
+@click.option("--rat-folha-pct", default=None, type=str, help="Alíquota RAT/GILRAT (0 a 3%).")
+@click.option("--fap", default=None, type=str, help="FAP (0,5 a 2,0).")
+@click.option(
+    "--pct-receita-jan-fev",
+    default=None,
+    type=str,
+    help="Percentual da receita em jan-fev (None = linear 2/12).",
+)
+@click.option(
+    "--versao",
+    "versao_normativa",
+    default="2027-01",
+    show_default=True,
+    type=click.Choice(["2026-12", "2027-01"]),
+    help="Versão normativa TOML.",
+)
+@click.option("--json", "as_json", is_flag=True, help="Emite saída JSON exata.")
+def cmd_pf_vs_pj_rural(
+    receita: str,
+    despesas: str,
+    folha: str,
+    insumos: str,
+    socios: int,
+    pro_labore_mensal: str,
+    outras_rendas: str,
+    prejuizo_anterior: str,
+    regime_produto: str,
+    aliquota_insumos_pct: str | None,
+    aliquota_zero_pis_cofins: bool,
+    nao_distribuir_lucros: bool,
+    rat_folha_pct: str | None,
+    fap: str | None,
+    pct_receita_jan_fev: str | None,
+    versao_normativa: str,
+    as_json: bool,
+) -> None:
+    def _exec() -> None:
+        raw: dict[str, Any] = {
+            "receita_bruta_anual_brl": receita,
+            "despesas_dedutiveis_anual_brl": despesas,
+            "folha_salarial_anual_brl": folha,
+            "insumos_creditaveis_anual_brl": insumos,
+            "num_socios": socios,
+            "pro_labore_mensal_por_socio_brl": pro_labore_mensal,
+            "outras_rendas_pf_anuais_brl": outras_rendas,
+            "prejuizo_acumulado_anterior_brl": prejuizo_anterior,
+            "regime_produto_reforma": regime_produto,
+            "aliquota_media_insumos_pct": aliquota_insumos_pct,
+            "aliquota_zero_pis_cofins": aliquota_zero_pis_cofins,
+            "distribuir_lucros_mensalmente": not nao_distribuir_lucros,
+            "rat_folha_pct": rat_folha_pct,
+            "fap": fap,
+            "percentual_receita_jan_fev_pct": pct_receita_jan_fev,
+            "versao_normativa": versao_normativa,
+        }
+        payload = PfVsPjRuralInput.model_validate(raw)
+        res = comparar_pf_vs_pj_rural(payload)
+        if as_json:
+            _emit_json(res)
+        else:
+            _render_pf_vs_pj_rural(res)
 
     _run_safe(_exec)
 

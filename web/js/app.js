@@ -28,6 +28,7 @@ import {
   formatDateBr,
   rFormatBrl,
 } from "./money.js";
+import { compararPfVsPjRural } from "./pf-vs-pj-rural.js";
 import { detectRuralPiiInString } from "./pii.js";
 import {
   listarProdutosPgpaf,
@@ -64,6 +65,7 @@ const VALID_TABS = [
   "compras-publicas",
   "pgpm-pgpaf",
   "contratos-agrarios",
+  "pf-vs-pj-rural",
 ];
 const TAB_LABELS = {
   "raio-x": "Raio-X 60s",
@@ -79,6 +81,7 @@ const TAB_LABELS = {
   "compras-publicas": "PNAE & PAA",
   "pgpm-pgpaf": "PGPM & PGPAF",
   "contratos-agrarios": "Contratos Agrários",
+  "pf-vs-pj-rural": "PF vs. PJ Rural",
 };
 const MESES_SIGLA = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
@@ -2594,6 +2597,271 @@ function buildPanelContratosAgrarios() {
   return el("section", { id: "panel-contratos-agrarios" }, [form, resultBox]);
 }
 
+function buildPanelPfVsPjRural() {
+  const form = el("form", { className: "panel" });
+  const resultBox = el("div", { id: "pf-vs-pj-rural-result" });
+
+  form.appendChild(
+    el("div", { className: "panel-header" }, [
+      el("h3", { text: "Comparador Integrado: PF Rural vs. PJ Rural 2027" }),
+      el("span", { className: "badge", text: "LC 224 · CBS/IBS · Sem cadastro" }),
+    ]),
+  );
+  form.appendChild(
+    el("p", {
+      className: "small-muted",
+      text: "Informe apenas valores anuais agregados, percentuais e quantidade de sócios. Não informe CPF, CNPJ, razão social, matrícula nem envie balancetes identificados.",
+    }),
+  );
+
+  form.appendChild(
+    el("div", { className: "form-grid" }, [
+      el("div", { className: "field" }, [
+        el("label", { for: "pvp-receita", text: "Receita bruta anual (R$)" }),
+        el("input", { id: "pvp-receita", name: "receita_bruta_anual_brl", type: "text", value: "6000000,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "pvp-despesas", text: "Despesas dedutíveis anuais (R$, sem folha/pró-labore)" }),
+        el("input", { id: "pvp-despesas", name: "despesas_dedutiveis_anual_brl", type: "text", value: "4200000,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "pvp-folha", text: "Folha salarial anual de empregados (R$)" }),
+        el("input", { id: "pvp-folha", name: "folha_salarial_anual_brl", type: "text", value: "300000,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "pvp-insumos", text: "Insumos creditáveis anuais (R$)" }),
+        el("input", { id: "pvp-insumos", name: "insumos_creditaveis_anual_brl", type: "text", value: "2500000,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "pvp-socios", text: "Número de sócios (partes iguais)" }),
+        el("input", { id: "pvp-socios", name: "num_socios", type: "number", min: "1", max: "50", step: "1", value: "2" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "pvp-prolabore", text: "Pró-labore mensal por sócio (R$)" }),
+        el("input", { id: "pvp-prolabore", name: "pro_labore_mensal_por_socio_brl", type: "text", value: "5000,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "pvp-outras", text: "Outras rendas tributáveis anuais PF (R$)" }),
+        el("input", { id: "pvp-outras", name: "outras_rendas_pf_anuais_brl", type: "text", value: "0,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "pvp-prejuizo", text: "Prejuízo rural acumulado anterior (R$)" }),
+        el("input", { id: "pvp-prejuizo", name: "prejuizo_acumulado_anterior_brl", type: "text", value: "0,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "pvp-regime-prod", text: "Regime predominante da produção (IBS/CBS 2027)" }),
+        el("select", { id: "pvp-regime-prod", name: "regime_produto_reforma" }, [
+          el("option", { value: "redutor_60", text: "Redutor agro 60% (Anexo IX)", selected: true }),
+          el("option", { value: "cesta_basica_zero", text: "Cesta Básica (alíquota zero)" }),
+          el("option", { value: "aliquota_padrao", text: "Alíquota padrão" }),
+        ]),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "pvp-aliq-ins", text: "Alíquota média de IBS/CBS nos insumos (%, opcional)" }),
+        el("input", { id: "pvp-aliq-ins", name: "aliquota_media_insumos_pct", type: "text", placeholder: "Padrão TOML" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "pvp-versao", text: "Cenário normativo" }),
+        el("select", { id: "pvp-versao", name: "versao_normativa" }, [
+          el("option", { value: "2027-01", text: "2027-01 (CBS/IBS — provisório)", selected: true }),
+          el("option", { value: "2026-12", text: "2026-12 (PIS/COFINS — consolidado)" }),
+        ]),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "pvp-zero-pis", text: "PIS/COFINS 2026" }),
+        el("label", { className: "checkbox-row" }, [
+          el("input", { id: "pvp-zero-pis", name: "aliquota_zero_pis_cofins", type: "checkbox" }),
+          el("span", { text: "Receita com alíquota zero / exportação" }),
+        ]),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "pvp-distribuir", text: "Dividendos (Lei 15.270/2025)" }),
+        el("label", { className: "checkbox-row" }, [
+          el("input", { id: "pvp-distribuir", name: "distribuir_lucros_mensalmente", type: "checkbox", checked: true }),
+          el("span", { text: "Distribuir lucro mensalmente aos sócios" }),
+        ]),
+      ]),
+    ]),
+  );
+
+  form.appendChild(
+    el("div", { className: "actions-row mt-sm" }, [
+      el("button", { type: "submit", className: "btn btn-primary", text: "Comparar PF vs. PJ Rural" }),
+    ]),
+  );
+
+  form.addEventListener("submit", (evt) => {
+    evt.preventDefault();
+    clear(resultBox);
+    try {
+      const fd = new FormData(form);
+      const val = (k) => String(fd.get(k) ?? "").trim();
+      const input = {
+        receita_bruta_anual_brl: val("receita_bruta_anual_brl"),
+        despesas_dedutiveis_anual_brl: val("despesas_dedutiveis_anual_brl") || "0",
+        folha_salarial_anual_brl: val("folha_salarial_anual_brl") || "0",
+        insumos_creditaveis_anual_brl: val("insumos_creditaveis_anual_brl") || "0",
+        num_socios: Number.parseInt(val("num_socios") || "1", 10),
+        pro_labore_mensal_por_socio_brl: val("pro_labore_mensal_por_socio_brl") || "0",
+        outras_rendas_pf_anuais_brl: val("outras_rendas_pf_anuais_brl") || "0",
+        prejuizo_acumulado_anterior_brl: val("prejuizo_acumulado_anterior_brl") || "0",
+        regime_produto_reforma: val("regime_produto_reforma") || "redutor_60",
+        aliquota_media_insumos_pct: val("aliquota_media_insumos_pct") || null,
+        aliquota_zero_pis_cofins: fd.get("aliquota_zero_pis_cofins") !== null,
+        distribuir_lucros_mensalmente: fd.get("distribuir_lucros_mensalmente") !== null,
+        versao_normativa: val("versao_normativa") || "2027-01",
+      };
+      const res = compararPfVsPjRural(input, appState.params, input.versao_normativa);
+      const pf = res.cenario_pf;
+      const lp = res.cenario_pj_lucro_presumido;
+      const lr = res.cenario_pj_lucro_real;
+      const pl = res.pro_labore_inss;
+      const pe = res.ponto_equilibrio_lp_lr;
+
+      const vencedor = res.ranking[0];
+      resultBox.appendChild(
+        el("div", { className: "kpi-grid mt-md" }, [
+          el("div", { className: "kpi-card" }, [
+            el("span", { className: "kpi-label", text: "Regime mais econômico" }),
+            el("strong", { className: "kpi-value", text: vencedor.nome }),
+            el("span", { className: "small-muted", text: `Parâmetros ${res.versao_parametros}${res.provisional ? " [PROVISÓRIO]" : ""}` }),
+          ]),
+          el("div", { className: "kpi-card" }, [
+            el("span", { className: "kpi-label", text: "Carga total do vencedor" }),
+            el("strong", { className: "kpi-value", text: rFormatBrl(vencedor.carga_total_brl) }),
+            el("span", { className: "small-muted", text: `${fmtPctBr(vencedor.aliquota_efetiva_pct)}% sobre a receita bruta` }),
+          ]),
+          el("div", { className: "kpi-card" }, [
+            el("span", { className: "kpi-label", text: "Economia anual estimada" }),
+            el("strong", { className: "kpi-value", text: rFormatBrl(res.economia_vs_segundo_brl) }),
+            el("span", { className: "small-muted", text: `vs. 2º colocado | ${rFormatBrl(res.economia_vs_pf_brl)} vs. PF` }),
+          ]),
+          el("div", { className: "kpi-card" }, [
+            el("span", { className: "kpi-label", text: "Equilíbrio Presumido vs. Real" }),
+            el("strong", {
+              className: "kpi-value",
+              text:
+                pe.margem_equilibrio_aproximada_pct !== null
+                  ? `${fmtPctBr(pe.margem_equilibrio_aproximada_pct)}%`
+                  : "N/A",
+            }),
+            el("span", { className: "small-muted", text: `Margem atual: ${fmtPctBr(pe.margem_operacional_atual_pct)}%` }),
+          ]),
+        ]),
+      );
+
+      const tbl = el("table", { className: "data-table mt-sm" }, [
+        el("thead", {}, [
+          el("tr", {}, [
+            el("th", { text: "Pos." }),
+            el("th", { text: "Regime" }),
+            el("th", { text: "Carga total anual" }),
+            el("th", { text: "Alíq. efetiva" }),
+            el("th", { text: "Lucro líquido est." }),
+            el("th", { text: "Dif. vs. vencedor" }),
+          ]),
+        ]),
+        el(
+          "tbody",
+          {},
+          res.ranking.map((row) =>
+            el("tr", {}, [
+              el("td", { text: `${row.posicao}º` }),
+              el("td", { text: row.nome }),
+              el("td", { text: rFormatBrl(row.carga_total_brl) }),
+              el("td", { text: `${fmtPctBr(row.aliquota_efetiva_pct)}%` }),
+              el("td", { text: rFormatBrl(row.lucro_liquido_estimado_brl) }),
+              el("td", { text: rFormatBrl(row.diferenca_vs_vencedor_brl) }),
+            ]),
+          ),
+        ),
+      ]);
+      resultBox.appendChild(el("div", { className: "table-wrap mt-sm" }, [tbl]));
+
+      const detailTbl = el("table", { className: "data-table mt-sm" }, [
+        el("thead", {}, [
+          el("tr", {}, [
+            el("th", { text: "Componente" }),
+            el("th", { text: "PF Rural" }),
+            el("th", { text: "PJ Lucro Presumido" }),
+            el("th", { text: "PJ Lucro Real" }),
+          ]),
+        ]),
+        el("tbody", {}, [
+          el("tr", {}, [
+            el("td", { text: "IRPF / IRPJ + Adicional" }),
+            el("td", { text: rFormatBrl(pf.irpf_rural_melhor_brl) }),
+            el("td", { text: rFormatBrl(lp.irpj_total_brl) }),
+            el("td", { text: rFormatBrl(lr.irpj_total_brl) }),
+          ]),
+          el("tr", {}, [
+            el("td", { text: "CSLL" }),
+            el("td", { text: "R$ 0,00" }),
+            el("td", { text: rFormatBrl(lp.csll_brl) }),
+            el("td", { text: rFormatBrl(lr.csll_brl) }),
+          ]),
+          el("tr", {}, [
+            el("td", { text: "FUNRURAL (melhor opção)" }),
+            el("td", { text: `${rFormatBrl(pf.funrural_melhor_brl)} (${pf.opcao_funrural})` }),
+            el("td", { text: `${rFormatBrl(lp.funrural_melhor_brl)} (${lp.opcao_funrural})` }),
+            el("td", { text: `${rFormatBrl(lr.funrural_melhor_brl)} (${lr.opcao_funrural})` }),
+          ]),
+          el("tr", {}, [
+            el("td", { text: "Consumo (IBS/CBS ou PIS/COFINS)" }),
+            el("td", { text: rFormatBrl(pf.ibs_cbs_pf_brl) }),
+            el("td", { text: rFormatBrl(lp.consumo_brl) }),
+            el("td", { text: rFormatBrl(lr.consumo_brl) }),
+          ]),
+          el("tr", {}, [
+            el("td", { text: "INSS patronal pró-labore (20%)" }),
+            el("td", { text: "R$ 0,00" }),
+            el("td", { text: rFormatBrl(lp.inss_patronal_pro_labore_brl) }),
+            el("td", { text: rFormatBrl(lr.inss_patronal_pro_labore_brl) }),
+          ]),
+          el("tr", {}, [
+            el("td", { text: "INSS individual sócios (11% até teto)" }),
+            el("td", { text: "R$ 0,00" }),
+            el("td", { text: rFormatBrl(lp.inss_socios_individual_brl) }),
+            el("td", { text: rFormatBrl(lr.inss_socios_individual_brl) }),
+          ]),
+          el("tr", {}, [
+            el("td", { text: "IRRF Dividendos (10% se > R$ 50k/mês)" }),
+            el("td", { text: "R$ 0,00" }),
+            el("td", { text: rFormatBrl(lp.dividendos.irrf_anual_total_brl) }),
+            el("td", { text: rFormatBrl(lr.dividendos.irrf_anual_total_brl) }),
+          ]),
+        ]),
+      ]);
+      resultBox.appendChild(el("div", { className: "table-wrap mt-sm" }, [detailTbl]));
+
+      resultBox.appendChild(
+        el("p", {
+          className: "small-muted mt-sm",
+          text: `Pró-labore (${pl.num_socios} sócio(s), ${rFormatBrl(pl.pro_labore_mensal_por_socio_brl)}/mês cada): ${pl.regra_sem_dupla_contagem}`,
+        }),
+      );
+      resultBox.appendChild(el("p", { className: "small-muted mt-sm", text: pe.nota }));
+
+      resultBox.appendChild(
+        el("div", { className: "alerts-box mt-sm" }, [
+          el("strong", { text: "Custos não tributários omitidos nesta estimativa:" }),
+          el("ul", {}, res.custos_omitidos.map((item) => el("li", { text: item }))),
+        ]),
+      );
+
+      const alertsEl = makeAlertsList(res.alertas);
+      if (alertsEl) resultBox.appendChild(alertsEl);
+      resultBox.appendChild(el("p", { className: "small-muted mt-sm", text: res.aviso_legal }));
+      const citEl = makeCitationsBlock(res.citacoes);
+      if (citEl) resultBox.appendChild(citEl);
+    } catch (err) {
+      showPiiError(resultBox, err.message);
+    }
+  });
+
+  return el("section", { id: "panel-pf-vs-pj-rural" }, [form, resultBox]);
+}
+
 function switchTab(tabId) {
   const target = VALID_TABS.includes(tabId) ? tabId : "raio-x";
   appState.activeTab = target;
@@ -2617,6 +2885,7 @@ function switchTab(tabId) {
   else if (target === "compras-publicas") host.appendChild(buildPanelComprasPublicas());
   else if (target === "pgpm-pgpaf") host.appendChild(buildPanelPgpmPgpaf());
   else if (target === "contratos-agrarios") host.appendChild(buildPanelContratosAgrarios());
+  else if (target === "pf-vs-pj-rural") host.appendChild(buildPanelPfVsPjRural());
 }
 
 function syncTrackButtons() {
