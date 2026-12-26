@@ -259,8 +259,8 @@ def calcular_pecuaria(
         dispensado = False
         motivo_enq = (
             "Área total do imóvel não informada: simulada sujeição ao índice de lotação mínima "
-            f"({indice_min} cab. ajust./ha). Imóveis abaixo de {limiar_dispensa_ha} ha nesta "
-            "região são dispensados na DITR."
+            f"({format(indice_min, 'f')} cab. ajust./ha). Imóveis abaixo de "
+            f"{format(limiar_dispensa_ha, 'f')} ha nesta região são dispensados na DITR."
         )
         alertas.append(
             f"Área total não informada: assumida sujeição ao índice de lotação mínima. "
@@ -270,15 +270,16 @@ def calcular_pecuaria(
     elif entrada.area_total_imovel_ha < limiar_dispensa_ha:
         dispensado = True
         motivo_enq = (
-            f"Imóvel com área total ({entrada.area_total_imovel_ha} ha) inferior ao limite "
-            f"regional de {limiar_dispensa_ha} ha: dispensado da aplicação do índice de lotação "
-            "mínima na DITR (área de pastagem declarada aceita integralmente)."
+            f"Imóvel com área total ({format(entrada.area_total_imovel_ha, 'f')} ha) inferior ao "
+            f"limite regional de {format(limiar_dispensa_ha, 'f')} ha: dispensado da aplicação "
+            "do índice de lotação mínima na DITR (área de pastagem declarada aceita integralmente)."
         )
     else:
         dispensado = False
         motivo_enq = (
-            f"Imóvel com área total ({entrada.area_total_imovel_ha} ha) igual ou superior a "
-            f"{limiar_dispensa_ha} ha: sujeito ao índice de lotação mínima (IN SRF nº 256/2002)."
+            f"Imóvel com área total ({format(entrada.area_total_imovel_ha, 'f')} ha) igual ou "
+            f"superior a {format(limiar_dispensa_ha, 'f')} ha: sujeito ao índice de lotação "
+            "mínima (IN SRF nº 256/2002)."
         )
 
     if dispensado:

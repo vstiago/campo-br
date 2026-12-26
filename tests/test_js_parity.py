@@ -2721,6 +2721,82 @@ def test_pecuaria_js_python_full_parity() -> None:
             "ovinos_caprinos": 40,
             "competencia": "2026-12",
         },
+        # Sub-centavo (quantização _q2 gera 0.00 sem ValidationError em Python nem divergência JS)
+        {
+            "regiao_itr": "demais",
+            "area_total_imovel_ha": "200.00",
+            "area_pastagem_ha": "0.004",
+            "area_aproveitavel_total_ha": "0.004",
+            "indice_lotacao_override_cab_ha": "0.004",
+            "vacas": 1,
+            "boi_gordo": {
+                "quantidade_cabecas_venda": 1,
+                "peso_vivo_medio_kg": "0.004",
+                "quebra_transporte_pct": "0.00",
+                "rendimento_carcaca_pct": "0.01",
+                "preco_arroba_brl": "320.00",
+            },
+            "competencia": "2026-12",
+        },
+        # Sub-centavo peso carcaça = 1.00 * 0.01% = 0.0001 -> 0.00
+        {
+            "regiao_itr": "demais",
+            "area_pastagem_ha": "10.00",
+            "boi_gordo": {
+                "quantidade_cabecas_venda": 2,
+                "peso_vivo_medio_kg": "1.00",
+                "quebra_transporte_pct": "0.00",
+                "rendimento_carcaca_pct": "0.01",
+                "preco_arroba_brl": "300.00",
+            },
+            "competencia": "2026-12",
+        },
+        # 3+ casas decimais + vtn_total_brl sem area_tributavel_ha
+        {
+            "code_muni": 5107925,  # Sorriso/MT (fronteira exata 500.00 ha -> sujeito ao índice)
+            "area_total_imovel_ha": "500.00",
+            "area_pastagem_ha": "333.335",
+            "area_outras_utilizadas_ha": "12.125",
+            "area_aproveitavel_total_ha": "400.125",
+            "vtn_total_brl": "2500000.125",
+            "indice_lotacao_override_cab_ha": "0.125",
+            "vacas": 25,
+            "ovinos_caprinos": 7,
+            "boi_gordo": {
+                "quantidade_cabecas_venda": 15,
+                "peso_vivo_medio_kg": "512.345",
+                "quebra_transporte_pct": "2.345",
+                "rendimento_carcaca_pct": "51.755",
+                "preco_arroba_brl": "315.125",
+                "custo_total_lote_brl": "75000.555",
+            },
+            "leite": {
+                "producao_diaria_litros": "333.333",
+                "custo_por_litro_brl": "1.755",
+                "preco_recebido_litro_brl": "2.485",
+                "custo_fixo_mensal_brl": "3125.125",
+            },
+            "competencia": "2026-12",
+        },
+        # Fronteira exata 1000.00 ha (Amazônia Ocidental -> sujeito ao índice)
+        {
+            "code_muni": 1302603,
+            "area_total_imovel_ha": "1000.00",
+            "area_pastagem_ha": "800.00",
+            "area_aproveitavel_total_ha": "900.00",
+            "vtn_total_brl": "4000000.00",
+            "vacas": 50,
+            "zona_pecuaria": "zp5",
+            "competencia": "2027-01",
+        },
+        # Notação decimal muito pequena (sem 1E-7)
+        {
+            "regiao_itr": "demais",
+            "area_pastagem_ha": "10.00",
+            "indice_lotacao_override_cab_ha": "0.0000001",
+            "vacas": 1,
+            "competencia": "2026-12",
+        },
     ]
     munis_by_code = {
         str(c["code_muni"]): _muni_to_js(get_municipio(c["code_muni"]))

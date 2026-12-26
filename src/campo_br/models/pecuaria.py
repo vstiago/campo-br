@@ -272,9 +272,9 @@ class LotacaoItrResumo(StrictOutputModel):
     zona_pecuaria: ZonaPecuariaCodigo
     zona_nome: str = Field(min_length=1)
     indice_origem: Literal["override_usuario", "zona_referencial_provisoria"]
-    indice_lotacao_minimo_cab_ha: Decimal = Field(gt=0)
+    indice_lotacao_minimo_cab_ha: Decimal = Field(ge=0)
     indice_provisional: bool
-    area_pastagem_declarada_ha: Decimal = Field(gt=0)
+    area_pastagem_declarada_ha: Decimal = Field(ge=0)
     area_pastagem_calculada_ha: Decimal = Field(ge=0)
     area_pastagem_aceita_itr_ha: Decimal = Field(ge=0)
     excedente_pastagem_nao_aceita_ha: Decimal = Field(ge=0)
@@ -284,7 +284,7 @@ class LotacaoItrResumo(StrictOutputModel):
 class ImpactoGuItrResumo(StrictOutputModel):
     """Comparativo exato de Grau de Utilização (GU) e alíquota do ITR."""
 
-    area_aproveitavel_total_ha: Decimal = Field(gt=0)
+    area_aproveitavel_total_ha: Decimal = Field(ge=0)
     area_outras_utilizadas_ha: Decimal = Field(ge=0)
     area_utilizada_declarada_ha: Decimal = Field(ge=0)
     area_utilizada_aceita_itr_ha: Decimal = Field(ge=0)
@@ -307,12 +307,12 @@ class BoiGordoResult(StrictOutputModel):
     """Resultados exatos para lote de boi gordo (@ = 15 kg de carcaça)."""
 
     quantidade_cabecas_venda: int = Field(ge=0)
-    peso_vivo_medio_kg: Decimal = Field(gt=0)
+    peso_vivo_medio_kg: Decimal = Field(ge=0)
     quebra_transporte_pct: Decimal = Field(ge=0)
-    peso_vivo_pos_quebra_kg: Decimal = Field(gt=0)
-    rendimento_carcaca_pct: Decimal = Field(gt=0)
-    peso_carcaca_kg: Decimal = Field(gt=0)
-    arrobas_liquidas_cab: Decimal = Field(gt=0)
+    peso_vivo_pos_quebra_kg: Decimal = Field(ge=0)
+    rendimento_carcaca_pct: Decimal = Field(ge=0)
+    peso_carcaca_kg: Decimal = Field(ge=0)
+    arrobas_liquidas_cab: Decimal = Field(ge=0)
     arrobas_liquidas_lote: Decimal = Field(ge=0)
     preco_arroba_brl: Decimal = Field(ge=0)
     receita_bruta_lote_brl: Decimal = Field(ge=0)
@@ -350,7 +350,7 @@ class PecuariaResult(StrictOutputModel):
     modulos_fiscais: Decimal | None = None
     ua_referencia_kg: Decimal = Field(gt=0)
     arroba_kg: Decimal = Field(gt=0)
-    area_pastagem_ha: Decimal = Field(gt=0)
+    area_pastagem_ha: Decimal = Field(ge=0)
     cabecas_totais: int = Field(ge=0)
     cabecas_grande_porte: int = Field(ge=0)
     cabecas_medio_porte: int = Field(ge=0)

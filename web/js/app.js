@@ -3572,30 +3572,49 @@ function buildPanelPecuaria() {
         competencia: appState.version || null,
       };
 
+      const piiErr = guardFormTextInputs(form);
+      if (piiErr) return showPiiError(resultBox, piiErr);
+
       const bgPv = optStr("boi_peso_vivo_medio_kg");
       const bgRend = optStr("boi_rendimento_carcaca_pct");
       const bgPreco = optStr("boi_preco_arroba_brl");
-      if (bgPv && bgRend && bgPreco) {
+      const bgCusto = optStr("boi_custo_total_lote_brl");
+      const bgQtd = reqInt("boi_qtd");
+      const bgAny = Boolean(bgPv || bgRend || bgPreco || bgCusto || bgQtd > 0);
+      const bgAllReq = Boolean(bgPv && bgRend && bgPreco);
+      const uiAvisos = [];
+      if (bgAllReq) {
         payload.boi_gordo = {
-          quantidade_cabecas_venda: reqInt("boi_qtd"),
+          quantidade_cabecas_venda: bgQtd,
           peso_vivo_medio_kg: bgPv,
           quebra_transporte_pct: optStr("boi_quebra_transporte_pct") || "0.00",
           rendimento_carcaca_pct: bgRend,
           preco_arroba_brl: bgPreco,
-          custo_total_lote_brl: optStr("boi_custo_total_lote_brl"),
+          custo_total_lote_brl: bgCusto,
         };
+      } else if (bgAny) {
+        uiAvisos.push(
+          "Bloco Boi Gordo ignorado porque está incompleto: informe peso vivo médio, rendimento de carcaça e preço da arroba para calcular.",
+        );
       }
 
       const ltProd = optStr("leite_producao_diaria_litros");
       const ltCusto = optStr("leite_custo_por_litro_brl");
       const ltPreco = optStr("leite_preco_recebido_litro_brl");
-      if (ltProd && ltCusto && ltPreco) {
+      const ltFixo = optStr("leite_custo_fixo_mensal_brl");
+      const ltAny = Boolean(ltProd || ltCusto || ltPreco || ltFixo);
+      const ltAllReq = Boolean(ltProd && ltCusto && ltPreco);
+      if (ltAllReq) {
         payload.leite = {
           producao_diaria_litros: ltProd,
           custo_por_litro_brl: ltCusto,
           preco_recebido_litro_brl: ltPreco,
-          custo_fixo_mensal_brl: optStr("leite_custo_fixo_mensal_brl"),
+          custo_fixo_mensal_brl: ltFixo,
         };
+      } else if (ltAny) {
+        uiAvisos.push(
+          "Bloco Pecuária Leiteira ignorado porque está incompleto: informe produção diária, custo por litro e preço recebido por litro para calcular.",
+        );
       }
 
       const res = calcularPecuaria(payload, appState.params, muni, appState.version);
@@ -3623,6 +3642,10 @@ function buildPanelPecuaria() {
         el("div", { className: "alert-box is-info mt-sm", text: res.nota_ua_vs_itr }),
       ]);
 
+      for (const aviso of uiAvisos) {
+        card.appendChild(el("div", { className: "alert-box is-warning mt-sm", text: aviso }));
+      }
+
       if (res.impacto_gu_itr) {
         const imp = res.impacto_gu_itr;
         const impCls = imp.queda_faixa_gu ? "alert-box is-warning mt-sm" : "alert-box is-info mt-sm";
@@ -3631,7 +3654,7 @@ function buildPanelPecuaria() {
           impTxt += ` Alíquota ITR: ${imp.aliquota_itr_declarada_pct.replace(".", ",")}% → ${imp.aliquota_itr_aceita_itr_pct.replace(".", ",")}%.`;
         }
         if (imp.impacto_itr_brl !== null) {
-          impTxt += ` Impacto estimado no imposto: R$ ${imp.impacto_itr_brl.replace(".", ",")}.`;
+          impTxt += ` Impacto estimado no imposto: ${rFormatBrl(imp.impacto_itr_brl)}.`;
         }
         card.appendChild(el("div", { className: impCls, text: impTxt }));
       }
@@ -3641,8 +3664,8 @@ function buildPanelPecuaria() {
         card.appendChild(
           el("div", { className: "kpi-grid mt-sm" }, [
             makeKpi("Boi Gordo — Arrobas Lote", `${bg.arrobas_liquidas_lote.replace(".", ",")} @`, `${bg.arrobas_liquidas_cab.replace(".", ",")} @/cab`),
-            makeKpi("Receita Bruta Lote", `R$ ${bg.receita_bruta_lote_brl.replace(".", ",")}`, `${bg.arrobas_por_ha.replace(".", ",")} @/ha`),
-            makeKpi("Margem Lote", bg.margem_lote_brl !== null ? `R$ ${bg.margem_lote_brl.replace(".", ",")}` : "Não informado", bg.margem_por_arroba_brl !== null ? `R$ ${bg.margem_por_arroba_brl.replace(".", ",")}/@` : ""),
+            makeKpi("Receita Bruta Lote", rFormatBrl(bg.receita_bruta_lote_brl), `${bg.arrobas_por_ha.replace(".", ",")} @/ha`),
+            makeKpi("Margem Lote", bg.margem_lote_brl !== null ? rFormatBrl(bg.margem_lote_brl) : "Não informado", bg.margem_por_arroba_brl !== null ? `${rFormatBrl(bg.margem_por_arroba_brl)}/@` : ""),
           ]),
         );
       }
@@ -3652,7 +3675,7 @@ function buildPanelPecuaria() {
         card.appendChild(
           el("div", { className: "kpi-grid mt-sm" }, [
             makeKpi("Leite — Produção Mensal", `${lt.producao_mensal_litros.replace(".", ",")} L`, `Base ${lt.dias_mes_base} dias/mês`),
-            makeKpi("Margem Mensal Leite", `R$ ${lt.margem_mensal_brl.replace(".", ",")}`, `R$ ${lt.margem_unitaria_litro_brl.replace(".", ",")}/L`),
+            makeKpi("Margem Mensal Leite", rFormatBrl(lt.margem_mensal_brl), `${rFormatBrl(lt.margem_unitaria_litro_brl)}/L`),
             makeKpi("Ponto de Equilíbrio", lt.ponto_equilibrio_litros_dia !== null ? `${lt.ponto_equilibrio_litros_dia.replace(".", ",")} L/dia` : "—", "Cobertura do custo fixo"),
           ]),
         );
@@ -3665,7 +3688,18 @@ function buildPanelPecuaria() {
       if (cits) card.appendChild(cits);
       resultBox.appendChild(card);
     } catch (err) {
-      showPiiError(resultBox, err.message);
+      const msg = String(err?.message || err);
+      if (/privacidade|não é permitido|CPF|CNPJ|CAR|CCIR|NIRF|CIB|CAF|DAP|SISBOV|brinco|GTA|inscrição|coordenadas/i.test(msg)) {
+        showPiiError(resultBox, msg);
+      } else {
+        clear(resultBox);
+        resultBox.appendChild(
+          el("div", { className: "alert-box is-warning", role: "alert" }, [
+            el("strong", { text: "Verifique os dados informados: " }),
+            msg,
+          ]),
+        );
+      }
     }
   });
 
