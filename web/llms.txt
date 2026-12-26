@@ -22,4 +22,6 @@ Licença: MIT
 ## Dados públicos e integridade
 - Base municipal offline com 5.573 municípios IBGE (Módulos Fiscais INCRA, Biomas, Amazônia Legal, SUDENE/Semiárido, S2iD/DOU e AdaptaBrasil).
 - 27 shards estaduais do ZARC 2026/27 (MAPA CC-BY) verificados via SHA-256 antes da descompressão.
+- Snapshot PNCP rural institucional e anônimo com 35 editais reais em 11 UFs (verificado via SHA-256 antes do cache).
+- Catálogos VTN (RFB) e SISSER/PSR (MAPA CC-BY) com ETLs prontos e manifestos honestos em aguardando_coleta.
 - Versões normativas: 2026-12 e 2027-01 (provisório onde pendente de ato).

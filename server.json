@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.vstiago/campo-br",
   "title": "campo-br",
-  "description": "Zero-PII BR rural tools: Raio-X, ZARC, FUNRURAL 2027, LC 214, Plano Safra, PROAGRO & ITR.",
-  "version": "0.1.1",
+  "description": "Zero-PII BR rural: ZARC, FUNRURAL, LC 214, Safra, ITR, IRPF/LCDPR, .ics, INSS, Trab. & PNAE 45%/PAA",
+  "version": "0.2.0",
   "websiteUrl": "https://vstiago.github.io/campo-br/",
   "repository": {
     "url": "https://github.com/vstiago/campo-br",
@@ -14,7 +14,7 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "campo-br",
-      "version": "0.1.1",
+      "version": "0.2.0",
       "runtimeHint": "uvx",
       "packageArguments": [
         {

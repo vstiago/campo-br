@@ -22,6 +22,8 @@ Licença: MIT
 ## Dados públicos e integridade
 - Base municipal offline com 5.573 municípios IBGE (Módulos Fiscais INCRA, Biomas, Amazônia Legal, SUDENE/Semiárido, S2iD/DOU e AdaptaBrasil).
 - 27 shards estaduais do ZARC 2026/27 (MAPA CC-BY) verificados via SHA-256 antes da descompressão.
+- Snapshot PNCP rural institucional e anônimo com 35 editais reais em 11 UFs (verificado via SHA-256 antes do cache).
+- Catálogos VTN (RFB) e SISSER/PSR (MAPA CC-BY) com ETLs prontos e manifestos honestos em aguardando_coleta.
 - Versões normativas: 2026-12 e 2027-01 (provisório onde pendente de ato).
 
 ## Detalhamento técnico e legal
@@ -85,7 +87,7 @@ Base normativa: Lei nº 13.606/2018, IN RFB nº 2.110/2022, LC nº 214/2025 (aco
 ### Segurado Especial & Aposentadoria Rural
 Rota: https://vstiago.github.io/campo-br/segurado-especial/
 Descrição: Verifique enquadramento exato até 4 módulos fiscais, limite de 120 pessoas-dia eventuais e 120 dias urbanos, riscos de descaracterização e aposentadoria rural.
-Base normativa: Lei nº 8.213/1991 (art. 11, VII, §§ 9º e 10º; art. 39, I; art. 48, § 1º), Decreto nº 3.048/1999 (art. 9º, VII) e Lei nº 13.846/2019.
+Base normativa: Lei nº 8.213/1991 (art. 11, VII, §§ 7º, 8º, 9º e 14; art. 39, I; art. 48, § 1º), Decreto nº 3.048/1999 (art. 9º, VII) e Lei nº 13.846/2019.
 - **P:** Qual é o limite de auxílio eventual e atividade urbana para Segurado Especial? **R:** Até 120 pessoas-dia por ano civil de auxílio eventual de terceiros e até 120 dias por ano civil de atividade urbana remunerada.
 - **P:** O simulador avalia aposentadoria híbrida ou regras gerais do INSS? **R:** Não. Ele avalia apenas as regras específicas do Segurado Especial rural; para simulações gerais do INSS, acesse o direitos-br.
 
