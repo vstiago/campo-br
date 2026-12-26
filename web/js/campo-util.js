@@ -139,9 +139,17 @@ function parseOptionalStrictRat(raw, fieldName, bounds = {}) {
   return parseStrictRat(raw, fieldName, bounds);
 }
 
+const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
+
 function ceilRat(r) {
   if (r.n <= 0n) return 0;
-  return Number((r.n + r.d - 1n) / r.d);
+  const q = (r.n + r.d - 1n) / r.d;
+  if (q > MAX_SAFE_BIGINT) {
+    throw new Error(
+      `Número de viagens de tanque excede o limite inteiro seguro (${Number.MAX_SAFE_INTEGER}); revise vazão, velocidade, espaçamento, tanque ou área.`,
+    );
+  }
+  return Number(q);
 }
 
 function buildCitations(cp) {
@@ -341,7 +349,7 @@ function calcularSemeadura(inp, cp) {
     area_ha: area !== null ? rFixed(area, 4) : null,
     kg_total: kgTotal,
     nota_formula:
-      "VC% = (G * P) / 100; metros/ha = 10.000 / e; " +
+      `VC% = (G * P) / 100; metros/ha = ${fmtPtBr(cp.semeadura_fator_gramas_ha)} / e; ` +
       "kg/ha = (sementes brutas/ha * PMS) / 1.000.000.",
   };
 }

@@ -2595,7 +2595,18 @@ def cmd_campo_util(
         raw: dict[str, Any] = {"competencia": competencia}
         if any(
             v is not None
-            for v in (calagem_metodo, v1_pct, v2_pct, ctc, al, ca_mg, prnt_pct, calagem_area_ha)
+            for v in (
+                calagem_metodo,
+                v1_pct,
+                v2_pct,
+                ctc,
+                al,
+                ca_mg,
+                y_fator,
+                x_meta_ca_mg,
+                prnt_pct,
+                calagem_area_ha,
+            )
         ):
             raw["calagem"] = {
                 "metodo": calagem_metodo or "saturacao_bases",

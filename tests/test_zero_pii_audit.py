@@ -768,3 +768,61 @@ def test_campo_util_anti_receituario_and_zero_pii_guard() -> None:
     ):
         with pytest.raises(ValidationError):
             CampoUtilInput.model_validate({**base, bad_key: bad_val})
+
+
+def test_anti_receituario_direct_guards_and_no_false_positives() -> None:
+    safe_payload = {
+        "receita_bruta_anual_brl": "500000.00",
+        "produto_nome": "Soja em grão",
+        "cultura": "milho",
+    }
+    assert_no_pii_in_mapping(safe_payload)
+
+    blocked_keys = (
+        "defensivo",
+        "agrotoxico",
+        "agrotóxico",
+        "meu_principio_ativo",
+        "ingrediente_ativo_x",
+        "receita_agronomica",
+        "receituario_agronomico",
+        "produto_comercial",
+        "marca_comercial",
+        "dose_produto",
+        "dose_ia_l_ha",
+        "laudo_pdf",
+        "nome_comercial",
+        "calda_receita",
+        "herbicida",
+        "inseticida",
+        "fungicida",
+    )
+    for bad_key in blocked_keys:
+        with pytest.raises(ValueError):
+            assert_no_pii_in_mapping({bad_key: "valor"})
+
+    node = shutil.which("node")
+    assert node is not None
+    root = Path(__file__).resolve().parent.parent
+    js_code = """
+    import fs from "node:fs";
+    import { containsRuralPii } from "./web/js/pii.js";
+    const { safePayload, blockedKeys } = JSON.parse(fs.readFileSync(0, "utf8"));
+    const safeHit = containsRuralPii(safePayload);
+    const blockedHits = Object.fromEntries(
+      blockedKeys.map((k) => [k, Boolean(containsRuralPii({ [k]: "valor" }))]),
+    );
+    console.log(JSON.stringify({ safeHit, blockedHits }));
+    """
+    proc = subprocess.run(
+        [node, "--input-type=module", "-e", js_code],
+        cwd=root,
+        input=json.dumps({"safePayload": safe_payload, "blockedKeys": list(blocked_keys)}),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    out = json.loads(proc.stdout)
+    assert out["safeHit"] is None, f"Falso positivo JS: {out['safeHit']}"
+    for bad_key in blocked_keys:
+        assert out["blockedHits"][bad_key] is True, f"JS não bloqueou chave '{bad_key}'"

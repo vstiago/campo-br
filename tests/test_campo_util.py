@@ -272,3 +272,69 @@ def test_validacoes_estritas_e_anti_receituario() -> None:
                     }
                 }
             )
+
+
+def test_subcentavo_outputs_and_large_precision_and_safe_int_guard() -> None:
+    from fractions import Fraction
+
+    from campo_br.rules.campo_util import _round_half_up_frac
+
+    # Todos os 7 campos de saída quantizados devem aceitar arredondamento para 0.00 / 0.0000
+    inp_sub = CampoUtilInput.model_validate(
+        {
+            "calagem": {
+                "metodo": "aluminio_ca_mg",
+                "al_cmolc_dm3": "1.00",
+                "ca_mg_cmolc_dm3": "1.00",
+                "y_fator": "0.001",
+                "x_meta_ca_mg": "0.001",
+                "prnt_pct": "0.001",
+                "area_ha": "0.00001",
+            },
+            "semeadura": {
+                "populacao_desejada_plantas_ha": "1000",
+                "espacamento_linhas_m": "1.00",
+                "germinacao_pct": "100",
+                "pureza_pct": "100",
+                "pms_gramas": "100",
+                "area_ha": "0.00001",
+            },
+            "calibracao": {
+                "vazao_bico_l_min": "0.80",
+                "velocidade_km_h": "6.00",
+                "espacamento_bicos_m": "0.50",
+                "volume_tanque_l": "0.001",
+                "area_ha": "0.00001",
+            },
+        }
+    )
+    res_sub = calcular_campo_util(inp_sub, data_referencia="2027-01")
+    assert res_sub.calagem is not None
+    assert res_sub.calagem.prnt_pct == Decimal("0.00")
+    assert res_sub.calagem.area_ha == Decimal("0.0000")
+    assert res_sub.calagem.y_fator_utilizado == Decimal("0.00")
+    assert res_sub.calagem.x_meta_ca_mg_utilizado == Decimal("0.00")
+    assert res_sub.semeadura is not None
+    assert res_sub.semeadura.area_ha == Decimal("0.0000")
+    assert res_sub.calibracao is not None
+    assert res_sub.calibracao.volume_tanque_l == Decimal("0.00")
+    assert res_sub.calibracao.area_ha == Decimal("0.0000")
+
+    # _round_half_up_frac não trunca dígitos além de 28 dígitos do contexto padrão
+    big_val = _round_half_up_frac(Fraction(10**32 + 123456, 100), 4)
+    assert big_val == Decimal("1" + "0" * 26 + "1234.5600")
+
+    # Extremo de calibração que excede Number.MAX_SAFE_INTEGER dispara ValueError claro
+    inp_overflow = CampoUtilInput.model_validate(
+        {
+            "calibracao": {
+                "vazao_bico_l_min": "200",
+                "velocidade_km_h": "0.000001",
+                "espacamento_bicos_m": "0.000001",
+                "volume_tanque_l": "0.01",
+                "area_ha": "10000000",
+            }
+        }
+    )
+    with pytest.raises(ValueError, match="limite inteiro seguro"):
+        calcular_campo_util(inp_overflow, data_referencia="2027-01")

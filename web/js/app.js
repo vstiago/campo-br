@@ -3985,6 +3985,7 @@ function buildPanelCampoUtil() {
             makeKpi("Total na Área", s.kg_total !== null ? `${s.kg_total.replace(".", ",")} kg` : "—", s.area_ha !== null ? `${s.area_ha.replace(".", ",")} ha` : "Informe a área"),
           ]),
         );
+        card.appendChild(el("p", { className: "small-muted mt-sm", text: s.nota_formula }));
       }
 
       if (res.calibracao) {

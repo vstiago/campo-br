@@ -40,6 +40,7 @@ _Q6 = Decimal("0.000001")
 _GRAMAS_POR_KG = Decimal("1000")
 _MIL_SEMENTES = Decimal("1000")
 _FATOR_PMS_KG = _GRAMAS_POR_KG * _MIL_SEMENTES  # 1_000_000
+_MAX_SAFE_INT = 9_007_199_254_740_991
 
 
 def _q(value: Decimal, quantum: Decimal) -> Decimal:
@@ -230,7 +231,7 @@ def _calcular_semeadura(inp: SemeaduraInput, cp: CampoUtilParams) -> SemeaduraRe
         kg_total = _round_half_up_frac(kg_total_f, 4)
 
     nota_formula = (
-        "VC% = (G * P) / 100; metros/ha = 10.000 / e; "
+        f"VC% = (G * P) / 100; metros/ha = {_fmt_ptbr(cp.semeadura_fator_gramas_ha)} / e; "
         "kg/ha = (sementes brutas/ha * PMS) / 1.000.000."
     )
 
@@ -254,7 +255,11 @@ def _round_half_up_frac(fr: Fraction, places: int) -> Decimal:
     scaled = fr * scale
     # ROUND_HALF_UP for non-negative values: (2 * n + d) // (2 * d)
     int_val = (2 * scaled.numerator + scaled.denominator) // (2 * scaled.denominator)
-    dec = Decimal(int_val).scaleb(-places)
+    if places == 0:
+        return Decimal(int_val)
+    # Build Decimal from exact string digits so Python's 28-digit context never truncates.
+    digits = str(int_val).rjust(places + 1, "0")
+    dec = Decimal(f"{digits[:-places]}.{digits[-places:]}")
     return dec.copy_abs() if dec == 0 else dec
 
 
@@ -285,6 +290,11 @@ def _calcular_calibracao(
             tanques_f = vol_total_f / _to_fraction(inp.volume_tanque_l)
             tanques_exato = _round_half_up_frac(tanques_f, 4)
             tanques_inteiro = _ceil_fraction(tanques_f)
+            if tanques_inteiro > _MAX_SAFE_INT:
+                raise ValueError(
+                    "Número de viagens de tanque excede o limite inteiro seguro "
+                    f"({_MAX_SAFE_INT}); revise vazão, velocidade, espaçamento, tanque ou área."
+                )
 
     nota_formula = (
         f"V (L/ha) = (q * {_fmt_ptbr(cp.calibracao_fator_constante)}) / (v * e), "

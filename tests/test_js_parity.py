@@ -2961,6 +2961,34 @@ def test_campo_util_js_parity_exact() -> None:
             },
             "competencia": "2027-01",
         },
+        # Sub-centavo (0.001 / 0.00001) em todos os campos de saída quantizados
+        {
+            "calagem": {
+                "metodo": "aluminio_ca_mg",
+                "al_cmolc_dm3": "1.00",
+                "ca_mg_cmolc_dm3": "1.00",
+                "y_fator": "0.001",
+                "x_meta_ca_mg": "0.001",
+                "prnt_pct": "0.001",
+                "area_ha": "0.00001",
+            },
+            "semeadura": {
+                "populacao_desejada_plantas_ha": "1000",
+                "espacamento_linhas_m": "1.00",
+                "germinacao_pct": "100",
+                "pureza_pct": "100",
+                "pms_gramas": "100",
+                "area_ha": "0.00001",
+            },
+            "calibracao": {
+                "vazao_bico_l_min": "0.80",
+                "velocidade_km_h": "6.00",
+                "espacamento_bicos_m": "0.50",
+                "volume_tanque_l": "0.001",
+                "area_ha": "0.00001",
+            },
+            "competencia": "2027-01",
+        },
     ]
     js_outputs = _run_node(
         """
@@ -3032,6 +3060,18 @@ def test_campo_util_js_strict_validation_and_anti_receituario() -> None:
         ("inseticida", {**base_cal, "inseticida": "x"}),
         ("fungicida", {**base_cal, "fungicida": "x"}),
         ("cpf", {**base_cal, "cpf": "123.456.789-01"}),
+        (
+            "tanques_overflow_safe_int",
+            {
+                "calibracao": {
+                    "vazao_bico_l_min": "200",
+                    "velocidade_km_h": "0.000001",
+                    "espacamento_bicos_m": "0.000001",
+                    "volume_tanque_l": "0.01",
+                    "area_ha": "10000000",
+                }
+            },
+        ),
     ]
     results = _run_node(
         """

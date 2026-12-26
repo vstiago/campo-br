@@ -322,11 +322,11 @@ class CalagemResult(StrictOutputModel):
 
     metodo: MetodoCalagem
     necessidade_t_ha: Decimal = Field(ge=0)
-    prnt_pct: Decimal = Field(gt=0, le=100)
-    area_ha: Decimal | None = Field(default=None, gt=0)
+    prnt_pct: Decimal = Field(ge=0, le=100)
+    area_ha: Decimal | None = Field(default=None, ge=0)
     necessidade_total_t: Decimal | None = Field(default=None, ge=0)
-    y_fator_utilizado: Decimal | None = Field(default=None, gt=0)
-    x_meta_ca_mg_utilizado: Decimal | None = Field(default=None, gt=0)
+    y_fator_utilizado: Decimal | None = Field(default=None, ge=0)
+    x_meta_ca_mg_utilizado: Decimal | None = Field(default=None, ge=0)
     fator_default_provisional: bool = False
     nota_formula: str = Field(min_length=1)
     nota_educativa: str | None = None
@@ -343,7 +343,7 @@ class SemeaduraResult(StrictOutputModel):
     sementes_brutas_ha: Decimal = Field(ge=0)
     plantas_esperadas_ha: Decimal = Field(ge=0)
     kg_por_ha: Decimal = Field(ge=0)
-    area_ha: Decimal | None = Field(default=None, gt=0)
+    area_ha: Decimal | None = Field(default=None, ge=0)
     kg_total: Decimal | None = Field(default=None, ge=0)
     nota_formula: str = Field(min_length=1)
 
@@ -352,9 +352,9 @@ class CalibracaoCaldaResult(StrictOutputModel):
     """Resultado estritamente físico/hidráulico da calibração de pulverizador."""
 
     volume_calda_l_ha: Decimal = Field(ge=0)
-    volume_tanque_l: Decimal | None = Field(default=None, gt=0)
+    volume_tanque_l: Decimal | None = Field(default=None, ge=0)
     autonomia_ha_tanque: Decimal | None = Field(default=None, ge=0)
-    area_ha: Decimal | None = Field(default=None, gt=0)
+    area_ha: Decimal | None = Field(default=None, ge=0)
     volume_total_l: Decimal | None = Field(default=None, ge=0)
     tanques_necessarios: Decimal | None = Field(default=None, ge=0)
     tanques_viagens_inteiras: StrictInt | None = Field(default=None, ge=0)
