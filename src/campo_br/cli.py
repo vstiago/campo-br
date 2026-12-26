@@ -38,6 +38,10 @@ from campo_br.models.pgpm_pgpaf import PgpmPgpafInput, PgpmPgpafResult
 from campo_br.models.pnae_paa import PnaePaaInput, PnaePaaResult
 from campo_br.models.raio_x import RaioXProdutorInput, RaioXResult
 from campo_br.models.reforma_rural import ReformaRuralInput, ReformaRuralResult
+from campo_br.models.renegociacao_credito import (
+    RenegociacaoCreditoInput,
+    RenegociacaoCreditoResult,
+)
 from campo_br.models.segurado_especial import SeguradoEspecialInput, SeguradoEspecialResult
 from campo_br.models.terra_itr import TerraItrInput, TerraItrResult
 from campo_br.models.trabalho_rural import TrabalhoRuralInput, TrabalhoRuralResult
@@ -53,6 +57,7 @@ from campo_br.rules.pgpm_pgpaf import simular_pgpm_pgpaf
 from campo_br.rules.pnae_paa import simular_pnae_paa
 from campo_br.rules.raio_x import calcular_raio_x
 from campo_br.rules.reforma_rural import calcular_reforma_rural
+from campo_br.rules.renegociacao_credito import avaliar_renegociacao_credito
 from campo_br.rules.segurado_especial import avaliar_segurado_especial
 from campo_br.rules.terra_itr import calcular_terra_itr
 from campo_br.rules.trabalho_rural import calcular_trabalho_rural
@@ -1723,6 +1728,238 @@ def cmd_pf_vs_pj_rural(
             _emit_json(res)
         else:
             _render_pf_vs_pj_rural(res)
+
+    _run_safe(_exec)
+
+
+def _render_renegociacao_credito(res: RenegociacaoCreditoResult) -> None:
+    status_map = {
+        "elegivel_com_requisitos": "ELEGÍVEL COM REQUISITOS PREENCHIDOS",
+        "elegivel_com_ressalvas": "ELEGÍVEL COM RESSALVAS / PENDÊNCIAS",
+        "nao_enquadrado": "NÃO ENQUADRADO NO MCR 2-6-4",
+    }
+    click.echo(
+        f"Renegociação & Alongamento Rural (MCR 2-6-4 / Súmula 298 STJ) - "
+        f"{res.municipio_nome}/{res.municipio_uf} (IBGE {res.code_muni})"
+    )
+    click.echo(f"Parâmetros: {res.versao_parametros}{_format_provisional_tag(res.provisional)}")
+    click.echo(f"Enquadramento MCR 2-6-4: {status_map[res.status_enquadramento]}")
+    if res.hipoteses_atendidas:
+        click.echo(f"Hipóteses legais ({res.hipoteses_atendidas_count}):")
+        for item in res.hipoteses_atendidas:
+            click.echo(f"  - {item}")
+    else:
+        click.echo("Hipóteses legais (0): nenhuma selecionada.")
+    cap_txt = "Sim" if res.capacidade_pagamento_futura else "Não / Pendente"
+    if res.protocolo_antes_vencimento is True:
+        prot_txt = "Sim (antes do vencimento)"
+    elif res.protocolo_antes_vencimento is False:
+        prot_txt = "NÃO (vencimento no mesmo dia ou ultrapassado)"
+    else:
+        prot_txt = "Pendente de confirmação"
+    click.echo(f"Capacidade de pagamento futura: {cap_txt} | Protocolo prévio: {prot_txt}")
+    if res.dias_ate_vencimento is not None:
+        click.echo(f"Diferença até o vencimento: {res.dias_ate_vencimento} dia(s)")
+    click.echo(f"\n{res.resumo_sumula_298}")
+
+    ctx = res.contexto_climatico
+    click.echo(f"\nContexto climático municipal (S2iD/DOU): {ctx.resumo_contexto}")
+
+    sim = res.simulacao_alongada
+    click.echo(
+        f"\nNovo cronograma alongado ({sim.sistema_amortizacao.upper()}, "
+        f"{sim.prazo_total_meses} meses, carência {sim.carencia_meses}m "
+        f"[{sim.juros_na_carencia}]):"
+    )
+    click.echo(
+        f"  Saldo alongado: {format_brl(sim.valor_financiado_brl)} | "
+        f"Taxa efetiva: {format(sim.taxa_efetiva_anual_pct, 'f').replace('.', ',')}% a.a. "
+        f"({format(sim.taxa_efetiva_mensal_pct, 'f').replace('.', ',')}% a.m.)"
+    )
+    click.echo(
+        f"  1ª prestação (amort.): {format_brl(sim.primeira_prestacao_amortizacao_brl)} | "
+        f"Última: {format_brl(sim.ultima_prestacao_brl)}"
+    )
+    click.echo(
+        f"  Juros totais no alongamento: {format_brl(sim.total_juros_brl)} | "
+        f"Total pago: {format_brl(sim.total_pago_brl)}"
+    )
+
+    comp = res.comparativo_inadimplencia
+    click.echo(
+        "\nComparativo 12 meses — Juros Contratuais vs. Inadimplência (estimativa educativa):"
+    )
+    taxa_contr_br = format(comp.taxa_contratual_anual_pct, "f").replace(".", ",")
+    taxa_mora_br = format(comp.taxa_inadimplencia_anual_pct, "f").replace(".", ",")
+    multa_br = format(comp.multa_atraso_pct, "f").replace(".", ",")
+    click.echo(
+        f"  Juros contratuais ({taxa_contr_br}% a.a.): "
+        f"{format_brl(comp.juros_contratuais_12m_brl)}"
+    )
+    click.echo(
+        f"  Juros de mora ({taxa_mora_br}% a.a.): "
+        f"{format_brl(comp.juros_mora_inadimplencia_12m_brl)} + "
+        f"Multa ({multa_br}% sobre "
+        f"{format_brl(comp.base_calculo_multa_brl)}): {format_brl(comp.multa_atraso_brl)}"
+    )
+    click.echo(
+        f"  Total inadimplência 12m: {format_brl(comp.encargos_inadimplencia_12m_total_brl)} | "
+        f"Diferença estimada: {format_brl(comp.economia_estimada_12m_brl)}"
+    )
+    click.echo(f"  Nota: {comp.nota_cenario_ilustrativo}")
+
+    click.echo(f"\nNota extraordinária 2026/2027: {res.nota_extraordinaria_2026.resumo}")
+
+    click.echo("\nChecklist documental (protocolar ANTES do vencimento):")
+    for idx, step in enumerate(res.checklist_documental, start=1):
+        click.echo(f"  {idx}. {step}")
+
+    if res.alertas:
+        click.echo("\nAlertas:")
+        for alerta in res.alertas:
+            click.echo(f"  ! {alerta}")
+
+    click.echo(f"\nAviso legal: {res.aviso_legal}")
+
+
+@main.command(
+    "renegociacao-credito",
+    help="Avalia alongamento de crédito rural (MCR 2-6-4 / Súmula 298 STJ) e simula SAC/Price.",
+)
+@click.option("--codigo-ibge", required=True, type=str, help="Código IBGE municipal (7 dígitos).")
+@click.option("--saldo-devedor", required=True, type=str, help="Saldo devedor em R$.")
+@click.option(
+    "--valor-parcela",
+    default=None,
+    type=str,
+    help="Valor opcional da parcela vencendo em R$ (base da multa de atraso).",
+)
+@click.option("--taxa-anual", required=True, type=str, help="Taxa contratual efetiva (% a.a.).")
+@click.option("--prazo-anos", default=5, show_default=True, type=int, help="Novo prazo em anos.")
+@click.option("--carencia-anos", default=1, show_default=True, type=int, help="Carência em anos.")
+@click.option(
+    "--sistema",
+    default="sac",
+    show_default=True,
+    type=click.Choice(["sac", "price"]),
+    help="Sistema de amortização.",
+)
+@click.option(
+    "--juros-carencia",
+    default="pagar",
+    show_default=True,
+    type=click.Choice(["pagar", "capitalizar"]),
+    help="Tratamento dos juros durante a carência.",
+)
+@click.option(
+    "--dificuldade-comercializacao",
+    is_flag=True,
+    help="Marca hipótese legal de dificuldade temporária de comercialização.",
+)
+@click.option(
+    "--frustracao-safra",
+    is_flag=True,
+    help="Marca hipótese legal de frustração de safra por fatores adversos.",
+)
+@click.option(
+    "--ocorrencia-prejudicial",
+    is_flag=True,
+    help="Marca hipótese legal de ocorrência prejudicial à exploração.",
+)
+@click.option(
+    "--capacidade-futura",
+    is_flag=True,
+    help="Confirma existência de capacidade de pagamento futura (fluxo de caixa).",
+)
+@click.option(
+    "--data-vencimento",
+    default=None,
+    type=str,
+    help="Data de vencimento da parcela (YYYY-MM-DD).",
+)
+@click.option(
+    "--data-protocolo",
+    default=None,
+    type=str,
+    help="Data prevista do protocolo formal (YYYY-MM-DD).",
+)
+@click.option(
+    "--protocolo-antes",
+    default=None,
+    type=click.Choice(["sim", "nao"]),
+    help=(
+        "Informa se o protocolo ocorrerá antes do vencimento "
+        "(ignorado se ambas as datas forem dadas)."
+    ),
+)
+@click.option(
+    "--taxa-inadimplencia",
+    default=None,
+    type=str,
+    help="Taxa anual ilustrativa de mora/inadimplência (% a.a.).",
+)
+@click.option(
+    "--multa-atraso",
+    default=None,
+    type=str,
+    help="Percentual ilustrativo de multa de atraso (%).",
+)
+@click.option(
+    "--vinculado-zarc-proagro",
+    is_flag=True,
+    help="Operação de custeio vinculada a ZARC/PROAGRO (Res. CMN nº 5.315/2026).",
+)
+@click.option("--versao", default=None, type=str, help="Versão normativa (ex.: 2026-12, 2027-01).")
+@click.option("--json", "as_json", is_flag=True, help="Emite saída JSON exata.")
+def cmd_renegociacao_credito(
+    codigo_ibge: str,
+    saldo_devedor: str,
+    valor_parcela: str | None,
+    taxa_anual: str,
+    prazo_anos: int,
+    carencia_anos: int,
+    sistema: str,
+    juros_carencia: str,
+    dificuldade_comercializacao: bool,
+    frustracao_safra: bool,
+    ocorrencia_prejudicial: bool,
+    capacidade_futura: bool,
+    data_vencimento: str | None,
+    data_protocolo: str | None,
+    protocolo_antes: str | None,
+    taxa_inadimplencia: str | None,
+    multa_atraso: str | None,
+    vinculado_zarc_proagro: bool,
+    versao: str | None,
+    as_json: bool,
+) -> None:
+    def _exec() -> None:
+        raw: dict[str, Any] = {
+            "code_muni": codigo_ibge,
+            "saldo_devedor_brl": saldo_devedor,
+            "valor_parcela_vencendo_brl": valor_parcela,
+            "taxa_contratual_anual_pct": taxa_anual,
+            "prazo_anos": prazo_anos,
+            "carencia_anos": carencia_anos,
+            "sistema_amortizacao": sistema,
+            "juros_na_carencia": juros_carencia,
+            "dificuldade_comercializacao": dificuldade_comercializacao,
+            "frustracao_safra": frustracao_safra,
+            "ocorrencia_prejudicial": ocorrencia_prejudicial,
+            "capacidade_pagamento_futura": capacidade_futura,
+            "data_vencimento_parcela": _parse_iso_date(data_vencimento),
+            "data_protocolo_previsto": _parse_iso_date(data_protocolo),
+            "protocolo_antes_vencimento": _parse_tri_bool(protocolo_antes),
+            "taxa_inadimplencia_anual_pct": taxa_inadimplencia,
+            "multa_atraso_pct": multa_atraso,
+            "vinculado_zarc_proagro": vinculado_zarc_proagro,
+        }
+        payload = RenegociacaoCreditoInput.model_validate(raw)
+        res = avaliar_renegociacao_credito(payload, version_or_date=versao)
+        if as_json:
+            _emit_json(res)
+        else:
+            _render_renegociacao_credito(res)
 
     _run_safe(_exec)
 

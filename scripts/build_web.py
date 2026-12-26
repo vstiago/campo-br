@@ -512,6 +512,42 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
             ),
         ),
     ),
+    RouteSpec(
+        slug="renegociacao-credito",
+        short_title="Renegociação Rural (MCR 2-6-4)",
+        category="Crédito & Defesa do Produtor",
+        title="Renegociação e Alongamento de Crédito Rural (MCR 2-6-4 / Súmula 298) — campo-br",
+        description=(
+            "Validador dos requisitos do MCR 2-6-4 e Súmula 298 do STJ com cruzamento "
+            "offline S2iD/DOU, simulador SAC/Price de cronograma alongado, comparativo "
+            "com encargos de inadimplência e checklist documental pré-vencimento."
+        ),
+        hero_title="Renegociação & Alongamento de Crédito Rural (MCR 2-6-4)",
+        hero_description=(
+            "Confira as 3 hipóteses legais da Lei nº 4.829/1965, protocolo antes do "
+            "vencimento, histórico climático municipal S2iD/DOU e novo cronograma "
+            "SAC/Price exato — sem parecer jurídico nem garantia de deferimento automático."
+        ),
+        pills=("MCR 2-6-4", "Súmula 298 STJ", "S2iD/DOU Offline"),
+        legal_summary=(
+            "Lei nº 4.829/1965, MCR 2-6-4, Súmula 298 do STJ, Resolução CMN nº 5.315/2026, "
+            "Lei nº 15.577/2026 (MP 1.376/2026) e Resolução CMN nº 5.360/2026."
+        ),
+        faqs=(
+            (
+                "Por que o protocolo deve ser feito antes do vencimento da parcela?",
+                "O pedido formal escrito com número de protocolo ou AR antes do vencimento "
+                "comprova tempestividade administrativa no MCR 2-6-4 e evita que a operação "
+                "entre em mora antes da análise técnica pela instituição financeira.",
+            ),
+            (
+                "O histórico municipal S2iD/DOU dispensa o laudo agronômico?",
+                "Não. Decretos municipais de estiagem/seca ou excesso hídrico reforçam o "
+                "contexto documental, mas o laudo agronômico individualizado da lavoura "
+                "com ART continua indispensável para comprovar a perda na propriedade.",
+            ),
+        ),
+    ),
 )
 
 

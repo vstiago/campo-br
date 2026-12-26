@@ -21,6 +21,7 @@ Licença: MIT
 - [PGPAF & PGPM (Desconto Pronaf e Preço Mínimo)](https://vstiago.github.io/campo-br/pgpm-pgpaf/): Simule o desconto PGPAF no Pronaf (tetos R$ 5.000,00 custeio e R$ 2.000,00 investimento, cesta de 4 produtos) e compare seu preço com o mínimo oficial da PGPM.
 - [Contratos Agrários (Arrendamento vs. Parceria)](https://vstiago.github.io/campo-br/contratos-agrarios/): Valide os tetos legais da parceria (20% a 75%) e do arrendamento (15%/30%), prazos mínimos (3/5/7 anos), notificação de 6 meses (.ics), risco de falsa parceria e comparativo IRPF anual.
 - [PF vs. PJ Rural 2027](https://vstiago.github.io/campo-br/pf-vs-pj-rural/): Compare a carga tributária total anual entre PF Rural (IRPF, FUNRURAL e IBS/CBS), PJ Lucro Presumido (LC nº 224/2025 acima de R$ 5M) e PJ Lucro Real, incluindo pró-labore/INSS e dividendos da Lei nº 15.270/2025.
+- [Renegociação Rural (MCR 2-6-4)](https://vstiago.github.io/campo-br/renegociacao-credito/): Validador dos requisitos do MCR 2-6-4 e Súmula 298 do STJ com cruzamento offline S2iD/DOU, simulador SAC/Price de cronograma alongado, comparativo com encargos de inadimplência e checklist documental pré-vencimento.
 
 ## Dados públicos e integridade
 - Base municipal offline com 5.573 municípios IBGE (Módulos Fiscais INCRA, Biomas, Amazônia Legal, SUDENE/Semiárido, S2iD/DOU e AdaptaBrasil).
@@ -130,6 +131,13 @@ Descrição: Compare a carga tributária total anual entre PF Rural (IRPF, FUNRU
 Base normativa: Lei nº 9.249/1995 (arts. 15 e 20), Lei nº 9.430/1996, LC nº 224/2025, LC nº 214/2025 (arts. 164-168), Lei nº 15.270/2025 (art. 6º-A da Lei nº 9.250/1995), Lei nº 8.212/1991 e Lei nº 8.870/1994.
 - **P:** Quando incide o imposto de 10% sobre dividendos na PJ rural? **R:** Pela Lei nº 15.270/2025 (vigente desde 01/01/2026), se a distribuição mensal ao mesmo sócio superar R$ 50.000,00, o IRRF de 10% incide sobre o TOTAL distribuído naquele mês por sócio, e não apenas sobre o excedente.
 - **P:** A majoração da LC nº 224/2025 atinge toda a receita do Lucro Presumido? **R:** Não. O acréscimo de +10% no percentual de presunção (8,8% IRPJ e 13,2% CSLL) aplica-se apenas à parcela da receita bruta anual excedente a R$ 5.000.000,00. A medida também é objeto de judicialização em curso (TRF3/STF).
+
+### Renegociação Rural (MCR 2-6-4)
+Rota: https://vstiago.github.io/campo-br/renegociacao-credito/
+Descrição: Validador dos requisitos do MCR 2-6-4 e Súmula 298 do STJ com cruzamento offline S2iD/DOU, simulador SAC/Price de cronograma alongado, comparativo com encargos de inadimplência e checklist documental pré-vencimento.
+Base normativa: Lei nº 4.829/1965, MCR 2-6-4, Súmula 298 do STJ, Resolução CMN nº 5.315/2026, Lei nº 15.577/2026 (MP 1.376/2026) e Resolução CMN nº 5.360/2026.
+- **P:** Por que o protocolo deve ser feito antes do vencimento da parcela? **R:** O pedido formal escrito com número de protocolo ou AR antes do vencimento comprova tempestividade administrativa no MCR 2-6-4 e evita que a operação entre em mora antes da análise técnica pela instituição financeira.
+- **P:** O histórico municipal S2iD/DOU dispensa o laudo agronômico? **R:** Não. Decretos municipais de estiagem/seca ou excesso hídrico reforçam o contexto documental, mas o laudo agronômico individualizado da lavoura com ART continua indispensável para comprovar a perda na propriedade.
 
 ## Política de privacidade e aritmética exata
 - Nenhum dado pessoal ou fundiário (CPF, CNPJ, CAR, CCIR, NIRF/CIB, CAF/DAP, matrícula ou coordenadas privadas) é aceito ou transmitido.
