@@ -6,6 +6,7 @@
 import { simularCronogramaAmortizacao } from "./credito-safra.js";
 import {
   R_CEM,
+  R_ZERO,
   fmtPctBr,
   formatDateBr,
   rAdd,
@@ -25,19 +26,95 @@ export const AVISO_LEGAL_RENEGOCIACAO_CREDITO =
   "automático pelo banco ou cooperativa e não substitui engenheiro agrônomo, contador rural, " +
   "advogado especializado, EMATER/ATER ou análise técnica da instituição financeira.";
 
+const MAX_VALOR_BRL = rat("1000000000000.00");
+const R_DUZENTOS = rat("200");
+const R_CINQUENTA = rat("50");
+
 function hasValue(val) {
   return val !== null && val !== undefined && val !== "";
 }
 
-function parseIsoDateUtcMs(iso) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso ?? "").trim());
+function parseIsoDateUtcMs(iso, fieldName = "data") {
+  if (typeof iso !== "string") {
+    throw new Error(`${fieldName} inválida: use string ISO YYYY-MM-DD.`);
+  }
+  const cleaned = iso.trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cleaned);
   if (!m) {
-    throw new Error(`Data ISO inválida: ${iso}. Use YYYY-MM-DD.`);
+    throw new Error(`${fieldName} inválida (${cleaned}): use YYYY-MM-DD.`);
   }
   const y = Number(m[1]);
   const mo = Number(m[2]);
   const d = Number(m[3]);
-  return Date.UTC(y, mo - 1, d);
+  const dt = new Date(0);
+  dt.setUTCFullYear(y, mo - 1, d);
+  dt.setUTCHours(0, 0, 0, 0);
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) {
+    throw new Error(`${fieldName} inválida no calendário (${cleaned}).`);
+  }
+  return dt.getTime();
+}
+
+function parseStrictDecimal(raw, fieldName, { min = null, minExclusive = false, max = null } = {}) {
+  if (raw === null || raw === undefined || raw === "" || typeof raw === "boolean") {
+    throw new Error(`${fieldName} deve ser um valor decimal válido.`);
+  }
+  const val = rat(raw);
+  if (min !== null) {
+    const cmp = rCmp(val, min);
+    if (minExclusive ? cmp <= 0 : cmp < 0) {
+      throw new Error(
+        `${fieldName} deve ser ${minExclusive ? "maior que" : "maior ou igual a"} ${rFixed(min, 2)}.`,
+      );
+    }
+  }
+  if (max !== null && rCmp(val, max) > 0) {
+    throw new Error(`${fieldName} deve ser menor ou igual a ${rFixed(max, 2)}.`);
+  }
+  return val;
+}
+
+function parseStrictInt(raw, fieldName, min, max, defaultValue) {
+  if (raw === undefined || raw === null) {
+    return defaultValue;
+  }
+  if (typeof raw === "boolean") {
+    throw new Error(`${fieldName} deve ser um número inteiro (booleano não permitido).`);
+  }
+  let num;
+  if (typeof raw === "number") {
+    if (!Number.isFinite(raw) || !Number.isInteger(raw) || !Number.isSafeInteger(raw)) {
+      throw new Error(`${fieldName} deve ser um número inteiro estrito.`);
+    }
+    num = raw;
+  } else if (typeof raw === "string") {
+    const cleaned = raw.trim();
+    if (!/^\d+$/.test(cleaned)) {
+      throw new Error(`${fieldName} deve ser um número inteiro válido.`);
+    }
+    num = Number(cleaned);
+    if (!Number.isSafeInteger(num)) {
+      throw new Error(`${fieldName} fora do intervalo inteiro seguro.`);
+    }
+  } else {
+    throw new Error(`${fieldName} deve ser um número inteiro.`);
+  }
+  if (num < min || num > max) {
+    throw new Error(`${fieldName} deve estar entre ${min} e ${max}.`);
+  }
+  return num;
+}
+
+function parseStrictBool(raw, fieldName, { nullable = false, defaultValue = false } = {}) {
+  if (raw === undefined) return defaultValue;
+  if (raw === null) {
+    if (nullable) return null;
+    throw new Error(`${fieldName} deve ser booleano (true ou false).`);
+  }
+  if (typeof raw !== "boolean") {
+    throw new Error(`${fieldName} deve ser booleano (true ou false).`);
+  }
+  return raw;
 }
 
 function buildContextoClimatico(muni) {
@@ -131,37 +208,47 @@ export function avaliarRenegociacaoCredito(
   const params = selectParamsVersion(paramsPayload, versionOrDate);
   const rp = params.renegociacao_credito;
 
-  const saldoRaw = rat(input.saldo_devedor_brl);
-  if (rCmp(saldoRaw, rat("0")) <= 0) {
-    throw new Error("saldo_devedor_brl deve ser maior que zero.");
-  }
+  const saldoRaw = parseStrictDecimal(input.saldo_devedor_brl, "saldo_devedor_brl", {
+    min: R_ZERO,
+    minExclusive: true,
+    max: MAX_VALOR_BRL,
+  });
   const hasParcela = hasValue(input.valor_parcela_vencendo_brl);
-  const parcelaRaw = hasParcela ? rat(input.valor_parcela_vencendo_brl) : null;
+  const parcelaRaw = hasParcela
+    ? parseStrictDecimal(input.valor_parcela_vencendo_brl, "valor_parcela_vencendo_brl", {
+        min: R_ZERO,
+        max: MAX_VALOR_BRL,
+      })
+    : null;
   if (parcelaRaw !== null && rCmp(parcelaRaw, saldoRaw) > 0) {
     throw new Error("valor_parcela_vencendo_brl não pode exceder saldo_devedor_brl.");
   }
 
-  const prazoAnos = Math.trunc(Number(input.prazo_anos ?? 5));
-  const carenciaAnos = Math.trunc(Number(input.carencia_anos ?? 1));
-  if (prazoAnos < 1 || prazoAnos > 30) {
-    throw new Error("prazo_anos deve estar entre 1 e 30.");
-  }
-  if (carenciaAnos < 0 || carenciaAnos >= prazoAnos || carenciaAnos > 10) {
-    throw new Error("carencia_anos deve estar entre 0 e 10 e ser menor que prazo_anos.");
+  const prazoAnos = parseStrictInt(input.prazo_anos, "prazo_anos", 1, 30, 5);
+  const carenciaAnos = parseStrictInt(input.carencia_anos, "carencia_anos", 0, 10, 1);
+  if (carenciaAnos >= prazoAnos) {
+    throw new Error("carencia_anos deve ser estritamente menor que prazo_anos.");
   }
 
-  const taxaContratual = rat(input.taxa_contratual_anual_pct);
+  const taxaContratual = parseStrictDecimal(
+    input.taxa_contratual_anual_pct,
+    "taxa_contratual_anual_pct",
+    { min: R_ZERO, max: R_CEM },
+  );
   const alertas = [];
 
   // 1. Hipóteses legais MCR 2-6-4
+  const difComerc = parseStrictBool(input.dificuldade_comercializacao, "dificuldade_comercializacao");
+  const frustSafra = parseStrictBool(input.frustracao_safra, "frustracao_safra");
+  const ocorrPrej = parseStrictBool(input.ocorrencia_prejudicial, "ocorrencia_prejudicial");
   const hipoteses = [];
-  if (Boolean(input.dificuldade_comercializacao)) {
+  if (difComerc) {
     hipoteses.push("Dificuldade temporária de comercialização dos produtos");
   }
-  if (Boolean(input.frustracao_safra)) {
+  if (frustSafra) {
     hipoteses.push("Frustração de safra por fatores adversos");
   }
-  if (Boolean(input.ocorrencia_prejudicial)) {
+  if (ocorrPrej) {
     hipoteses.push("Ocorrência prejudicial ao desenvolvimento da exploração");
   }
   const temHipotese = hipoteses.length >= 1;
@@ -169,19 +256,21 @@ export function avaliarRenegociacaoCredito(
   // 2. Protocolo antes do vencimento
   const hasVenc = hasValue(input.data_vencimento_parcela);
   const hasProt = hasValue(input.data_protocolo_previsto);
+  const vencMs = hasVenc
+    ? parseIsoDateUtcMs(input.data_vencimento_parcela, "data_vencimento_parcela")
+    : null;
+  const protMs = hasProt
+    ? parseIsoDateUtcMs(input.data_protocolo_previsto, "data_protocolo_previsto")
+    : null;
   let protocoloDerivadoDeDatas = false;
   let diasAteVencimento = null;
-  let protocoloAntes =
-    input.protocolo_antes_vencimento === true
-      ? true
-      : input.protocolo_antes_vencimento === false
-        ? false
-        : null;
+  let protocoloAntes = parseStrictBool(input.protocolo_antes_vencimento, "protocolo_antes_vencimento", {
+    nullable: true,
+    defaultValue: null,
+  });
 
-  if (hasVenc && hasProt) {
+  if (vencMs !== null && protMs !== null) {
     protocoloDerivadoDeDatas = true;
-    const vencMs = parseIsoDateUtcMs(input.data_vencimento_parcela);
-    const protMs = parseIsoDateUtcMs(input.data_protocolo_previsto);
     diasAteVencimento = Math.round((vencMs - protMs) / 86400000);
     const derivado = diasAteVencimento > 0;
     if (protocoloAntes !== null && protocoloAntes !== derivado) {
@@ -213,7 +302,10 @@ export function avaliarRenegociacaoCredito(
   }
 
   // 3. Classificação MCR 2-6-4 + Súmula 298 STJ
-  const capacidadeFutura = Boolean(input.capacidade_pagamento_futura);
+  const capacidadeFutura = parseStrictBool(
+    input.capacidade_pagamento_futura,
+    "capacidade_pagamento_futura",
+  );
   let status;
   let enquadrado;
   let direitoSubjetivo;
@@ -252,7 +344,7 @@ export function avaliarRenegociacaoCredito(
 
   // 4. Contexto climático S2iD/DOU
   const contextoClimatico = buildContextoClimatico(muni);
-  if (contextoClimatico.possui_historico_adverso && Boolean(input.frustracao_safra)) {
+  if (contextoClimatico.possui_historico_adverso && frustSafra) {
     alertas.push(
       `Histórico S2iD/DOU em ${muni.name}/${muni.uf} reforça o contexto de frustração de safra, mas o laudo agronômico individual da lavoura continua obrigatório.`,
     );
@@ -280,9 +372,17 @@ export function avaliarRenegociacaoCredito(
   const taxaInadCustom = hasValue(input.taxa_inadimplencia_anual_pct);
   const multaCustom = hasValue(input.multa_atraso_pct);
   const taxaInad = taxaInadCustom
-    ? rat(input.taxa_inadimplencia_anual_pct)
+    ? parseStrictDecimal(input.taxa_inadimplencia_anual_pct, "taxa_inadimplencia_anual_pct", {
+        min: R_ZERO,
+        max: R_DUZENTOS,
+      })
     : rat(rp.taxa_inadimplencia_default_anual_pct);
-  const multaPct = multaCustom ? rat(input.multa_atraso_pct) : rat(rp.multa_atraso_default_pct);
+  const multaPct = multaCustom
+    ? parseStrictDecimal(input.multa_atraso_pct, "multa_atraso_pct", {
+        min: R_ZERO,
+        max: R_CINQUENTA,
+      })
+    : rat(rp.multa_atraso_default_pct);
 
   const saldoQ = rat(rFixed(saldoRaw, 2));
   const baseMulta = rat(rFixed(parcelaRaw !== null ? parcelaRaw : saldoRaw, 2));
@@ -294,6 +394,17 @@ export function avaliarRenegociacaoCredito(
 
   const taxaInadFmt = rFixed(taxaInad, 2);
   const multaFmt = rFixed(multaPct, 2);
+
+  let notaCenario;
+  if (taxaInadCustom && multaCustom) {
+    notaCenario = `Cenário ilustrativo ajustado com os percentuais informados pelo usuário (mora ${fmtPctBr(taxaInadFmt)}% a.a. + multa ${fmtPctBr(multaFmt)}%). Confirme os encargos efetivos na cédula rural.`;
+  } else if (taxaInadCustom) {
+    notaCenario = `Cenário ilustrativo ajustado com mora informada pelo usuário (${fmtPctBr(taxaInadFmt)}% a.a.) e multa no padrão ilustrativo (${fmtPctBr(multaFmt)}%). Confirme os encargos efetivos na cédula rural.`;
+  } else if (multaCustom) {
+    notaCenario = `Cenário ilustrativo ajustado com mora no padrão ilustrativo (${fmtPctBr(taxaInadFmt)}% a.a.) e multa informada pelo usuário (${fmtPctBr(multaFmt)}%). Confirme os encargos efetivos na cédula rural.`;
+  } else {
+    notaCenario = rp.nota_encargos_ilustrativo;
+  }
 
   const comparativoInadimplencia = {
     taxa_contratual_anual_pct: rFixed(taxaContratual, 2),
@@ -308,10 +419,7 @@ export function avaliarRenegociacaoCredito(
     encargos_inadimplencia_12m_total_brl: rFixed(encargosInadTotal, 2),
     economia_estimada_12m_brl: rFixed(economia12m, 2),
     juros_totais_alongamento_brl: simulacaoAlongada.total_juros_brl,
-    nota_cenario_ilustrativo:
-      !(taxaInadCustom || multaCustom)
-        ? rp.nota_encargos_ilustrativo
-        : `Cenário ilustrativo ajustado com os percentuais informados pelo usuário (mora ${fmtPctBr(taxaInadFmt)}% a.a. + multa ${fmtPctBr(multaFmt)}%). Confirme os encargos efetivos na cédula rural.`,
+    nota_cenario_ilustrativo: notaCenario,
   };
 
   // 7. Nota contextual separada: Linha extraordinária 2026/2027
@@ -325,7 +433,7 @@ export function avaliarRenegociacaoCredito(
   };
 
   // 8. Checklist documental estruturado
-  const vinculadoZarc = Boolean(input.vinculado_zarc_proagro);
+  const vinculadoZarc = parseStrictBool(input.vinculado_zarc_proagro, "vinculado_zarc_proagro");
   const checklistDocumental = buildChecklistDocumental({
     possuiHistoricoS2id: contextoClimatico.possui_historico_adverso,
     vinculadoZarcProagro: vinculadoZarc,

@@ -2394,3 +2394,88 @@ def test_parity_renegociacao_credito() -> None:
         assert js_r["nota_extraordinaria_2026"]["resumo"] == (
             py_r.nota_extraordinaria_2026.resumo
         ), f"{name}.nota_extraordinaria"
+        assert js_r["comparativo_inadimplencia"]["nota_cenario_ilustrativo"] == (
+            py_r.comparativo_inadimplencia.nota_cenario_ilustrativo
+        ), f"{name}.nota_cenario"
+
+
+def test_parity_renegociacao_credito_partial_custom_notes() -> None:
+    muni = get_municipio(5107925)
+    for name, override in (
+        ("mora_only", {"taxa_inadimplencia_anual_pct": "15.00"}),
+        ("multa_only", {"multa_atraso_pct": "3.00"}),
+    ):
+        raw: dict[str, Any] = {
+            "code_muni": 5107925,
+            "saldo_devedor_brl": "100000.00",
+            "taxa_contratual_anual_pct": "8.00",
+            "frustracao_safra": True,
+            **override,
+        }
+        py_r = avaliar_renegociacao_credito(
+            RenegociacaoCreditoInput.model_validate(raw),
+            version_or_date="2027-01",
+        )
+        js_r = _run_node(
+            """
+            import fs from "node:fs";
+            import { avaliarRenegociacaoCredito } from "./web/js/renegociacao-credito.js";
+            const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+            const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+            console.log(JSON.stringify(
+              avaliarRenegociacaoCredito(payload.input, payload.muni, params, "2027-01"),
+            ));
+            """,
+            {"input": raw, "muni": _muni_to_js(muni)},
+        )
+        assert js_r["comparativo_inadimplencia"]["nota_cenario_ilustrativo"] == (
+            py_r.comparativo_inadimplencia.nota_cenario_ilustrativo
+        ), name
+
+
+def test_renegociacao_credito_js_strict_validation() -> None:
+    muni = _muni_to_js(get_municipio(5107925))
+    base: dict[str, Any] = {
+        "code_muni": 5107925,
+        "saldo_devedor_brl": "100000.00",
+        "taxa_contratual_anual_pct": "8.00",
+    }
+    invalid_cases: list[tuple[str, dict[str, Any]]] = [
+        ("venc_feb_30", {**base, "data_vencimento_parcela": "2027-02-30"}),
+        ("venc_feb_31", {**base, "data_vencimento_parcela": "2027-02-31"}),
+        ("prot_feb_30", {**base, "data_protocolo_previsto": "2027-02-30"}),
+        ("prot_apr_31", {**base, "data_protocolo_previsto": "2027-04-31"}),
+        ("taxa_contratual_neg", {**base, "taxa_contratual_anual_pct": "-5.00"}),
+        ("taxa_contratual_gt100", {**base, "taxa_contratual_anual_pct": "150.00"}),
+        ("parcela_neg", {**base, "valor_parcela_vencendo_brl": "-100.00"}),
+        ("inad_neg", {**base, "taxa_inadimplencia_anual_pct": "-10.00"}),
+        ("inad_gt200", {**base, "taxa_inadimplencia_anual_pct": "201.00"}),
+        ("multa_neg", {**base, "multa_atraso_pct": "-2.00"}),
+        ("multa_gt50", {**base, "multa_atraso_pct": "51.00"}),
+        ("prazo_float", {**base, "prazo_anos": 2.9}),
+        ("carencia_bool", {**base, "carencia_anos": True}),
+        ("saldo_gt_max", {**base, "saldo_devedor_brl": "1000000000000.01"}),
+        ("bool_string", {**base, "frustracao_safra": "true"}),
+        ("protocolo_flag_str", {**base, "protocolo_antes_vencimento": "sim"}),
+    ]
+    results = _run_node(
+        """
+        import fs from "node:fs";
+        import { avaliarRenegociacaoCredito } from "./web/js/renegociacao-credito.js";
+        const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+        const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+        const out = {};
+        for (const [name, inp] of payload.cases) {
+          try {
+            avaliarRenegociacaoCredito(inp, payload.muni, params, "2027-01");
+            out[name] = { rejected: false };
+          } catch (err) {
+            out[name] = { rejected: true, msg: String(err?.message ?? err) };
+          }
+        }
+        console.log(JSON.stringify(out));
+        """,
+        {"muni": muni, "cases": invalid_cases},
+    )
+    for name, _ in invalid_cases:
+        assert results[name]["rejected"] is True, f"JS deveria ter rejeitado '{name}'"

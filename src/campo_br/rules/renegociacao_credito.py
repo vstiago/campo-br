@@ -351,6 +351,29 @@ def avaliar_renegociacao_credito(
     encargos_inad_total = juros_mora_12m + multa_atraso_brl
     economia_12m = encargos_inad_total - juros_contratuais_12m
 
+    taxa_inad_fmt = _fmt_pct_br(quantize_pct(taxa_inad, 2))
+    multa_fmt = _fmt_pct_br(quantize_pct(multa_pct, 2))
+    if taxa_inad_custom and multa_custom:
+        nota_cenario = (
+            "Cenário ilustrativo ajustado com os percentuais informados pelo usuário "
+            f"(mora {taxa_inad_fmt}% a.a. + multa {multa_fmt}%). "
+            "Confirme os encargos efetivos na cédula rural."
+        )
+    elif taxa_inad_custom:
+        nota_cenario = (
+            f"Cenário ilustrativo ajustado com mora informada pelo usuário ({taxa_inad_fmt}% a.a.) "
+            f"e multa no padrão ilustrativo ({multa_fmt}%). "
+            "Confirme os encargos efetivos na cédula rural."
+        )
+    elif multa_custom:
+        nota_cenario = (
+            f"Cenário ilustrativo ajustado com mora no padrão ilustrativo ({taxa_inad_fmt}% a.a.) "
+            f"e multa informada pelo usuário ({multa_fmt}%). "
+            "Confirme os encargos efetivos na cédula rural."
+        )
+    else:
+        nota_cenario = rp.nota_encargos_ilustrativo
+
     comparativo = ComparativoInadimplencia(
         taxa_contratual_anual_pct=quantize_pct(payload.taxa_contratual_anual_pct, places=2),
         taxa_inadimplencia_anual_pct=quantize_pct(taxa_inad, places=2),
@@ -364,16 +387,7 @@ def avaliar_renegociacao_credito(
         encargos_inadimplencia_12m_total_brl=encargos_inad_total,
         economia_estimada_12m_brl=economia_12m,
         juros_totais_alongamento_brl=simulacao_alongada.total_juros_brl,
-        nota_cenario_ilustrativo=(
-            rp.nota_encargos_ilustrativo
-            if not (taxa_inad_custom or multa_custom)
-            else (
-                "Cenário ilustrativo ajustado com os percentuais informados pelo usuário "
-                f"(mora {_fmt_pct_br(quantize_pct(taxa_inad, 2))}% a.a. + "
-                f"multa {_fmt_pct_br(quantize_pct(multa_pct, 2))}%). "
-                "Confirme os encargos efetivos na cédula rural."
-            )
-        ),
+        nota_cenario_ilustrativo=nota_cenario,
     )
 
     # 7. Nota contextual separada: Linha extraordinária 2026/2027

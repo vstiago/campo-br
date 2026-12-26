@@ -2961,8 +2961,8 @@ function buildPanelRenegociacaoCredito() {
       el("div", { className: "field" }, [
         el("label", { for: "rc-versao", text: "Base normativa" }),
         el("select", { id: "rc-versao", name: "versao_parametros" }, [
-          el("option", { value: "2027-01", text: "2027-01 (atual)" }),
-          el("option", { value: "2026-12", text: "2026-12" }),
+          el("option", { value: "2027-01", text: "2027-01 (atual)", selected: appState.version === "2027-01" }),
+          el("option", { value: "2026-12", text: "2026-12", selected: appState.version === "2026-12" }),
         ]),
       ]),
     ]),
