@@ -59,7 +59,7 @@ flowchart TD
 
 ## Árvore Hierárquica WBS
 
-> Legenda: `✅` Pronto p/ revisão/merge (PRs #20–#32) | `📋` Planejado | `⏳` Janela normativa 2027 | `🔒` Bloqueado por pré-requisito (pós-publicação)
+> Legenda: `✅` Concluído (PRs #20–#36) | `📋` Planejado | `⏳` Janela normativa 2027
 
 ```text
 campo-br
@@ -83,17 +83,17 @@ campo-br
 │   ├── 4.1 CLI (click) & Servidor MCP v2 Read-Only (7+ tools, resources, prompts) .... [#11 ✅ PR #30]
 │   └── 4.2 PWA Zero-CDN (ecobr-kit, BigInt JS, Shards SHA-256, WebMCP & SEO) ......... [#12 ✅ PR #31]
 │
-├── 5. Qualidade, Release & Integração Pós-Publicação [M1: v0.1.0]
+├── 5. Qualidade, Release & Integração Pós-Publicação [M1: v0.1.0 / v0.1.1]
 │   ├── 5.1 Suite QA E2E, Paridade Py↔JS, Zero-PII, Pages, PyPI & MCP Registry ........ [#13 ✅ PR #32]
-│   └── 5.2 Integração Ecossistema (ecobr-kit, Portal, README, links direitos-br) ..... [#14 🔒 adiado pós-publicação]
+│   └── 5.2 Integração Ecossistema (ecobr-kit, Portal, README, links direitos-br) ..... [#14 ✅ PR #33]
 │
 ├── 6. Janela Normativa Oficial 2027 [M2: Normativa 2027-01 / 2027-03]
 │   └── 6.1 IN RFB FUNRURAL (LC 239), Referendo STF CBS/IBS & SM 2027 Definitivo ...... [#15 ⏳]
 │
 ├── 7. Expansão Produtiva, Fiscal & Mercado Institucional [M3: v0.2.0]
-│   ├── 7.1 IRPF Atividade Rural (Real vs. 20%), LCDPR (R$ 4,8M) & Calendário .ics .... [#16 📋]
-│   ├── 7.2 Previdência (Segurado Especial INSS) & Trabalho Rural (Lei 5.889/1973) .... [#17 📋]
-│   └── 7.3 Radar PNAE 30%/PAA (PNCP 6h) + VTN (RFB) & SISSER/PSR (MAPA) .............. [#18 📋]
+│   ├── 7.1 IRPF Atividade Rural (Real vs. 20%), LCDPR (R$ 4,8M) & Calendário .ics .... [#16 ✅ PR #34]
+│   ├── 7.2 Previdência (Segurado Especial INSS) & Trabalho Rural (Lei 5.889/1973) .... [#17 ✅ PR #35]
+│   └── 7.3 Radar PNAE 45%/PAA (35 editais PNCP/11 UFs) + VTN (RFB) & SISSER (MAPA) ... [#18 ✅ PR #36]
 │
 └── 8. Inteligência Agronômica & Preços Mínimos (MIT-Safe) [M4: v0.3.0]
     └── 8.1 Cultivares SISZARC, PGPM/PGPAF via DOU & Avaliação AGROFIT ................ [#19 📋]
@@ -168,17 +168,17 @@ campo-br
     - `[x]` `4.2.3` Hub "Raio-X 60s", seletor de trilha, dossiê A4, compartilhamento `#s=` + QR Code offline e WebMCP.
     - `[x]` `4.2.4` Build estático (`ecobr_kit.web_builder`) com 6 subpáginas SEO, `og_cards` `1200×630`, `sitemap.xml`, `404.html`, `llms.txt` e `llms-full.txt`.
 
-- `[ ]` **5.0 Qualidade, Release & Integração Pós-Publicação** *(5.1 pronto p/ revisão/merge; 5.2 adiado pós-publicação)*
+- `[x]` **5.0 Qualidade, Release & Integração Pós-Publicação** *(concluído)*
   - `[x]` **5.1 QA E2E, Paridade Py↔JS, Zero-PII/Zero-CDN, Pages, PyPI & Release `v0.1.0`** *(Issue `#13` / PR `#32`)*
     - `[x]` `5.1.1` Testes de paridade Python (`Decimal`) ↔ JS (`BigInt`) nos 6 módulos (via Node v22).
     - `[x]` `5.1.2` Suite negativa Zero-PII cruzada (CPF, CNPJ, CAR, CCIR, NIRF, CAF, matrícula, WKT/coordenadas, `#s=`, URLs e manifestos).
     - `[x]` `5.1.3` `ecobr-kit audit --web-dir web --cache-prefix campo-br- --allow-host api.open-meteo.com --require-all-js-precached`, `check-versions` (incluindo `--sw-js web/sw.js --sw-cache-prefix campo-br-`) e smoke test DOM/QR SVG via Node v22 (Playwright E2E completo opcional pós-M1).
-    - `[x]` `5.1.4` Workflows `.github/workflows/{ci,pages,release}.yml` (`pages.yml` com deploy `./web`, `release.yml` com PyPI OIDC e job `publish-mcp` para o Official MCP Registry; publicação efetiva via tag `v0.1.0` após merge/revisão; Issue `#14` permanece adiada).
-  - `[ ]` **5.2 Integração Pós-Publicação no Ecossistema Aberto BR** *(Issue `#14`, adiada pós-publicação — bloqueada até publicação efetiva de `#13`)*
-    - `[ ]` `5.2.1` Registrar `campo-br` no `ecosystem.json` e `tokens.css` do `ecobr-kit` (nova tag SemVer).
-    - `[ ]` `5.2.2` Atualizar hub central `vstiago.github.io` (`index.html`, `hub.js`, `llms.txt`, `sitemap.xml`) e `vstiago/README.md`.
-    - `[ ]` `5.2.3` Adicionar cross-links discretos em `direitos-br` (`pronaf`, `paa`, `inss_aposentadoria` rural, `seguro_defeso`) mantendo os 57 tools intactos.
-    - `[ ]` `5.2.4` Adicionar cross-link opcional em `atlas-risco-br`.
+    - `[x]` `5.1.4` Workflows `.github/workflows/{ci,pages,release}.yml` (`pages.yml` com deploy `./web`, `release.yml` com PyPI OIDC e job `publish-mcp` para o Official MCP Registry).
+  - `[x]` **5.2 Integração Pós-Publicação no Ecossistema Aberto BR** *(Issue `#14` / PR `#33`, `v0.1.1`)*
+    - `[x]` `5.2.1` Registrar `campo-br` no `ecosystem.json` e `tokens.css` do `ecobr-kit` (`v0.2.6`).
+    - `[x]` `5.2.2` Atualizar hub central `vstiago.github.io` (`index.html`, `hub.js`, `llms.txt`, `sitemap.xml`) e `vstiago/README.md`.
+    - `[x]` `5.2.3` Adicionar cross-links discretos em `direitos-br` mantendo os 57 tools intactos.
+    - `[x]` `5.2.4` Adicionar cross-link opcional em `atlas-risco-br`.
 
 ### Release 2 — `M2: Normativa 2027-01 / 2027-03`
 
@@ -189,16 +189,16 @@ campo-br
 
 ### Release 3 — `M3: v0.2.0 — IRPF/LCDPR, Previdência/Trabalho, PNAE/PAA & SISSER/VTN`
 
-- `[ ]` **7.1 IRPF Atividade Rural, LCDPR & Calendário 2027 (`.ics`)** *(Issue `#16`)*
-  - `[ ]` `7.1.1` `irpf-lcdpr` (`Lei 8.023/1990`): Resultado Real vs. 20% + limite LCDPR `R$ 4,8M`.
-  - `[ ]` `7.1.2` `calendario-campo`: gerador `.ics` offline para 2027.
-- `[ ]` **7.2 Previdência (Segurado Especial INSS) & Trabalho Rural** *(Issue `#17`)*
-  - `[ ]` `7.2.1` `segurado-especial` (`Lei 8.213/1991`, art. 11, VII): 4 MF, ajuda eventual 120 dias/ano, provas materiais e cross-link para `direitos-br`.
-  - `[ ]` `7.2.2` `trabalho-rural` (`Lei 5.889/1973`): adicional noturno 25% (lavoura 21h–5h / pecuária 20h–4h) e contrato de safra.
-- `[ ]` **7.3 Radar PNCP (PNAE 30% + PAA) + VTN (RFB) & SISSER/PSR (MAPA)** *(Issue `#18`)*
-  - `[ ]` `7.3.1` Shards 6h PNCP/Contrata+Brasil (padrão `mei-br`) + limites PNAE (`R$ 40k/ano`) e PAA.
-  - `[ ]` `7.3.2` Parser anual do PDF textual de VTN da Receita Federal integrado em `terra-itr`.
-  - `[ ]` `7.3.3` ETL agregado SISSER/PSR (MAPA CC-BY) por município × cultura.
+- `[x]` **7.1 IRPF Atividade Rural, LCDPR & Calendário 2027 (`.ics`)** *(Issue `#16` / PR `#34`)*
+  - `[x]` `7.1.1` `irpf-lcdpr` (`Lei 8.023/1990`): Resultado Real vs. 20% + limite LCDPR `R$ 4,8M`.
+  - `[x]` `7.1.2` `calendario-campo`: gerador `.ics` offline para 2026/2027.
+- `[x]` **7.2 Previdência (Segurado Especial INSS) & Trabalho Rural** *(Issue `#17` / PR `#35`)*
+  - `[x]` `7.2.1` `segurado-especial` (`Lei 8.213/1991`, art. 11, VII e §§ 7º, 8º, 9º e 14): 4 MF, ajuda eventual 120 pessoas-dia/ano, provas materiais e cross-link para `direitos-br/inss/`.
+  - `[x]` `7.2.2` `trabalho-rural` (`Lei 5.889/1973`): adicional noturno 25% (lavoura 21h–5h / pecuária 20h–4h), descontos 20%/25% sobre SM e contrato de safra.
+- `[x]` **7.3 Radar PNCP (PNAE 45% + PAA) + VTN (RFB) & SISSER/PSR (MAPA)** *(Issue `#18` / PR `#36`)*
+  - `[x]` `7.3.1` Shards PNCP (`35` editais reais em `11` UFs com verificação SHA-256) + cota **PNAE 45%** (`Lei 15.226/2025`, `R$ 40k/ano`) e PAA CDS (`Lei 14.628/2023`).
+  - `[x]` `7.3.2` Parser/ETL anual de VTN da Receita Federal (`O_NOFOLLOW`, fail-closed) integrado em `terra-itr`, com manifesto honesto `aguardando_coleta`.
+  - `[x]` `7.3.3` ETL agregado SISSER/PSR (MAPA CC-BY) por município × cultura, com manifesto honesto `aguardando_coleta`.
 
 ### Release 4 — `M4: v0.3.0 — Cultivares SISZARC, PGPM/PGPAF (DOU) & Expansão`
 

@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "web"
 OG_DIR = WEB_DIR / "og"
 BASE_URL: Final[str] = "https://vstiago.github.io/campo-br"
-SITEMAP_LASTMOD: Final[str] = "2026-12-25"
+SITEMAP_LASTMOD: Final[str] = "2026-12-26"
 CSP_CONTENT: Final[str] = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
     "font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com; "
@@ -324,7 +324,7 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         ),
         pills=("Limite Exato 4 MF", "60H / 55M · 15 Anos", "120 Dias / Ano"),
         legal_summary=(
-            "Lei nº 8.213/1991 (art. 11, VII, §§ 9º e 10º; art. 39, I; art. 48, § 1º), "
+            "Lei nº 8.213/1991 (art. 11, VII, §§ 7º, 8º, 9º e 14; art. 39, I; art. 48, § 1º), "
             "Decreto nº 3.048/1999 (art. 9º, VII) e Lei nº 13.846/2019."
         ),
         faqs=(
@@ -485,11 +485,12 @@ def _generate_og_images() -> list[Path]:
         slug="home",
         title="campo-br — Calculadoras do Produtor Rural",
         subtitle=(
-            "Raio-X 60s, ZARC 2026/27, FUNRURAL 2027, Reforma Tributária (LC 214), "
-            "Plano Safra/PROAGRO/Garantia-Safra e Terra/ITR — offline e sem cadastro."
+            "11 calculadoras offline e sem cadastro: Raio-X 60s, ZARC, FUNRURAL 2027, LC 214, "
+            "Plano Safra, Terra/ITR, IRPF/LCDPR, .ics, Segurado Especial, Trabalho Rural e "
+            "PNAE 45%/PAA."
         ),
-        category="Ecossistema Aberto BR",
-        pills=("100% Offline", "5.573 Municípios", "27 Shards ZARC"),
+        category="Ecossistema Aberto BR · v0.2.0",
+        pills=("11 Calculadoras", "5.573 Municípios", "ZARC & PNCP SHA-256"),
         brand_name="campo-br",
         accent_hex=ACCENT_HEX,
         accent_soft_hex=ACCENT_SOFT_HEX,
@@ -548,6 +549,10 @@ def _build_llms_txt() -> str:
             "Biomas, Amazônia Legal, SUDENE/Semiárido, S2iD/DOU e AdaptaBrasil).",
             "- 27 shards estaduais do ZARC 2026/27 (MAPA CC-BY) verificados via SHA-256 "
             "antes da descompressão.",
+            "- Snapshot PNCP rural institucional e anônimo com 35 editais reais em 11 UFs "
+            "(verificado via SHA-256 antes do cache).",
+            "- Catálogos VTN (RFB) e SISSER/PSR (MAPA CC-BY) com ETLs prontos e manifestos "
+            "honestos em aguardando_coleta.",
             "- Versões normativas: 2026-12 e 2027-01 (provisório onde pendente de ato).",
         ]
     )

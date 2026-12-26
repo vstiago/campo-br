@@ -114,13 +114,14 @@ function assertOptionalCodigoIbge(raw) {
   throw new Error("Código IBGE inválido.");
 }
 
-function buildChecklistDocumental() {
+function buildChecklistDocumental(acrescimoOrgPct) {
+  const acrescimoTxt = fmtPctBr2(acrescimoOrgPct);
   return [
     "Cadastro Nacional da Agricultura Familiar (CAF) ativa ou DAP válida (emitida via EMATER/ATER ou entidade habilitada — nunca informe o número neste aplicativo).",
     "Projeto de Venda de Gêneros Alimentícios da Agricultura Familiar para Alimentação Escolar assinado conforme o modelo oficial da chamada pública.",
     "Dispensa de registro sanitário para frutas, hortaliças, raízes e tubérculos in natura (Lei nº 15.226/2025), mantendo boas práticas de higiene e rastreabilidade.",
     "Para produtos processados ou de origem animal/bebidas, apresentar o registro sanitário aplicável (SIM, SIE, SIF ou SISBI) exigido no edital.",
-    "Para produção orgânica ou agroecológica (acréscimo de até +30%), manter certificação oficial ou controle social em Organização de Controle Social (OCS).",
+    `Para produção orgânica ou agroecológica (acréscimo de até +${acrescimoTxt}%), manter certificação oficial ou controle social em Organização de Controle Social (OCS).`,
     "Declaração de que os gêneros alimentícios são produzidos pelo próprio agricultor ou pelo grupo/organização fornecedora.",
   ];
 }
@@ -299,7 +300,7 @@ export function simularPnaePaa(input, paramsPayload, versionOrDate = null, pncpC
     preco_max_referencial_kg_brl: precoMaxStr,
     paa_teto_cds_individual_anual_brl: paaTetoStr,
     cross_link_direitos_br: CROSS_LINK_DIREITOS_BR_PAA,
-    checklist_documental: buildChecklistDocumental(),
+    checklist_documental: buildChecklistDocumental(p.pnae_acrescimo_organicos_max_pct),
     pncp_status: pncpStatus,
     pncp_gerado_em: pncpGeradoEm,
     pncp_status_mensagem: pncpMsg,
