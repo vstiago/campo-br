@@ -438,6 +438,42 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
             ),
         ),
     ),
+    RouteSpec(
+        slug="contratos-agrarios",
+        short_title="Contratos Agrários (Arrendamento vs. Parceria)",
+        category="Direito Agrário & IRPF",
+        title="Arrendamento vs. Parceria Rural — Tetos, Prazos e IRPF — campo-br",
+        description=(
+            "Valide os tetos legais da parceria (20% a 75%) e do arrendamento (15%/30%), "
+            "prazos mínimos (3/5/7 anos), notificação de 6 meses (.ics), risco de falsa "
+            "parceria e comparativo IRPF anual."
+        ),
+        hero_title="Contratos Agrários: Arrendamento vs. Parceria Rural",
+        hero_description=(
+            "Confira tetos do Estatuto da Terra, lembrete de notificação com 6 meses de "
+            "antecedência (.ics), alertas de falsa parceria e impacto no IRPF do proprietário."
+        ),
+        pills=("Tetos 20% a 75%", "Prazos 3/5/7 Anos", "Aviso 6 Meses .ics"),
+        legal_summary=(
+            "Lei nº 4.504/1964 (arts. 95 e 96, redação Lei nº 11.443/2007), "
+            "Decreto nº 59.566/1966 (arts. 13, 17, 18 e 22), Lei nº 8.023/1990, "
+            "IN SRF nº 83/2001 e Lei nº 5.889/1973."
+        ),
+        faqs=(
+            (
+                "O arrendamento rural pode ser fixado em sacas ou arrobas?",
+                "Não. Pelo art. 18 do Decreto nº 59.566/1966, o preço do arrendamento deve "
+                "ser fixado em dinheiro; cláusula em quantidade fixa de frutos é nula/vedada "
+                "pelo STJ.",
+            ),
+            (
+                "O que acontece se não houver notificação 6 meses antes do vencimento?",
+                "O contrato de arrendamento ou parceria pode sofrer renovação compulsória "
+                "automática por prazo igual, salvo notificação tempestiva de retomada ou "
+                "preferência (Decreto nº 59.566/1966, art. 22).",
+            ),
+        ),
+    ),
 )
 
 
@@ -519,12 +555,12 @@ def _generate_og_images() -> list[Path]:
         slug="home",
         title="campo-br — Calculadoras do Produtor Rural",
         subtitle=(
-            "12 calculadoras offline e sem cadastro: Raio-X 60s, ZARC, FUNRURAL 2027, LC 214, "
+            "13 calculadoras offline e sem cadastro: Raio-X 60s, ZARC, FUNRURAL 2027, LC 214, "
             "Plano Safra, Terra/ITR, IRPF/LCDPR, .ics, Segurado Especial, Trabalho Rural, "
-            "PNAE 45%/PAA e PGPM/PGPAF."
+            "PNAE 45%/PAA, PGPM/PGPAF e Contratos Agrários."
         ),
         category="Ecossistema Aberto BR · v0.3.0",
-        pills=("12 Calculadoras", "5.573 Municípios", "ZARC & PNCP SHA-256"),
+        pills=("13 Calculadoras", "5.573 Municípios", "ZARC & PNCP SHA-256"),
         brand_name="campo-br",
         accent_hex=ACCENT_HEX,
         accent_soft_hex=ACCENT_SOFT_HEX,

@@ -19,6 +19,7 @@ import {
 } from "./catalogs.js";
 import { calcularCreditoSafra } from "./credito-safra.js";
 import { gerarCalendarioCampo } from "./calendario-campo.js";
+import { analisarContratoAgrario } from "./contratos-agrarios.js";
 import { calcularFunrural } from "./funrural.js";
 import { calcularIrpfLcdpr } from "./irpf-lcdpr.js";
 import {
@@ -62,6 +63,7 @@ const VALID_TABS = [
   "trabalho-rural",
   "compras-publicas",
   "pgpm-pgpaf",
+  "contratos-agrarios",
 ];
 const TAB_LABELS = {
   "raio-x": "Raio-X 60s",
@@ -76,6 +78,7 @@ const TAB_LABELS = {
   "trabalho-rural": "Trabalho Rural",
   "compras-publicas": "PNAE & PAA",
   "pgpm-pgpaf": "PGPM & PGPAF",
+  "contratos-agrarios": "Contratos Agrários",
 };
 const MESES_SIGLA = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
@@ -2319,6 +2322,258 @@ function buildPanelPgpmPgpaf() {
   return el("section", { id: "panel-pgpm-pgpaf" }, [form, resultBox]);
 }
 
+function buildPanelContratosAgrarios() {
+  const form = el("form", { className: "panel" });
+  const resultBox = el("div", { id: "contratos-agrarios-result" });
+
+  form.appendChild(
+    el("div", { className: "panel-header" }, [
+      el("h3", { text: "Contratos Agrários: Arrendamento vs. Parceria Rural" }),
+      el("span", { className: "badge", text: "Estatuto da Terra · Sem cadastro" }),
+    ]),
+  );
+  form.appendChild(
+    el("p", {
+      className: "small-muted",
+      text: "Informe apenas dados numéricos, datas e categorias anônimas. Não informe nomes das partes, CPF, CNPJ, matrícula, CAR, CCIR nem envie minutas de contrato.",
+    }),
+  );
+  form.appendChild(
+    el("div", { className: "form-grid" }, [
+      el("div", { className: "field" }, [
+        el("label", { for: "ca-tipo", text: "Tipo de contrato avaliado" }),
+        el("select", { id: "ca-tipo", name: "tipo_contrato" }, [
+          el("option", { value: "parceria", text: "Parceria Rural", selected: true }),
+          el("option", { value: "arrendamento", text: "Arrendamento Rural" }),
+        ]),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "ca-modalidade", text: "O que o proprietário fornece (teto art. 96, VI)" }),
+        el("select", { id: "ca-modalidade", name: "modalidade_parceria" }, [
+          el("option", { value: "terra_nua", text: "Terra nua (até 20%)", selected: true }),
+          el("option", { value: "terra_preparada", text: "Terra preparada (até 25%)" }),
+          el("option", { value: "terra_preparada_moradia", text: "Terra preparada + moradia (até 30%)" }),
+          el("option", { value: "conjunto_benfeitorias", text: "Conjunto básico de benfeitorias (até 40%)" }),
+          el("option", { value: "maquinas_insumos_cria", text: "Máquinas/insumos ou >50% cria (até 50%)" }),
+          el("option", { value: "pecuaria_ultra_extensiva", text: "Pecuária ultra-extensiva (até 75%)" }),
+        ]),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "ca-cota", text: "Cota-parte do proprietário (%)" }),
+        el("input", { id: "ca-cota", name: "cota_parte_proprietario_pct", type: "text", value: "20,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "ca-atividade", text: "Atividade (prazo mínimo legal)" }),
+        el("select", { id: "ca-atividade", name: "atividade_contrato" }, [
+          el("option", { value: "lavoura_temporaria", text: "Lavoura temporária (3 anos)", selected: true }),
+          el("option", { value: "pecuaria_pequeno_medio_porte", text: "Pecuária pequeno/médio porte (3 anos)" }),
+          el("option", { value: "parceria", text: "Parceria (3 anos)" }),
+          el("option", { value: "lavoura_permanente", text: "Lavoura permanente (5 anos)" }),
+          el("option", { value: "pecuaria_grande_porte", text: "Pecuária grande porte (5 anos)" }),
+          el("option", { value: "exploracao_florestal", text: "Exploração florestal (7 anos)" }),
+        ]),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "ca-inicio", text: "Data de início" }),
+        el("input", { id: "ca-inicio", name: "data_inicio", type: "date", value: "2027-01-01", required: true }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "ca-fim", text: "Data de término prevista (opcional)" }),
+        el("input", { id: "ca-fim", name: "data_fim_prevista", type: "date" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "ca-valor-cad", text: "Valor cadastral do imóvel (R$, opcional)" }),
+        el("input", { id: "ca-valor-cad", name: "valor_imovel_cadastral_brl", type: "text", placeholder: "Ex.: 1000000,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "ca-arr-anual", text: "Preço anual do arrendamento (R$, opcional)" }),
+        el("input", { id: "ca-arr-anual", name: "valor_arrendamento_anual_brl", type: "text", placeholder: "Padrão: igual à receita" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "ca-receita", text: "Receita anual do proprietário (R$)" }),
+        el("input", { id: "ca-receita", name: "receita_anual_proprietario_brl", type: "text", value: "120000,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "ca-despesas", text: "Despesas proporcionais dedutíveis (R$)" }),
+        el("input", { id: "ca-despesas", name: "despesas_proprietario_brl", type: "text", value: "30000,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "ca-prejuizo", text: "Prejuízo rural acumulado anterior (R$)" }),
+        el("input", { id: "ca-prejuizo", name: "prejuizo_acumulado_anterior_brl", type: "text", value: "0,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "ca-outras", text: "Outras rendas tributáveis anuais (R$)" }),
+        el("input", { id: "ca-outras", name: "outras_rendas_tributaveis_anuais_brl", type: "text", value: "0,00" }),
+      ]),
+      el("label", { className: "checkbox-row" }, [
+        el("input", { type: "checkbox", name: "arrendamento_parcial_intensivo" }),
+        "Arrendamento parcial intensivo/alta rentabilidade (teto 30%)",
+      ]),
+      el("label", { className: "checkbox-row" }, [
+        el("input", { type: "checkbox", name: "pagamento_fixo_sem_risco" }),
+        "Pagamento fixo em R$ ou sacas/arrobas sem risco produtivo",
+      ]),
+      el("label", { className: "checkbox-row" }, [
+        el("input", { type: "checkbox", name: "partilha_prejuizo_caso_fortuito", checked: true }),
+        "Proprietário compartilha prejuízo em seca/geada/praga",
+      ]),
+      el("label", { className: "checkbox-row" }, [
+        el("input", { type: "checkbox", name: "subordinacao_trabalhista" }),
+        "Há subordinação direta, horário fixo ou pessoalidade",
+      ]),
+    ]),
+  );
+  form.appendChild(
+    el("div", { className: "actions-row" }, [
+      el("button", { type: "submit", className: "btn-primary", text: "Analisar Contrato Agrário" }),
+    ]),
+  );
+
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const piiErr = guardFormTextInputs(form);
+    if (piiErr) return showPiiError(resultBox, piiErr);
+    const fd = new FormData(form);
+    try {
+      const res = analisarContratoAgrario(
+        {
+          tipo_contrato: String(fd.get("tipo_contrato") || "parceria"),
+          modalidade_parceria: String(fd.get("modalidade_parceria") || "terra_nua"),
+          cota_parte_proprietario_pct: String(fd.get("cota_parte_proprietario_pct") || "20,00"),
+          atividade_contrato: String(fd.get("atividade_contrato") || "lavoura_temporaria"),
+          data_inicio: String(fd.get("data_inicio") || ""),
+          data_fim_prevista: String(fd.get("data_fim_prevista") || "") || null,
+          valor_imovel_cadastral_brl: String(fd.get("valor_imovel_cadastral_brl") || "").trim() || null,
+          arrendamento_parcial_intensivo: fd.get("arrendamento_parcial_intensivo") === "on",
+          valor_arrendamento_anual_brl: String(fd.get("valor_arrendamento_anual_brl") || "").trim() || null,
+          receita_anual_proprietario_brl: String(fd.get("receita_anual_proprietario_brl") || "0"),
+          despesas_proprietario_brl: String(fd.get("despesas_proprietario_brl") || "0"),
+          prejuizo_acumulado_anterior_brl: String(fd.get("prejuizo_acumulado_anterior_brl") || "0"),
+          outras_rendas_tributaveis_anuais_brl: String(fd.get("outras_rendas_tributaveis_anuais_brl") || "0"),
+          pagamento_fixo_sem_risco: fd.get("pagamento_fixo_sem_risco") === "on",
+          partilha_prejuizo_caso_fortuito: fd.get("partilha_prejuizo_caso_fortuito") === "on",
+          subordinacao_trabalhista: fd.get("subordinacao_trabalhista") === "on",
+          incluir_ics: true,
+          versao_normativa: appState.version,
+        },
+        appState.params,
+        appState.version,
+      );
+      clear(resultBox);
+      const tp = res.teto_parceria;
+      const ta = res.teto_arrendamento;
+      const pr = res.prazo;
+      const rs = res.risco_falsa_parceria;
+      const cp = res.comparativo_irpf;
+
+      resultBox.appendChild(
+        el("div", { className: "kpi-grid" }, [
+          makeKpi(
+            "Teto legal da parceria",
+            `${fmtPctBr(tp.teto_legal_pct)}%`,
+            tp.excede_teto
+              ? `Excedido em ${fmtPctBr(tp.excesso_pp)} p.p. (${tp.alinea_legal})`
+              : `Cota informada: ${fmtPctBr(tp.cota_informada_pct)}% (${tp.alinea_legal})`,
+            true,
+          ),
+          makeKpi(
+            "Risco de falsa parceria",
+            rs.nivel_risco.toUpperCase(),
+            `${rs.pontuacao_fatores} fator(es) de atenção`,
+          ),
+          makeKpi(
+            "Notificação de 6 meses",
+            formatDateBr(pr.data_limite_notificacao),
+            `Término ref.: ${formatDateBr(pr.data_fim_referencia)}`,
+          ),
+          makeKpi(
+            "Economia parceria legítima",
+            rFormatBrl(cp.economia_parceria_legitima_brl),
+            `Melhor regime: ${cp.regime_mais_economico.replace(/_/g, " ")}`,
+          ),
+        ]),
+      );
+
+      if (res.ics_filename && res.ics_content) {
+        resultBox.appendChild(
+          el("div", { className: "actions-row mt-sm" }, [
+            el("button", {
+              type: "button",
+              className: "btn-primary",
+              text: `Baixar lembrete ${res.ics_filename}`,
+              onClick: () => downloadIcsOffline(res.ics_filename, res.ics_content),
+            }),
+          ]),
+        );
+      }
+
+      const irpfRows = [
+        el("tr", {}, [
+          el("td", { text: "Arrendamento (aluguel PF)" }),
+          el("td", { text: rFormatBrl(cp.valor_arrendamento_anual_brl) }),
+          el("td", { text: rFormatBrl(cp.arrendamento_irpf_combinado.imposto_devido_brl) }),
+          el("td", { text: `${fmtPctBr(cp.arrendamento_aliquota_efetiva_isolada_pct)}%` }),
+          el("td", { text: "Sem dedução rural / sem 20%" }),
+        ]),
+        el("tr", {}, [
+          el("td", { text: "Parceria legítima (atividade rural PF)" }),
+          el("td", { text: rFormatBrl(cp.parceria_legitima.receita_produtor_brl) }),
+          el("td", { text: rFormatBrl(cp.parceria_melhor_imposto_combinado_brl) }),
+          el("td", { text: `${fmtPctBr(cp.parceria_aliquota_efetiva_isolada_pct)}%` }),
+          el("td", { text: `Melhor: ${cp.parceria_legitima.opcao_mais_vantajosa.replace(/_/g, " ")}` }),
+        ]),
+      ];
+
+      resultBox.appendChild(
+        el("div", { className: "table-wrap mt-sm" }, [
+          el("table", {}, [
+            el("thead", {}, [
+              el("tr", {}, [
+                el("th", { text: "Regime" }),
+                el("th", { text: "Receita base" }),
+                el("th", { text: "IRPF anual est." }),
+                el("th", { text: "Alíq. efetiva isol." }),
+                el("th", { text: "Observação" }),
+              ]),
+            ]),
+            el("tbody", {}, irpfRows),
+          ]),
+        ]),
+      );
+
+      if (ta.teto_anual_brl !== null && ta.valor_imovel_cadastral_brl !== null) {
+        resultBox.appendChild(
+          el("p", {
+            className: "small-muted mt-sm",
+            text: `Teto legal do arrendamento (${fmtPctBr(ta.percentual_teto_pct)}% de ${rFormatBrl(ta.valor_imovel_cadastral_brl)}): ${rFormatBrl(ta.teto_anual_brl)}/ano. Valor informado: ${rFormatBrl(ta.valor_arrendamento_anual_brl)} (${ta.excede_teto ? `EXCEDE em ${rFormatBrl(ta.excesso_brl)}` : "dentro do teto"}).`,
+          }),
+        );
+      }
+
+      if (rs.motivos.length > 0) {
+        resultBox.appendChild(
+          el("div", { className: "alerts-box mt-sm" }, [
+            el("strong", { text: "Fatores de risco de falsa parceria:" }),
+            el("ul", {}, rs.motivos.map((m) => el("li", { text: m }))),
+          ]),
+        );
+      }
+
+      const alertsEl = makeAlertsList(res.alertas);
+      if (alertsEl) resultBox.appendChild(alertsEl);
+      resultBox.appendChild(
+        el("p", { className: "small-muted mt-sm", text: res.aviso_legal }),
+      );
+      const citEl = makeCitationsBlock(res.citacoes);
+      if (citEl) resultBox.appendChild(citEl);
+    } catch (err) {
+      showPiiError(resultBox, err.message);
+    }
+  });
+
+  return el("section", { id: "panel-contratos-agrarios" }, [form, resultBox]);
+}
+
 function switchTab(tabId) {
   const target = VALID_TABS.includes(tabId) ? tabId : "raio-x";
   appState.activeTab = target;
@@ -2341,6 +2596,7 @@ function switchTab(tabId) {
   else if (target === "trabalho-rural") host.appendChild(buildPanelTrabalhoRural());
   else if (target === "compras-publicas") host.appendChild(buildPanelComprasPublicas());
   else if (target === "pgpm-pgpaf") host.appendChild(buildPanelPgpmPgpaf());
+  else if (target === "contratos-agrarios") host.appendChild(buildPanelContratosAgrarios());
 }
 
 function syncTrackButtons() {

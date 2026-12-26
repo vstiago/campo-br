@@ -28,6 +28,7 @@ from campo_br.core.zero_pii import assert_no_pii_in_mapping, detect_pii_in_strin
 from campo_br.dados_status import collect_dados_status
 from campo_br.models._base import StrictInputModel, UfBrasil
 from campo_br.models.calendario_campo import CalendarioCampoInput
+from campo_br.models.contratos_agrarios import ContratoAgrarioInput
 from campo_br.models.credito_safra import CreditoSafraInput
 from campo_br.models.funrural import FunruralInput
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput
@@ -41,6 +42,9 @@ from campo_br.models.trabalho_rural import TrabalhoRuralInput
 from campo_br.models.zarc import ZarcInput
 from campo_br.params import load_all_parameter_versions, load_params
 from campo_br.rules.calendario_campo import gerar_calendario_campo as _gerar_calendario_campo
+from campo_br.rules.contratos_agrarios import (
+    analisar_contrato_agrario as _analisar_contrato_agrario,
+)
 from campo_br.rules.credito_safra import calcular_credito_safra
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
@@ -85,6 +89,7 @@ MCP_TOOL_NAMES: tuple[str, ...] = (
     "calcular_trabalho_rural",
     "simular_pnae_paa",
     "simular_pgpm_pgpaf",
+    "analisar_contrato_agrario",
     "consultar_vtn_municipio",
     "consultar_sisser_municipio",
     "consultar_cultivares_zarc",
@@ -112,7 +117,7 @@ _INSTRUCTIONS = (
     "monetários em string decimal exata, categorias e flags booleanas). NUNCA envie CPF, CNPJ, "
     "código CAR, CCIR, NIRF/CIB, número de CAF/DAP, matrícula, chave NF-e/NFP-e, dados bancários, "
     "nome ou coordenadas exatas de propriedade privada - entradas com PII são rejeitadas sem ecoar "
-    "o dado. Todas as 18 tools operam estritamente offline (`openWorldHint=false`) com saídas "
+    "o dado. Todas as 19 tools operam estritamente offline (`openWorldHint=false`) com saídas "
     "decimais exatas em string e citações legais. Resultados são informativos/educacionais e não "
     "substituem agrônomo, contador rural, EMATER/ATER ou instituição financeira."
 )
@@ -513,7 +518,7 @@ def create_mcp_server(
     zarc_cache_dir: Path | None = None,
     zarc_local_dir: Path | None = None,
 ) -> MCPServer:
-    """Constrói e registra 18 tools read-only, 4 prompts e 3 resources no ``MCPServer`` v2."""
+    """Constrói e registra 19 tools read-only, 4 prompts e 3 resources no ``MCPServer`` v2."""
     server = _StrictMCPServer(
         name="campo-br",
         title="campo-br (Ferramentas Rurais BR - Zero-PII)",
@@ -798,6 +803,22 @@ def create_mcp_server(
             _reject_control_chars(entrada.produto_pgpm, "produto_pgpm")
             _reject_control_chars(entrada.versao_catalogo, "versao_catalogo")
             return _simular_pgpm_pgpaf(entrada).model_dump(mode="json")
+        except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
+            raise _safe_tool_error(exc) from exc
+
+    @server.tool(
+        name="analisar_contrato_agrario",
+        title="Analisar Contrato Agrário (Arrendamento vs. Parceria Rural)",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def analisar_contrato_agrario(entrada: ContratoAgrarioInput) -> dict[str, Any]:
+        """Analisa arrendamento vs. parceria rural pelo Estatuto da Terra e Decreto nº 59.566/1966:
+        tetos de cota-parte (20/25/30/40/50/75%), teto do arrendamento (15%/30%), prazos mínimos
+        (3/5/7 anos), notificação de 6 meses com .ics RFC 5545, detector de falsa parceria e
+        comparativo IRPF anual (aluguel PF vs. atividade rural Real/20%). Zero-PII e offline.
+        """
+        try:
+            return _analisar_contrato_agrario(entrada).model_dump(mode="json")
         except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
             raise _safe_tool_error(exc) from exc
 
