@@ -57,6 +57,33 @@ export const RURAL_PROHIBITED_KEYS = new Set([
   "numero_brinco",
   "gta",
   "numero_gta",
+  // Guarda estrita anti-receituário agronômico (Lei nº 14.785/2023)
+  "defensivo",
+  "defensivos",
+  "agrotoxico",
+  "agrotoxicos",
+  "principio_ativo",
+  "principios_ativos",
+  "ingrediente_ativo",
+  "ingredientes_ativos",
+  "receita_agronomica",
+  "receituario",
+  "receituario_agronomico",
+  "produto_comercial",
+  "marca_comercial",
+  "dose_produto",
+  "dose_ia",
+  "dose_defensivo",
+  "dose_agrotoxico",
+  "laudo_pdf",
+  "nome_comercial",
+  "calda_receita",
+  "herbicida",
+  "herbicidas",
+  "inseticida",
+  "inseticidas",
+  "fungicida",
+  "fungicidas",
   // Fundiários / cadastrais rurais
   "car",
   "codigo_car",
@@ -185,7 +212,37 @@ const PROHIBITED_KEY_TOKENS = new Set([
   "sisbov",
   "brinco",
   "gta",
+  "defensivo",
+  "defensivos",
+  "agrotoxico",
+  "agrotoxicos",
+  "receituario",
+  "herbicida",
+  "herbicidas",
+  "inseticida",
+  "inseticidas",
+  "fungicida",
+  "fungicidas",
 ]);
+
+// Frases compostas bloqueadas (evitam falso positivo em "receita" ou "produto").
+const PROHIBITED_KEY_PHRASES = [
+  "principio_ativo",
+  "principios_ativos",
+  "ingrediente_ativo",
+  "ingredientes_ativos",
+  "receita_agronomica",
+  "receituario_agronomico",
+  "produto_comercial",
+  "marca_comercial",
+  "dose_produto",
+  "dose_ia",
+  "dose_defensivo",
+  "dose_agrotoxico",
+  "laudo_pdf",
+  "nome_comercial",
+  "calda_receita",
+];
 
 const ALLOWED_BOOLEAN_COMPOSITE_KEYS = new Set([
   "exploracao_proprietario_ou_familia",
@@ -263,7 +320,9 @@ function isProhibitedKey(key) {
   const norm = normalizeKey(key);
   if (ALLOWED_COMPOSITE_KEYS.has(norm)) return false;
   if (RURAL_PROHIBITED_KEYS.has(norm)) return true;
-  return norm.split("_").some((tok) => PROHIBITED_KEY_TOKENS.has(tok));
+  if (norm.split("_").some((tok) => PROHIBITED_KEY_TOKENS.has(tok))) return true;
+  const padded = `_${norm}_`;
+  return PROHIBITED_KEY_PHRASES.some((phrase) => padded.includes(`_${phrase}_`));
 }
 
 function matchesLabeledId(regex, value) {

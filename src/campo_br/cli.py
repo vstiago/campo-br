@@ -30,6 +30,7 @@ from campo_br.core.zero_pii import detect_pii_in_string
 from campo_br.dados_status import collect_dados_status
 from campo_br.mcp_server import run_stdio
 from campo_br.models.calendario_campo import CalendarioCampoInput, CalendarioCampoResult
+from campo_br.models.campo_util import CampoUtilInput, CampoUtilResult
 from campo_br.models.contratos_agrarios import ContratoAgrarioInput, ContratoAgrarioResult
 from campo_br.models.credito_safra import CreditoSafraInput, CreditoSafraResult
 from campo_br.models.funrural import FunruralInput, FunruralResult
@@ -51,6 +52,7 @@ from campo_br.models.trabalho_rural import TrabalhoRuralInput, TrabalhoRuralResu
 from campo_br.models.zarc import ZarcInput, ZarcResult
 from campo_br.params import load_all_parameter_versions
 from campo_br.rules.calendario_campo import gerar_calendario_campo
+from campo_br.rules.campo_util import calcular_campo_util
 from campo_br.rules.contratos_agrarios import analisar_contrato_agrario
 from campo_br.rules.credito_safra import calcular_credito_safra
 from campo_br.rules.funrural import calcular_funrural
@@ -2436,6 +2438,227 @@ def cmd_pecuaria(
             _emit_json(res)
         else:
             _render_pecuaria(res)
+
+    _run_safe(_exec)
+
+
+def _render_campo_util(res: CampoUtilResult) -> None:
+    click.echo("Canivete Agronômico Offline (Calagem, Semeadura, Calibração & Medidas)")
+    click.echo(f"Parâmetros: {res.versao_parametros}{_format_provisional_tag(res.provisional)}")
+    if res.calagem is not None:
+        c = res.calagem
+        click.echo("\nCalagem:")
+        click.echo(f"  Método: {c.metodo} | PRNT: {_fmt_dec_br(c.prnt_pct)}%")
+        click.echo(f"  Necessidade: {_fmt_dec_br(c.necessidade_t_ha)} t/ha")
+        if c.necessidade_total_t is not None and c.area_ha is not None:
+            click.echo(
+                f"  Total ({_fmt_dec_br(c.area_ha)} ha): {_fmt_dec_br(c.necessidade_total_t)} t"
+            )
+        click.echo(f"  Fórmula: {c.nota_formula}")
+    if res.semeadura is not None:
+        s = res.semeadura
+        click.echo("\nSemeadura:")
+        click.echo(
+            f"  Modo: {s.modo} | Valor Cultural: {_fmt_dec_br(s.valor_cultural_pct)}% | "
+            f"Metros lineares/ha: {_fmt_dec_br(s.metros_lineares_por_ha)}"
+        )
+        click.echo(
+            f"  Sementes viáveis/m: {_fmt_dec_br(s.sementes_viaveis_m)} | "
+            f"Sementes brutas/m: {_fmt_dec_br(s.sementes_brutas_m)}"
+        )
+        click.echo(
+            f"  Sementes brutas/ha: {_fmt_dec_br(s.sementes_brutas_ha)} | "
+            f"Plantas esperadas/ha: {_fmt_dec_br(s.plantas_esperadas_ha)}"
+        )
+        click.echo(f"  Gasto: {_fmt_dec_br(s.kg_por_ha)} kg/ha")
+        if s.kg_total is not None and s.area_ha is not None:
+            click.echo(f"  Total ({_fmt_dec_br(s.area_ha)} ha): {_fmt_dec_br(s.kg_total)} kg")
+    if res.calibracao is not None:
+        cal = res.calibracao
+        click.echo("\nCalibração hidráulica de pulverizador (exclusivamente física):")
+        click.echo(f"  Volume de calda: {_fmt_dec_br(cal.volume_calda_l_ha)} L/ha")
+        if cal.autonomia_ha_tanque is not None and cal.volume_tanque_l is not None:
+            click.echo(
+                f"  Autonomia ({_fmt_dec_br(cal.volume_tanque_l)} L): "
+                f"{_fmt_dec_br(cal.autonomia_ha_tanque)} ha/tanque"
+            )
+        if cal.volume_total_l is not None and cal.area_ha is not None:
+            click.echo(
+                f"  Volume total ({_fmt_dec_br(cal.area_ha)} ha): "
+                f"{_fmt_dec_br(cal.volume_total_l)} L"
+            )
+        if cal.tanques_necessarios is not None and cal.tanques_viagens_inteiras is not None:
+            click.echo(
+                f"  Tanques: {_fmt_dec_br(cal.tanques_necessarios)} "
+                f"({cal.tanques_viagens_inteiras} viagem(ns) inteira(s))"
+            )
+        click.echo(f"  Aviso legal: {cal.nota_lei_14785}")
+    if res.conversao is not None:
+        conv = res.conversao
+        click.echo(f"\nConversão ({conv.categoria}):")
+        click.echo(
+            f"  Origem: {_fmt_dec_br(conv.valor_origem)} {conv.unidade_origem} -> "
+            f"Base: {_fmt_dec_br(conv.valor_base)} {conv.unidade_base}"
+        )
+        for u, v in conv.conversoes.items():
+            click.echo(f"  - {u}: {_fmt_dec_br(v)}")
+    if res.alertas:
+        click.echo("\nAlertas:")
+        for alerta in res.alertas:
+            click.echo(f"  - {alerta}")
+    click.echo(f"\nAviso: {res.aviso_legal}")
+
+
+@main.command(
+    "campo-util",
+    help=(
+        "Canivete agronômico offline: calagem (IAC/5ª Aprox.), semeadura, calibração "
+        "hidráulica (Lei 14.785/2023) e medidas agrárias regionais."
+    ),
+)
+# Calagem
+@click.option(
+    "--calagem-metodo",
+    default=None,
+    type=click.Choice(["saturacao_bases", "aluminio_ca_mg"]),
+    help="Método de calagem.",
+)
+@click.option("--v1-pct", default=None, type=str, help="Saturação por bases atual V1 (%).")
+@click.option("--v2-pct", default=None, type=str, help="Saturação por bases desejada V2 (%).")
+@click.option("--ctc", default=None, type=str, help="CTC a pH 7,0 (cmolc/dm³).")
+@click.option("--al", default=None, type=str, help="Alumínio trocável Al³⁺ (cmolc/dm³).")
+@click.option("--ca-mg", default=None, type=str, help="Ca²⁺ + Mg²⁺ (cmolc/dm³).")
+@click.option("--y-fator", default=None, type=str, help="Fator tampão Y (default TOML 2,00).")
+@click.option("--x-meta-ca-mg", default=None, type=str, help="Meta X Ca+Mg (default TOML 2,00).")
+@click.option("--prnt-pct", default=None, type=str, help="PRNT do calcário (%).")
+@click.option("--calagem-area-ha", default=None, type=str, help="Área de calagem (ha).")
+# Semeadura
+@click.option("--populacao-ha", default=None, type=str, help="População desejada (plantas/ha).")
+@click.option("--sementes-metro", default=None, type=str, help="Sementes brutas por metro linear.")
+@click.option("--espacamento-linhas-m", default=None, type=str, help="Espaçamento linhas (m).")
+@click.option("--germinacao-pct", default=None, type=str, help="Germinação (%).")
+@click.option("--pureza-pct", default=None, type=str, help="Pureza (%).")
+@click.option("--pms-gramas", default=None, type=str, help="Peso de mil sementes (g).")
+@click.option("--semeadura-area-ha", default=None, type=str, help="Área de semeadura (ha).")
+# Calibração (exclusivamente física/hidráulica)
+@click.option("--vazao-bico-l-min", default=None, type=str, help="Vazão do bico (L/min).")
+@click.option("--velocidade-km-h", default=None, type=str, help="Velocidade (km/h).")
+@click.option("--espacamento-bicos-m", default=None, type=str, help="Espaçamento bicos (m).")
+@click.option("--volume-tanque-l", default=None, type=str, help="Volume útil do tanque (L).")
+@click.option("--calibracao-area-ha", default=None, type=str, help="Área a pulverizar (ha).")
+# Conversão
+@click.option(
+    "--conv-categoria",
+    default=None,
+    type=click.Choice(["area", "massa"]),
+    help="Categoria de conversão regional.",
+)
+@click.option("--conv-valor", default=None, type=str, help="Valor a converter.")
+@click.option("--conv-origem", default=None, type=str, help="Unidade de origem exata.")
+@click.option(
+    "--competencia",
+    default=None,
+    type=click.Choice(["2026-12", "2027-01"]),
+    help="Competência normativa opcional.",
+)
+@click.option("--json", "as_json", is_flag=True, help="Emite saída JSON exata.")
+def cmd_campo_util(
+    calagem_metodo: str | None,
+    v1_pct: str | None,
+    v2_pct: str | None,
+    ctc: str | None,
+    al: str | None,
+    ca_mg: str | None,
+    y_fator: str | None,
+    x_meta_ca_mg: str | None,
+    prnt_pct: str | None,
+    calagem_area_ha: str | None,
+    populacao_ha: str | None,
+    sementes_metro: str | None,
+    espacamento_linhas_m: str | None,
+    germinacao_pct: str | None,
+    pureza_pct: str | None,
+    pms_gramas: str | None,
+    semeadura_area_ha: str | None,
+    vazao_bico_l_min: str | None,
+    velocidade_km_h: str | None,
+    espacamento_bicos_m: str | None,
+    volume_tanque_l: str | None,
+    calibracao_area_ha: str | None,
+    conv_categoria: str | None,
+    conv_valor: str | None,
+    conv_origem: str | None,
+    competencia: str | None,
+    as_json: bool,
+) -> None:
+    def _exec() -> None:
+        raw: dict[str, Any] = {"competencia": competencia}
+        if any(
+            v is not None
+            for v in (calagem_metodo, v1_pct, v2_pct, ctc, al, ca_mg, prnt_pct, calagem_area_ha)
+        ):
+            raw["calagem"] = {
+                "metodo": calagem_metodo or "saturacao_bases",
+                "v1_pct": v1_pct,
+                "v2_pct": v2_pct,
+                "ctc_cmolc_dm3": ctc,
+                "al_cmolc_dm3": al,
+                "ca_mg_cmolc_dm3": ca_mg,
+                "y_fator": y_fator,
+                "x_meta_ca_mg": x_meta_ca_mg,
+                "prnt_pct": prnt_pct,
+                "area_ha": calagem_area_ha,
+            }
+        if any(
+            v is not None
+            for v in (
+                populacao_ha,
+                sementes_metro,
+                espacamento_linhas_m,
+                germinacao_pct,
+                pureza_pct,
+                pms_gramas,
+                semeadura_area_ha,
+            )
+        ):
+            raw["semeadura"] = {
+                "populacao_desejada_plantas_ha": populacao_ha,
+                "sementes_por_metro_linear": sementes_metro,
+                "espacamento_linhas_m": espacamento_linhas_m,
+                "germinacao_pct": germinacao_pct,
+                "pureza_pct": pureza_pct,
+                "pms_gramas": pms_gramas,
+                "area_ha": semeadura_area_ha,
+            }
+        if any(
+            v is not None
+            for v in (
+                vazao_bico_l_min,
+                velocidade_km_h,
+                espacamento_bicos_m,
+                volume_tanque_l,
+                calibracao_area_ha,
+            )
+        ):
+            raw["calibracao"] = {
+                "vazao_bico_l_min": vazao_bico_l_min,
+                "velocidade_km_h": velocidade_km_h,
+                "espacamento_bicos_m": espacamento_bicos_m,
+                "volume_tanque_l": volume_tanque_l,
+                "area_ha": calibracao_area_ha,
+            }
+        if any(v is not None for v in (conv_categoria, conv_valor, conv_origem)):
+            raw["conversao"] = {
+                "categoria": conv_categoria,
+                "valor": conv_valor,
+                "unidade_origem": conv_origem,
+            }
+        payload = CampoUtilInput.model_validate(raw)
+        res = calcular_campo_util(payload, data_referencia=competencia)
+        if as_json:
+            _emit_json(res)
+        else:
+            _render_campo_util(res)
 
     _run_safe(_exec)
 

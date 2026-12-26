@@ -161,7 +161,7 @@ def _calcular_calagem(inp: CalagemInput, cp: CampoUtilParams) -> tuple[CalagemRe
             alertas.append(cp.nota_al_mg_metodo)
         nota_formula = (
             "NC = (Y * Al + max(0, X - (Ca + Mg))) * (100 / PRNT) "
-            f"[5ª Aproximação; Y={_fmt_ptbr(y_utilizado)}, X={_fmt_ptbr(x_utilizado)}]."
+            f"[5ª Aproximação; Y={_fmt_ptbr(_q2(y_utilizado))}, X={_fmt_ptbr(_q2(x_utilizado))}]."
         )
 
     nc_t_ha = _round_half_up_frac(nc_frac, 4)
