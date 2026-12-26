@@ -1,6 +1,6 @@
 importScripts("./vendor/ecobr/sw-runtime.js");
 
-const CACHE_NAME = "campo-br-v0.5.0-2";
+const CACHE_NAME = "campo-br-v0.5.0-3";
 const ZARC_CACHE_NAME = "campo-br-zarc-runtime";
 const PNCP_CACHE_NAME = "campo-br-pncp-runtime";
 const VTN_CACHE_NAME = "campo-br-vtn-runtime";
@@ -67,6 +67,7 @@ const PRECACHE_URLS = [
   "./js/pecuaria.js",
   "./js/campo-util.js",
   "./js/energia-irrigacao.js",
+  "./js/delta-t-clima.js",
   "./js/catalogs.js",
   "./js/webmcp.js",
   "./js/app.js",

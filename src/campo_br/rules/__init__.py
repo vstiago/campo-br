@@ -13,6 +13,11 @@ from campo_br.rules.credito_safra import (
     calcular_credito_safra,
     simular_cronograma_amortizacao,
 )
+from campo_br.rules.delta_t_clima import (
+    calcular_delta_t_clima,
+    classificar_serie_delta_t,
+    consultar_previsao_delta_t_online,
+)
 from campo_br.rules.energia_irrigacao import calcular_energia_irrigacao
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_anual, calcular_irpf_lcdpr
@@ -48,6 +53,7 @@ __all__ = [
     "build_ics_content",
     "calcular_campo_util",
     "calcular_credito_safra",
+    "calcular_delta_t_clima",
     "calcular_energia_irrigacao",
     "calcular_funrural",
     "calcular_irpf_anual",
@@ -57,8 +63,10 @@ __all__ = [
     "calcular_reforma_rural",
     "calcular_terra_itr",
     "calcular_trabalho_rural",
+    "classificar_serie_delta_t",
     "comparar_pf_vs_pj_rural",
     "conferir_romaneio_graos",
+    "consultar_previsao_delta_t_online",
     "consultar_zarc",
     "descrever_decendio",
     "gerar_calendario_campo",

@@ -45,6 +45,11 @@ import {
   calcularCampoUtil,
 } from "./campo-util.js";
 import {
+  AVISO_LEGAL_DELTA_T_CLIMA,
+  calcularDeltaTClima,
+  fetchOpenMeteoDeltaT72h,
+} from "./delta-t-clima.js";
+import {
   REGIAO_LABELS,
   REGIOES_TARIFARIAS,
   calcularEnergiaIrrigacao,
@@ -86,6 +91,7 @@ const VALID_TABS = [
   "pecuaria",
   "campo-util",
   "energia-irrigacao",
+  "delta-t-clima",
 ];
 const TAB_LABELS = {
   "raio-x": "Raio-X 60s",
@@ -107,6 +113,7 @@ const TAB_LABELS = {
   pecuaria: "Pecuária",
   "campo-util": "Canivete Agronômico",
   "energia-irrigacao": "Energia & Irrigação",
+  "delta-t-clima": "Janela Delta-T 72h",
 };
 const MESES_SIGLA = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
@@ -3726,21 +3733,22 @@ function buildPanelPecuaria() {
   return el("section", { id: "panel-pecuaria" }, [form, resultBox]);
 }
 
+function makeDecInput(id, name, label, value = "", placeholder = "") {
+  return el("div", { className: "field" }, [
+    el("label", { for: id, text: label }),
+    el("input", {
+      id,
+      name,
+      type: "text",
+      inputmode: "decimal",
+      value,
+      placeholder,
+    }),
+  ]);
+}
+
 function buildPanelCampoUtil() {
   const resultBox = el("div", { className: "result-region", "aria-live": "polite" });
-
-  const makeDecInput = (id, name, label, value = "", placeholder = "") =>
-    el("div", { className: "field" }, [
-      el("label", { for: id, text: label }),
-      el("input", {
-        id,
-        name,
-        type: "text",
-        inputmode: "decimal",
-        value,
-        placeholder,
-      }),
-    ]);
 
   const calMetodoSelect = el("select", { id: "cu-cal-metodo", name: "cal_metodo" }, [
     el("option", { value: "saturacao_bases", text: "Saturação por bases (V1 → V2, IAC)" }),
@@ -4061,19 +4069,6 @@ function buildPanelCampoUtil() {
 function buildPanelEnergiaIrrigacao() {
   const resultBox = el("div", { className: "result-region", "aria-live": "polite" });
 
-  const makeDecInput = (id, name, label, value = "", placeholder = "") =>
-    el("div", { className: "field" }, [
-      el("label", { for: id, text: label }),
-      el("input", {
-        id,
-        name,
-        type: "text",
-        inputmode: "decimal",
-        value,
-        placeholder,
-      }),
-    ]);
-
   const makeCheck = (id, name, label, checked = false) =>
     el("label", { className: "checkbox-row", for: id }, [
       el("input", { id, name, type: "checkbox", checked }),
@@ -4333,6 +4328,241 @@ function buildPanelEnergiaIrrigacao() {
   return el("section", { id: "panel-energia-irrigacao" }, [form, resultBox]);
 }
 
+function buildPanelDeltaTClima() {
+  const DT_BADGE = {
+    ideal: { cls: "badge dt-badge-ideal", rowCls: "dt-row-ideal", label: "Ideal" },
+    atencao: { cls: "badge dt-badge-atencao", rowCls: "dt-row-atencao", label: "Atenção" },
+    evitar: { cls: "badge dt-badge-evitar", rowCls: "dt-row-evitar", label: "Evitar" },
+  };
+  const fmtBr = (v) => String(v ?? "").replace(".", ",");
+  const fmtHoraBr = (isoStr) => {
+    const raw = String(isoStr || "");
+    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(raw);
+    if (!m) return raw;
+    return `${m[3]}/${m[2]} ${m[4]}`;
+  };
+
+  let pickedMuni = appState.selectedMuni;
+  const resultBox = el("div", { id: "dt-result", "aria-live": "polite" });
+  const forecastBox = el("div", { id: "dt-forecast-result", "aria-live": "polite" });
+
+  const form = el("form", { className: "card mt-md", id: "form-delta-t-clima" }, [
+    el("h3", { text: "Janela Meteorológica de Pulverização — Delta-T (100% offline)" }),
+    el("p", {
+      className: "small-muted",
+      text:
+        "Informe temperatura, umidade relativa, vento e chuva para calcular o bulbo úmido " +
+        "(aproximação psicrométrica de Stull, 2011) e o Delta-T (T − Tw) segundo faixas " +
+        "operacionais educativas (Embrapa / FAO). Não recomenda defensivo, bico, pressão ou " +
+        "dose (Lei nº 14.785/2023).",
+    }),
+    el("div", { className: "dt-legend", "aria-label": "Legenda de classificação" }, [
+      el("span", { className: "badge dt-badge-ideal", text: "Ideal: ΔT 2–8 °C · Vento 3–10 km/h" }),
+      el("span", { className: "badge dt-badge-atencao", text: "Atenção: ΔT 8–10 °C · Vento <3 ou 10–15" }),
+      el("span", { className: "badge dt-badge-evitar", text: "Evitar: ΔT <2 ou >10 · Vento >15 · Chuva ≥0,10 mm/h" }),
+    ]),
+    el("div", { className: "form-grid mt-md" }, [
+      makeDecInput("dt-temp", "temperatura_c", "Temperatura do ar (°C)", "24,00", "Ex.: 24,00 (-20 a 60)"),
+      makeDecInput(
+        "dt-rh",
+        "umidade_relativa_pct",
+        "Umidade relativa (%)",
+        "55,00",
+        "Ex.: 55,00 (1 a 100)",
+      ),
+      makeDecInput("dt-vento", "vento_kmh", "Velocidade do vento (km/h)", "6,00", "Ex.: 6,00 (0 a 150)"),
+      makeDecInput(
+        "dt-chuva",
+        "precipitacao_mm_h",
+        "Precipitação (mm/h)",
+        "0,00",
+        "Ex.: 0,00 (0 a 500)",
+      ),
+    ]),
+    el("div", { className: "btn-row mt-md" }, [
+      el("button", { type: "submit", className: "btn btn-primary", text: "Calcular Delta-T (offline)" }),
+    ]),
+  ]);
+
+  const muniPicker = makeMuniPicker("dt-muni", pickedMuni, (m) => {
+    pickedMuni = m;
+    appState.selectedMuni = m;
+  });
+
+  const btnForecast = el("button", {
+    type: "button",
+    className: "btn btn-secondary",
+    id: "btn-dt-forecast",
+    text: "Consultar previsão 72h (centróide IBGE)",
+  });
+
+  const onlineCard = el("div", { className: "card mt-md", id: "dt-online-card" }, [
+    el("h3", { text: "Previsão 72h no centróide municipal IBGE (opcional)" }),
+    el("p", {
+      className: "small-muted",
+      text:
+        "Ao clicar no botão abaixo, o navegador consulta a API pública Open-Meteo usando " +
+        "apenas o centróide público do município IBGE selecionado (sem GPS do navegador e sem " +
+        "coordenadas privadas da lavoura). Cache temporário de 30 min no aparelho.",
+    }),
+    muniPicker,
+    el("div", { className: "btn-row mt-md" }, [btnForecast]),
+    forecastBox,
+  ]);
+
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    clear(resultBox);
+    try {
+      const piiErr = guardFormTextInputs(form);
+      if (piiErr) return showPiiError(resultBox, piiErr);
+      const fd = new FormData(form);
+      const valOrNull = (key) => {
+        const raw = String(fd.get(key) ?? "").trim();
+        return raw || null;
+      };
+      const payload = {
+        temperatura_c: valOrNull("temperatura_c"),
+        umidade_relativa_pct: valOrNull("umidade_relativa_pct"),
+        vento_kmh: valOrNull("vento_kmh"),
+        precipitacao_mm_h: valOrNull("precipitacao_mm_h") ?? "0",
+        code_muni: pickedMuni ? String(pickedMuni.code_muni) : null,
+      };
+      const res = calcularDeltaTClima(payload, appState.params, appState.version);
+      const meta = DT_BADGE[res.classificacao] || DT_BADGE.atencao;
+      const card = el("div", { className: "result-card mt-md" }, [
+        el("div", { className: "result-header" }, [
+          el("h3", { text: "Resultado — Leitura manual (offline)" }),
+          el("span", { className: meta.cls, text: `${meta.label} · Base ${res.versao_parametros}` }),
+        ]),
+        el("div", { className: "kpi-grid mt-sm" }, [
+          makeKpi(
+            "Classificação educativa",
+            meta.label,
+            res.fora_faixa_stull ? "Fora da faixa ótima de Stull (2011)" : "Embrapa / FAO (provisório)",
+            res.classificacao === "ideal",
+          ),
+          makeKpi("Delta-T (T − Tw)", `${fmtBr(res.delta_t_c)} °C`, `Bulbo úmido (Tw): ${fmtBr(res.temperatura_bulbo_umido_c)} °C`),
+          makeKpi("Temperatura / Umidade", `${fmtBr(res.temperatura_c)} °C`, `RH ${fmtBr(res.umidade_relativa_pct)}%`),
+          makeKpi("Vento / Chuva", `${fmtBr(res.vento_kmh)} km/h`, `Chuva ${fmtBr(res.precipitacao_mm_h)} mm/h`),
+        ]),
+        el("h4", { className: "mt-md", text: "Motivos da classificação" }),
+        el(
+          "ul",
+          { className: "mt-sm" },
+          res.motivos.map((m) => el("li", { text: m })),
+        ),
+        el("p", { className: "small-muted mt-sm", text: `Referência psicrométrica: ${res.referencia_stull}` }),
+      ]);
+      const alertsEl = makeAlertsList(res.alertas);
+      if (alertsEl) card.appendChild(alertsEl);
+      card.appendChild(el("p", { className: "small-muted mt-sm", text: res.aviso_legal }));
+      const cits = makeCitationsBlock(res.citacoes);
+      if (cits) card.appendChild(cits);
+      resultBox.appendChild(card);
+    } catch (err) {
+      const msg = String(err?.message || err);
+      if (/privacidade|não é permitido|detectad[oa]s?|CPF|CNPJ|CAR|CCIR|NIRF|CIB|CAF|DAP|coordenadas|defensivo|receitu/i.test(msg)) {
+        showPiiError(resultBox, msg);
+      } else {
+        resultBox.appendChild(
+          el("div", { className: "alert-box is-warning", role: "alert" }, [
+            el("strong", { text: "Verifique os dados informados: " }),
+            msg,
+          ]),
+        );
+      }
+    }
+  });
+
+  btnForecast.addEventListener("click", async () => {
+    clear(forecastBox);
+    if (!pickedMuni) {
+      forecastBox.appendChild(
+        el("div", { className: "alert-box is-warning mt-sm", role: "alert" }, [
+          "Selecione um município IBGE acima antes de consultar a previsão 72h.",
+        ]),
+      );
+      return;
+    }
+    btnForecast.disabled = true;
+    const origText = btnForecast.textContent;
+    btnForecast.textContent = "Consultando Open-Meteo…";
+    try {
+      const out = await fetchOpenMeteoDeltaT72h(pickedMuni, appState.params, appState.version);
+      const serie = out.serie;
+      const cacheLabel = out.from_cache ? "Cache local (30 min)" : "Open-Meteo ao vivo";
+      const summary = el("div", { className: "result-card mt-md" }, [
+        el("div", { className: "result-header" }, [
+          el("h4", { text: `Previsão ${serie.total_horas}h — ${out.municipio_nome}/${out.municipio_uf} (${out.code_muni})` }),
+          el("span", { className: "badge badge-info", text: cacheLabel }),
+        ]),
+        el("div", { className: "kpi-grid mt-sm" }, [
+          makeKpi("Horas em Ideal", `${serie.horas_ideais} h`, `de ${serie.total_horas} h analisadas`, true),
+          makeKpi("Horas em Atenção", `${serie.horas_atencao} h`, "Exige cuidado redobrado"),
+          makeKpi("Horas em Evitar", `${serie.horas_evitar} h`, "Risco de deriva, evaporação ou chuva"),
+        ]),
+        el("p", { className: "mt-sm" }, [
+          el("strong", { text: "Melhor janela consecutiva Ideal: " }),
+          serie.melhor_janela_resumo,
+        ]),
+      ]);
+
+      const tbody = el("tbody");
+      for (const h of serie.horas) {
+        const meta = DT_BADGE[h.classificacao] || DT_BADGE.atencao;
+        tbody.appendChild(
+          el("tr", { className: meta.rowCls }, [
+            el("td", { text: fmtHoraBr(h.time) }),
+            el("td", {}, [el("span", { className: meta.cls, text: meta.label })]),
+            el("td", { text: `${fmtBr(h.delta_t_c)} °C` }),
+            el("td", { text: `${fmtBr(h.temperatura_c)} °C` }),
+            el("td", { text: `${fmtBr(h.umidade_relativa_pct)}%` }),
+            el("td", { text: `${fmtBr(h.vento_kmh)} km/h` }),
+            el("td", { text: `${fmtBr(h.precipitacao_mm_h)} mm/h` }),
+            el("td", { className: "small-muted", text: h.motivos.join("; ") }),
+          ]),
+        );
+      }
+      summary.appendChild(
+        el("div", { className: "table-wrap mt-sm" }, [
+          el("table", { className: "data-table" }, [
+            el("thead", {}, [
+              el("tr", {}, [
+                el("th", { text: "Horário (BRT)" }),
+                el("th", { text: "Status" }),
+                el("th", { text: "Delta-T" }),
+                el("th", { text: "Temp." }),
+                el("th", { text: "Umidade" }),
+                el("th", { text: "Vento" }),
+                el("th", { text: "Chuva" }),
+                el("th", { text: "Motivos" }),
+              ]),
+            ]),
+            tbody,
+          ]),
+        ]),
+      );
+      const alertsEl = makeAlertsList(serie.alertas);
+      if (alertsEl) summary.appendChild(alertsEl);
+      summary.appendChild(el("p", { className: "small-muted mt-sm", text: AVISO_LEGAL_DELTA_T_CLIMA }));
+      forecastBox.appendChild(summary);
+    } catch (err) {
+      forecastBox.appendChild(
+        el("div", { className: "alert-box is-warning mt-sm", role: "alert" }, [
+          el("strong", { text: "Previsão online indisponível: " }),
+          `${String(err?.message || err)} Use normalmente a calculadora manual offline acima.`,
+        ]),
+      );
+    } finally {
+      btnForecast.disabled = false;
+      btnForecast.textContent = origText;
+    }
+  });
+
+  return el("section", { id: "panel-delta-t-clima" }, [form, resultBox, onlineCard]);
+}
+
 function switchTab(tabId) {
   const target = VALID_TABS.includes(tabId) ? tabId : "raio-x";
   appState.activeTab = target;
@@ -4362,6 +4592,7 @@ function switchTab(tabId) {
   else if (target === "pecuaria") host.appendChild(buildPanelPecuaria());
   else if (target === "campo-util") host.appendChild(buildPanelCampoUtil());
   else if (target === "energia-irrigacao") host.appendChild(buildPanelEnergiaIrrigacao());
+  else if (target === "delta-t-clima") host.appendChild(buildPanelDeltaTClima());
 }
 
 function syncTrackButtons() {

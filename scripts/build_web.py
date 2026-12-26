@@ -693,6 +693,42 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
             ),
         ),
     ),
+    RouteSpec(
+        slug="delta-t-clima",
+        short_title="Janela de Pulverização 72h (Delta-T)",
+        category="Manejo & Clima",
+        title="Janela Meteorológica de Pulverização 72h (Delta-T / Stull 2011) — campo-br",
+        description=(
+            "Calcule o Delta-T (temperatura seca menos bulbo úmido, aproximação de Stull 2011) "
+            "offline ou consulte a previsão horária 72h no centróide municipal IBGE (Open-Meteo) "
+            "com limiares educativos Embrapa/FAO e alerta de vento/chuva."
+        ),
+        hero_title="Janela Meteorológica de Pulverização 72h: Delta-T (Stull 2011)",
+        hero_description=(
+            "Avalie Delta-T, vento e chuva com faixas educativas Embrapa/FAO 100% offline "
+            "ou consulte sob demanda a previsão 72h no centróide IBGE — sem GPS privado e "
+            "sem recomendação de defensivos."
+        ),
+        pills=("Delta-T (Stull 2011)", "Previsão 72h IBGE", "Offline-first"),
+        legal_summary=(
+            "Lei nº 14.785/2023 (Receita Agronômica obrigatória); referenciais educativos "
+            "Embrapa / FAO; aproximação psicrométrica de Stull (2011), "
+            "J. Appl. Meteor. Climatol., 50(11), 2267-2269."
+        ),
+        faqs=(
+            (
+                "A previsão 72h substitui estação meteorológica na lavoura?",
+                "Não. A consulta opcional ao Open-Meteo usa o centróide público municipal do "
+                "IBGE, que serve apenas para planejamento preliminar. Antes de aplicar, meça "
+                "temperatura, umidade e vento no local da lavoura.",
+            ),
+            (
+                "O campo-br recomenda defensivos, bicos ou doses?",
+                "Não. Conforme a Lei nº 14.785/2023, toda recomendação e aplicação de defensivos "
+                "exige Receita Agronômica emitida por engenheiro agrônomo habilitado.",
+            ),
+        ),
+    ),
 )
 
 
@@ -774,13 +810,13 @@ def _generate_og_images() -> list[Path]:
         slug="home",
         title="campo-br — Calculadoras do Produtor Rural",
         subtitle=(
-            "19 calculadoras offline e sem cadastro: Raio-X 60s, ZARC, FUNRURAL 2027, LC 214, "
+            "20 calculadoras offline e sem cadastro: Raio-X 60s, ZARC, FUNRURAL 2027, LC 214, "
             "Plano Safra, Terra/ITR, IRPF/LCDPR, .ics, Segurado Especial, Trabalho Rural, "
             "PNAE/PAA, PGPM/PGPAF, Contratos, PF vs. PJ, MCR 2-6-4, Grãos, Pecuária, "
-            "Campo Util e Energia."
+            "Campo Util, Energia e Delta-T 72h."
         ),
         category="Ecossistema Aberto BR · v0.5.0",
-        pills=("19 Calculadoras", "5.573 Municípios", "ZARC & PNCP SHA-256"),
+        pills=("20 Calculadoras", "5.573 Municípios", "ZARC & PNCP SHA-256"),
         brand_name="campo-br",
         accent_hex=ACCENT_HEX,
         accent_soft_hex=ACCENT_SOFT_HEX,

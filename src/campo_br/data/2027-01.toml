@@ -688,3 +688,34 @@ descricao = "Estados da região Sul e estados de SP, RJ e ES."
 grupo_a_pct = "70.00"
 grupo_b_pct = "60.00"
 
+[delta_t_clima]
+delta_t_ideal_min_c = "2.00"
+delta_t_ideal_max_c = "8.00"
+delta_t_atencao_max_c = "10.00"
+vento_ideal_min_kmh = "3.00"
+vento_ideal_max_kmh = "10.00"
+vento_atencao_max_kmh = "15.00"
+chuva_limiar_evitar_mm_h = "0.10"
+horizonte_horas_padrao = 72
+cache_ttl_segundos = 1800
+stull_temp_min_c = "-20.00"
+stull_temp_max_c = "50.00"
+stull_rh_min_pct = "5.00"
+stull_rh_max_pct = "99.00"
+stull_c1 = "0.151977"
+stull_c2 = "8.313659"
+stull_c3 = "1.676331"
+stull_c4 = "0.00391838"
+stull_c5 = "0.023101"
+stull_c6 = "4.686035"
+stull_rh_exp = "1.5"
+url_open_meteo = "https://open-meteo.com/en/docs"
+url_embrapa = "https://www.embrapa.br/"
+url_lei_14785 = "https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2023/lei/l14785.htm"
+referencia_stull = "Stull, R. (2011). Wet-Bulb Temperature from Relative Humidity and Air Temperature. Journal of Applied Meteorology and Climatology, 50(11), 2267-2269."
+nota_limiares = "Limiares operacionais educativos (Embrapa / FAO): Ideal = Delta-T de 2,00 a 8,00 °C, vento de 3,00 a 10,00 km/h e chuva < 0,10 mm/h; Atenção = fora do ideal sem violar limites críticos (8,00 < Delta-T <= 10,00 °C, vento < 3,00 km/h ou 10,00 < vento <= 15,00 km/h); Evitar = Delta-T < 2,00 °C, Delta-T > 10,00 °C, vento > 15,00 km/h ou chuva >= 0,10 mm/h."
+nota_validade_stull = "Aproximação psicrométrica empírica de Stull (2011) válida com boa precisão para temperatura entre -20 °C e 50 °C e umidade relativa entre 5% e 99% (ao nível médio do mar). Fora dessa faixa é exibido alerta educativo."
+provisional = true
+legal_basis = "Lei nº 14.785/2023 (Receita Agronômica obrigatória; uso educativo sem recomendação de defensivo, bico ou dose); referenciais técnicos Embrapa / FAO de tecnologia de aplicação; aproximação psicrométrica de Stull (2011), J. Appl. Meteor. Climatol., 50, 2267-2269"
+
+

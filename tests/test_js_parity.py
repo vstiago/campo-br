@@ -19,6 +19,7 @@ from campo_br.models.calendario_campo import CalendarioCampoInput
 from campo_br.models.campo_util import CampoUtilInput
 from campo_br.models.contratos_agrarios import ContratoAgrarioInput
 from campo_br.models.credito_safra import CreditoSafraInput
+from campo_br.models.delta_t_clima import DeltaTClimaInput, DeltaTHoraInput
 from campo_br.models.energia_irrigacao import EnergiaIrrigacaoInput
 from campo_br.models.funrural import FunruralInput
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput
@@ -39,6 +40,7 @@ from campo_br.rules.calendario_campo import gerar_calendario_campo
 from campo_br.rules.campo_util import calcular_campo_util
 from campo_br.rules.contratos_agrarios import analisar_contrato_agrario
 from campo_br.rules.credito_safra import calcular_credito_safra
+from campo_br.rules.delta_t_clima import calcular_delta_t_clima, classificar_serie_delta_t
 from campo_br.rules.energia_irrigacao import calcular_energia_irrigacao
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
@@ -3223,6 +3225,236 @@ def test_energia_irrigacao_js_strict_validation() -> None:
         for (const [name, inp] of payload.cases) {
           try {
             calcularEnergiaIrrigacao(inp, params);
+            out[name] = { rejected: false };
+          } catch {
+            out[name] = { rejected: true };
+          }
+        }
+        console.log(JSON.stringify(out));
+        """,
+        {"cases": invalid_cases},
+    )
+    for name, _ in invalid_cases:
+        assert results[name]["rejected"] is True, f"JS deveria ter rejeitado '{name}'"
+
+
+# ---------------------------------------------------------------------------
+# 20. delta-t-clima
+# ---------------------------------------------------------------------------
+def test_parity_delta_t_clima_full_output() -> None:
+    cases: list[dict[str, Any]] = [
+        {
+            "temperatura_c": "25",
+            "umidade_relativa_pct": "60",
+            "vento_kmh": "6",
+            "competencia": "2026-12",
+        },
+        {
+            "temperatura_c": "15",
+            "umidade_relativa_pct": "82.49",
+            "vento_kmh": "6",
+            "competencia": "2026-12",
+        },
+        {
+            "temperatura_c": "15",
+            "umidade_relativa_pct": "82.40",
+            "vento_kmh": "6",
+            "competencia": "2026-12",
+        },
+        {
+            "temperatura_c": "15",
+            "umidade_relativa_pct": "29.65",
+            "vento_kmh": "6",
+            "competencia": "2026-12",
+        },
+        {
+            "temperatura_c": "15",
+            "umidade_relativa_pct": "29.57",
+            "vento_kmh": "6",
+            "competencia": "2026-12",
+        },
+        {
+            "temperatura_c": "15",
+            "umidade_relativa_pct": "15.43",
+            "vento_kmh": "6",
+            "competencia": "2026-12",
+        },
+        {
+            "temperatura_c": "15",
+            "umidade_relativa_pct": "15.36",
+            "vento_kmh": "6",
+            "competencia": "2026-12",
+        },
+        {
+            "temperatura_c": "25",
+            "umidade_relativa_pct": "60",
+            "vento_kmh": "2.99",
+            "competencia": "2026-12",
+        },
+        {
+            "temperatura_c": "25",
+            "umidade_relativa_pct": "60",
+            "vento_kmh": "3.00",
+            "competencia": "2026-12",
+        },
+        {
+            "temperatura_c": "25",
+            "umidade_relativa_pct": "60",
+            "vento_kmh": "10.00",
+            "competencia": "2026-12",
+        },
+        {
+            "temperatura_c": "25",
+            "umidade_relativa_pct": "60",
+            "vento_kmh": "10.01",
+            "competencia": "2026-12",
+        },
+        {
+            "temperatura_c": "25",
+            "umidade_relativa_pct": "60",
+            "vento_kmh": "15.00",
+            "competencia": "2026-12",
+        },
+        {
+            "temperatura_c": "25",
+            "umidade_relativa_pct": "60",
+            "vento_kmh": "15.01",
+            "competencia": "2026-12",
+        },
+        {
+            "temperatura_c": "25",
+            "umidade_relativa_pct": "60",
+            "vento_kmh": "6",
+            "precipitacao_mm_h": "0.09",
+            "competencia": "2026-12",
+        },
+        {
+            "temperatura_c": "25",
+            "umidade_relativa_pct": "60",
+            "vento_kmh": "6",
+            "precipitacao_mm_h": "0.10",
+            "competencia": "2026-12",
+        },
+        {
+            "temperatura_c": "-20",
+            "umidade_relativa_pct": "99",
+            "vento_kmh": "6",
+            "competencia": "2027-01",
+        },
+        {
+            "temperatura_c": "25",
+            "umidade_relativa_pct": "100",
+            "vento_kmh": "6",
+            "competencia": "2027-01",
+        },
+        {
+            "temperatura_c": "55",
+            "umidade_relativa_pct": "30",
+            "vento_kmh": "6",
+            "competencia": "2027-01",
+        },
+        {
+            "temperatura_c": "20",
+            "umidade_relativa_pct": "2",
+            "vento_kmh": "20",
+            "competencia": "2027-01",
+        },
+        {
+            "temperatura_c": "24,50",
+            "umidade_relativa_pct": "55,00",
+            "vento_kmh": "7,50",
+            "precipitacao_mm_h": "0,00",
+            "competencia": "2026-12",
+        },
+    ]
+    js_outputs = _run_node(
+        """
+        import fs from "node:fs";
+        import { calcularDeltaTClima } from "./web/js/delta-t-clima.js";
+        const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+        const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+        console.log(JSON.stringify(payload.cases.map((c) => calcularDeltaTClima(c, params))));
+        """,
+        {"cases": cases},
+    )
+    for case, js_out in zip(cases, js_outputs, strict=True):
+        py_out = calcular_delta_t_clima(DeltaTClimaInput.model_validate(case)).model_dump(
+            mode="json"
+        )
+        assert js_out == py_out
+
+
+def test_parity_delta_t_clima_serie() -> None:
+    pontos = [
+        {
+            "time": "2026-12-26T05:00",
+            "temperature_2m": "22",
+            "relative_humidity_2m": "65",
+            "wind_speed_10m": "5",
+            "precipitation": "0",
+        },
+        {
+            "time": "2026-12-26T06:00",
+            "temperature_2m": "24",
+            "relative_humidity_2m": "58",
+            "wind_speed_10m": "6",
+            "precipitation": "0",
+        },
+        {
+            "time": "2026-12-26T07:00",
+            "temperature_2m": "30",
+            "relative_humidity_2m": "35",
+            "wind_speed_10m": "12",
+            "precipitation": "0",
+        },
+        {
+            "time": "2026-12-26T08:00",
+            "temperature_2m": "25",
+            "relative_humidity_2m": "60",
+            "wind_speed_10m": "6",
+            "precipitation": "0.10",
+        },
+    ]
+    js_out = _run_node(
+        """
+        import fs from "node:fs";
+        import { classificarSerieDeltaT } from "./web/js/delta-t-clima.js";
+        const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+        const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+        console.log(JSON.stringify(classificarSerieDeltaT(payload.pontos, params, "2026-12")));
+        """,
+        {"pontos": pontos},
+    )
+    py_out = classificar_serie_delta_t(
+        [DeltaTHoraInput.model_validate(pt) for pt in pontos],
+        params_version="2026-12",
+    ).model_dump(mode="json")
+    assert js_out == py_out
+
+
+def test_delta_t_clima_js_strict_validation() -> None:
+    base: dict[str, Any] = {"temperatura_c": "25", "umidade_relativa_pct": "60", "vento_kmh": "6"}
+    invalid_cases: list[tuple[str, dict[str, Any]]] = [
+        ("float_temp", {**base, "temperatura_c": 25.5}),
+        ("bool_rh", {**base, "umidade_relativa_pct": True}),
+        ("extra", {**base, "extra": "x"}),
+        ("lat", {**base, "lat": "-12.54"}),
+        ("lon", {**base, "lon": "-55.72"}),
+        ("latitude", {**base, "latitude": "-12.54"}),
+        ("longitude", {**base, "longitude": "-55.72"}),
+        ("defensivo", {**base, "defensivo": "herbicida"}),
+        ("receituario_agronomico", {**base, "receituario_agronomico": "123"}),
+    ]
+    results = _run_node(
+        """
+        import fs from "node:fs";
+        import { calcularDeltaTClima } from "./web/js/delta-t-clima.js";
+        const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+        const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+        const out = {};
+        for (const [name, inp] of payload.cases) {
+          try {
+            calcularDeltaTClima(inp, params);
             out[name] = { rejected: false };
           } catch {
             out[name] = { rejected: true };

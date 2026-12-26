@@ -729,6 +729,55 @@ class EnergiaIrrigacaoParams(StrictOutputModel):
     legal_basis: str = Field(min_length=1)
 
 
+class DeltaTClimaParams(StrictOutputModel):
+    """Parâmetros psicrométricos (Stull 2011) e limiares educativos Delta-T (Embrapa/FAO)."""
+
+    delta_t_ideal_min_c: StrictDecimal = Field(ge=0)
+    delta_t_ideal_max_c: StrictDecimal = Field(gt=0)
+    delta_t_atencao_max_c: StrictDecimal = Field(gt=0)
+    vento_ideal_min_kmh: StrictDecimal = Field(ge=0)
+    vento_ideal_max_kmh: StrictDecimal = Field(gt=0)
+    vento_atencao_max_kmh: StrictDecimal = Field(gt=0)
+    chuva_limiar_evitar_mm_h: StrictDecimal = Field(gt=0)
+    horizonte_horas_padrao: int = Field(ge=1, le=168)
+    cache_ttl_segundos: int = Field(ge=60, le=86400)
+    stull_temp_min_c: StrictDecimal
+    stull_temp_max_c: StrictDecimal
+    stull_rh_min_pct: StrictDecimal = Field(gt=0, lt=100)
+    stull_rh_max_pct: StrictDecimal = Field(gt=0, le=100)
+    stull_c1: StrictDecimal = Field(gt=0)
+    stull_c2: StrictDecimal = Field(gt=0)
+    stull_c3: StrictDecimal = Field(gt=0)
+    stull_c4: StrictDecimal = Field(gt=0)
+    stull_c5: StrictDecimal = Field(gt=0)
+    stull_c6: StrictDecimal = Field(gt=0)
+    stull_rh_exp: StrictDecimal = Field(gt=0)
+    url_open_meteo: str = Field(min_length=1)
+    url_embrapa: str = Field(min_length=1)
+    url_lei_14785: str = Field(min_length=1)
+    referencia_stull: str = Field(min_length=1)
+    nota_limiares: str = Field(min_length=1)
+    nota_validade_stull: str = Field(min_length=1)
+    provisional: bool
+    legal_basis: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _validate_ordering(self) -> DeltaTClimaParams:
+        if not (self.delta_t_ideal_min_c < self.delta_t_ideal_max_c < self.delta_t_atencao_max_c):
+            raise ValueError(
+                "Limiares Delta-T devem respeitar ideal_min < ideal_max < atencao_max."
+            )
+        if not (self.vento_ideal_min_kmh < self.vento_ideal_max_kmh < self.vento_atencao_max_kmh):
+            raise ValueError(
+                "Limiares de vento devem respeitar ideal_min < ideal_max < atencao_max."
+            )
+        if not (self.stull_temp_min_c < self.stull_temp_max_c):
+            raise ValueError("Faixa de temperatura de Stull (2011) inválida.")
+        if not (self.stull_rh_min_pct < self.stull_rh_max_pct):
+            raise ValueError("Faixa de umidade relativa de Stull (2011) inválida.")
+        return self
+
+
 class StatutoryParams(StrictOutputModel):
     """Conjunto completo e imutável de parâmetros normativos de uma versão."""
 
@@ -753,6 +802,7 @@ class StatutoryParams(StrictOutputModel):
     pecuaria: PecuariaParams
     campo_util: CampoUtilParams
     energia_irrigacao: EnergiaIrrigacaoParams
+    delta_t_clima: DeltaTClimaParams
 
 
 class PgpaFMeta(StrictOutputModel):
@@ -950,6 +1000,7 @@ __all__ = [
     "CampoUtilParams",
     "CodigoFlorestalParams",
     "ContratosAgrariosParams",
+    "DeltaTClimaParams",
     "EnergiaDescontoRegiaoParams",
     "EnergiaDescontosParams",
     "EnergiaIrrigacaoParams",

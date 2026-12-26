@@ -932,3 +932,81 @@ tr:last-child td {
   gap: 0.45rem;
   margin-top: 0.6rem;
 }
+
+/* Janela Meteorológica Delta-T (cor + rótulo textual explícito para daltonismo) */
+.dt-badge-ideal {
+  background: #e6f4ea;
+  border-color: #81c995;
+  color: #135327;
+}
+
+.dt-badge-atencao {
+  background: #fef4e2;
+  border-color: #f0d39d;
+  color: #7a4200;
+}
+
+.dt-badge-evitar {
+  background: #fcecec;
+  border-color: #e5b7b7;
+  color: #8a1c1c;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .dt-badge-ideal {
+    background: #143620;
+    border-color: #2f7a49;
+    color: #b7ebc6;
+  }
+
+  :root:not([data-theme="light"]) .dt-badge-atencao {
+    background: #3d2a0d;
+    border-color: #966418;
+    color: #fbdca2;
+  }
+
+  :root:not([data-theme="light"]) .dt-badge-evitar {
+    background: #3f1818;
+    border-color: #9f3535;
+    color: #f7c2c2;
+  }
+}
+
+:root[data-theme="dark"] .dt-badge-ideal {
+  background: #143620;
+  border-color: #2f7a49;
+  color: #b7ebc6;
+}
+
+:root[data-theme="dark"] .dt-badge-atencao {
+  background: #3d2a0d;
+  border-color: #966418;
+  color: #fbdca2;
+}
+
+:root[data-theme="dark"] .dt-badge-evitar {
+  background: #3f1818;
+  border-color: #9f3535;
+  color: #f7c2c2;
+}
+
+.dt-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.5rem;
+}
+
+.dt-row-ideal td:first-child {
+  border-left: 4px solid #1e7e3e;
+}
+
+.dt-row-atencao td:first-child {
+  border-left: 4px solid #b86e00;
+}
+
+.dt-row-evitar td:first-child {
+  border-left: 4px solid #b52a2a;
+}
+

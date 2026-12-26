@@ -33,6 +33,11 @@ from campo_br.models.calendario_campo import CalendarioCampoInput, CalendarioCam
 from campo_br.models.campo_util import CampoUtilInput, CampoUtilResult
 from campo_br.models.contratos_agrarios import ContratoAgrarioInput, ContratoAgrarioResult
 from campo_br.models.credito_safra import CreditoSafraInput, CreditoSafraResult
+from campo_br.models.delta_t_clima import (
+    DeltaTClimaInput,
+    DeltaTClimaResult,
+    DeltaTOnlineResponse,
+)
 from campo_br.models.energia_irrigacao import EnergiaIrrigacaoInput, EnergiaIrrigacaoResult
 from campo_br.models.funrural import FunruralInput, FunruralResult
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput, IrpfLcdprResult
@@ -56,6 +61,10 @@ from campo_br.rules.calendario_campo import gerar_calendario_campo
 from campo_br.rules.campo_util import calcular_campo_util
 from campo_br.rules.contratos_agrarios import analisar_contrato_agrario
 from campo_br.rules.credito_safra import calcular_credito_safra
+from campo_br.rules.delta_t_clima import (
+    calcular_delta_t_clima,
+    consultar_previsao_delta_t_online,
+)
 from campo_br.rules.energia_irrigacao import calcular_energia_irrigacao
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
@@ -2845,6 +2854,162 @@ def cmd_energia_irrigacao(
             _emit_json(res)
         else:
             _render_energia_irrigacao(res)
+
+    _run_safe(_exec)
+
+
+def _render_delta_t_clima(res: DeltaTClimaResult) -> None:
+    click.echo("=== Janela Meteorológica de Pulverização — Delta-T (Stull 2011) ===")
+    prov_label = "sim" if res.provisional else "não"
+    click.echo(f"Versão normativa: {res.versao_parametros} (provisório: {prov_label})")
+    if res.municipio_nome and res.municipio_uf and res.code_muni is not None:
+        click.echo(
+            f"Município (contexto IBGE): {res.municipio_nome}/{res.municipio_uf} ({res.code_muni})"
+        )
+    click.echo(f"Temperatura do ar (T): {_fmt_dec_br(res.temperatura_c)} °C")
+    click.echo(f"Umidade relativa (RH): {_fmt_dec_br(res.umidade_relativa_pct)} %")
+    click.echo(f"Bulbo úmido (Tw, Stull 2011): {_fmt_dec_br(res.temperatura_bulbo_umido_c)} °C")
+    click.echo(f"Delta-T (T - Tw): {_fmt_dec_br(res.delta_t_c)} °C")
+    click.echo(f"Vento: {_fmt_dec_br(res.vento_kmh)} km/h")
+    click.echo(f"Precipitação: {_fmt_dec_br(res.precipitacao_mm_h)} mm/h")
+    click.echo(
+        f"Classificação educativa: [{res.rotulo_classificacao.upper()}] ({res.classificacao})"
+    )
+    click.echo("Motivos:")
+    for motivo in res.motivos:
+        click.echo(f"  - {motivo}")
+    if res.alertas:
+        click.echo("Alertas:")
+        for alerta in res.alertas:
+            click.echo(f"  ! {alerta}")
+    click.echo(f"Referência psicrométrica: {res.referencia_stull}")
+    click.echo(f"Aviso legal: {res.aviso_legal}")
+
+
+def _render_delta_t_online(resp: DeltaTOnlineResponse) -> None:
+    click.echo("=== Janela Meteorológica de Pulverização 72h — Centróide Municipal IBGE ===")
+    click.echo(f"Município IBGE: {resp.municipio_nome}/{resp.municipio_uf} ({resp.code_muni})")
+    click.echo(f"Fonte: {resp.fonte}")
+    click.echo(f"Status: {resp.status}")
+    click.echo(f"Resumo: {resp.mensagem}")
+    if resp.serie is not None:
+        serie = resp.serie
+        click.echo(f"Melhor janela consecutiva Ideal: {serie.melhor_janela_resumo}")
+        click.echo(
+            f"Totais: {serie.horas_ideais}h Ideal | {serie.horas_atencao}h Atenção | "
+            f"{serie.horas_evitar}h Evitar (total {serie.total_horas}h)"
+        )
+        click.echo("Primeiras horas da série:")
+        for h in serie.horas[:12]:
+            click.echo(
+                f"  {h.time} | [{h.rotulo_classificacao}] "
+                f"Delta-T {_fmt_dec_br(h.delta_t_c)} °C | "
+                f"T {_fmt_dec_br(h.temperatura_c)} °C | "
+                f"RH {_fmt_dec_br(h.umidade_relativa_pct)}% | "
+                f"Vento {_fmt_dec_br(h.vento_kmh)} km/h | "
+                f"Chuva {_fmt_dec_br(h.precipitacao_mm_h)} mm/h"
+            )
+        if len(serie.horas) > 12:
+            click.echo(f"  ... ({len(serie.horas) - 12} horas adicionais disponíveis via --json)")
+        for alerta in serie.alertas:
+            click.echo(f"  ! {alerta}")
+    click.echo(f"Aviso legal: {resp.aviso_legal}")
+
+
+@main.command(
+    "delta-t-clima",
+    help=(
+        "Janela meteorológica de pulverização (Delta-T de Stull 2011; Embrapa/FAO). "
+        "Offline manual por padrão; opcionalmente consulta previsão 72h "
+        "no centróide IBGE (--online)."
+    ),
+)
+@click.option(
+    "--temperatura",
+    default=None,
+    type=str,
+    help="Temperatura do ar em °C (-20 a 60). Obrigatória no modo manual offline.",
+)
+@click.option(
+    "--umidade",
+    default=None,
+    type=str,
+    help="Umidade relativa do ar em % (1 a 100). Obrigatória no modo manual offline.",
+)
+@click.option(
+    "--vento",
+    default=None,
+    type=str,
+    help="Velocidade do vento em km/h (0 a 150). Obrigatória no modo manual offline.",
+)
+@click.option(
+    "--chuva",
+    default="0",
+    type=str,
+    show_default=True,
+    help="Precipitação prevista ou observada em mm/h (0 a 500).",
+)
+@click.option(
+    "--codigo-ibge",
+    default=None,
+    type=str,
+    help="Código IBGE municipal de 7 dígitos (obrigatório com --online).",
+)
+@click.option(
+    "--online",
+    is_flag=True,
+    help="Consulta previsão 72h no Open-Meteo usando apenas o centróide público IBGE.",
+)
+@click.option(
+    "--competencia",
+    default=None,
+    type=click.Choice(["2026-12", "2027-01"]),
+)
+@click.option("--json", "as_json", is_flag=True, help="Emite saída JSON exata.")
+def cmd_delta_t_clima(
+    temperatura: str | None,
+    umidade: str | None,
+    vento: str | None,
+    chuva: str,
+    codigo_ibge: str | None,
+    online: bool,
+    competencia: str | None,
+    as_json: bool,
+) -> None:
+    def _exec() -> None:
+        if online:
+            if not codigo_ibge:
+                raise click.UsageError(
+                    "No modo --online, informe --codigo-ibge com 7 dígitos (centróide municipal)."
+                )
+            if detect_pii_in_string(codigo_ibge):
+                raise ValueError("Entrada rejeitada pela política Zero-PII.")
+            resp = consultar_previsao_delta_t_online(codigo_ibge, competencia=competencia)
+            if as_json:
+                _emit_json(resp)
+            else:
+                _render_delta_t_online(resp)
+            return
+
+        if temperatura is None or umidade is None or vento is None:
+            raise click.UsageError(
+                "No modo manual offline, informe --temperatura, --umidade e --vento "
+                "(ou use --online --codigo-ibge <7 dígitos>)."
+            )
+        raw: dict[str, Any] = {
+            "temperatura_c": temperatura,
+            "umidade_relativa_pct": umidade,
+            "vento_kmh": vento,
+            "precipitacao_mm_h": chuva,
+            "code_muni": codigo_ibge,
+            "competencia": competencia,
+        }
+        payload = DeltaTClimaInput.model_validate(raw)
+        res = calcular_delta_t_clima(payload, data_referencia=competencia)
+        if as_json:
+            _emit_json(res)
+        else:
+            _render_delta_t_clima(res)
 
     _run_safe(_exec)
 
