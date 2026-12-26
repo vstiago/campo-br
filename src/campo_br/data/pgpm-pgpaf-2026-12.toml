@@ -1,0 +1,1016 @@
+# Parâmetros oficiais PGPAF e PGPM (compilação MIT-safe de portarias do DOU).
+# ZERO float: todos os preços e percentuais são strings decimais exatas com ponto.
+# Aviso: valores informativos oficiais — não substituem instituição financeira,
+# contador rural, agrônomo ou EMATER/ATER.
+
+[meta]
+version = "pgpm-pgpaf-2026-12"
+effective_from = 2026-12-10
+provisional = false
+description = "Compilação oficial PGPAF (Portaria SAF/MDA nº 380/2026) e PGPM Safra 2026/2027 (Portarias MAPA nº 934/2026 e nº 895/2026)."
+legal_sources = [
+  "Portaria SAF/MDA nº 380, de 8 de dezembro de 2026 (DOU 09/12/2026, seção 1, p. 75; revoga Portaria SAF/MDA nº 377/2026)",
+  "Decreto nº 5.996/2006 (PGPAF)",
+  "Resolução CMN nº 5.269/2025 e Resolução CMN nº 5.312/2026",
+  "Portaria MAPA nº 934, de 9 de julho de 2026 (DOU 13/07/2026, Voto CMN nº 37/2026)",
+  "Portaria MAPA nº 895, de 25 de março de 2026 (DOU 26/03/2026, Voto CMN nº 3/2026)",
+]
+
+[pgpaf_meta]
+portaria = "Portaria SAF/MDA nº 380, de 8 de dezembro de 2026"
+dou_publicacao = "DOU 09/12/2026, seção 1, p. 75"
+mes_referencia_precos = "2026-11"
+vigencia_inicio = 2026-12-10
+vigencia_fim = 2027-01-09
+revoga = "Portaria SAF/MDA nº 377/2026"
+base_legal = "Decreto nº 5.996/2006; Resoluções CMN nº 5.269/2025 e nº 5.312/2026"
+provisional = false
+
+# 62 entradas oficiais da Portaria SAF/MDA nº 380/2026
+
+# ALHO (kg) — 4
+[[pgpaf]]
+produto = "ALHO"
+uf = "BA"
+unidade = "kg"
+preco_garantia = "14.80"
+preco_mercado = "14.56"
+bonus_pct = "1.62"
+
+[[pgpaf]]
+produto = "ALHO"
+uf = "MG"
+unidade = "kg"
+preco_garantia = "14.80"
+preco_mercado = "14.25"
+bonus_pct = "3.72"
+
+[[pgpaf]]
+produto = "ALHO"
+uf = "DF"
+unidade = "kg"
+preco_garantia = "14.80"
+preco_mercado = "12.50"
+bonus_pct = "15.54"
+
+[[pgpaf]]
+produto = "ALHO"
+uf = "GO"
+unidade = "kg"
+preco_garantia = "14.80"
+preco_mercado = "13.50"
+bonus_pct = "8.78"
+
+# BANANA (20 kg) — 7
+[[pgpaf]]
+produto = "BANANA"
+uf = "CE"
+unidade = "20 kg"
+preco_garantia = "32.45"
+preco_mercado = "17.00"
+bonus_pct = "47.61"
+
+[[pgpaf]]
+produto = "BANANA"
+uf = "PE"
+unidade = "20 kg"
+preco_garantia = "32.45"
+preco_mercado = "12.82"
+bonus_pct = "60.49"
+
+[[pgpaf]]
+produto = "BANANA"
+uf = "PI"
+unidade = "20 kg"
+preco_garantia = "32.45"
+preco_mercado = "28.00"
+bonus_pct = "13.71"
+
+[[pgpaf]]
+produto = "BANANA"
+uf = "ES"
+unidade = "20 kg"
+preco_garantia = "32.45"
+preco_mercado = "26.20"
+bonus_pct = "19.26"
+
+[[pgpaf]]
+produto = "BANANA"
+uf = "PR"
+unidade = "20 kg"
+preco_garantia = "32.45"
+preco_mercado = "31.32"
+bonus_pct = "3.48"
+
+[[pgpaf]]
+produto = "BANANA"
+uf = "SC"
+unidade = "20 kg"
+preco_garantia = "17.99"
+preco_mercado = "11.60"
+bonus_pct = "35.52"
+
+[[pgpaf]]
+produto = "BANANA"
+uf = "GO"
+unidade = "20 kg"
+preco_garantia = "32.45"
+preco_mercado = "29.11"
+bonus_pct = "10.29"
+
+# BORRACHA NATURAL CULTIVADA (kg) — 5
+[[pgpaf]]
+produto = "BORRACHA NATURAL CULTIVADA"
+uf = "BA"
+unidade = "kg"
+preco_garantia = "4.87"
+preco_mercado = "4.63"
+bonus_pct = "4.93"
+
+[[pgpaf]]
+produto = "BORRACHA NATURAL CULTIVADA"
+uf = "ES"
+unidade = "kg"
+preco_garantia = "4.87"
+preco_mercado = "4.67"
+bonus_pct = "4.11"
+
+[[pgpaf]]
+produto = "BORRACHA NATURAL CULTIVADA"
+uf = "SP"
+unidade = "kg"
+preco_garantia = "4.87"
+preco_mercado = "3.98"
+bonus_pct = "18.28"
+
+[[pgpaf]]
+produto = "BORRACHA NATURAL CULTIVADA"
+uf = "PR"
+unidade = "kg"
+preco_garantia = "4.87"
+preco_mercado = "4.00"
+bonus_pct = "17.86"
+
+[[pgpaf]]
+produto = "BORRACHA NATURAL CULTIVADA"
+uf = "MS"
+unidade = "kg"
+preco_garantia = "4.87"
+preco_mercado = "4.40"
+bonus_pct = "9.65"
+
+# CANA-DE-AÇÚCAR (t) — 4
+[[pgpaf]]
+produto = "CANA-DE-AÇÚCAR"
+uf = "AL"
+unidade = "t"
+preco_garantia = "145.34"
+preco_mercado = "132.85"
+bonus_pct = "8.59"
+
+[[pgpaf]]
+produto = "CANA-DE-AÇÚCAR"
+uf = "BA"
+unidade = "t"
+preco_garantia = "145.34"
+preco_mercado = "125.00"
+bonus_pct = "13.99"
+
+[[pgpaf]]
+produto = "CANA-DE-AÇÚCAR"
+uf = "MA"
+unidade = "t"
+preco_garantia = "145.34"
+preco_mercado = "134.78"
+bonus_pct = "7.27"
+
+[[pgpaf]]
+produto = "CANA-DE-AÇÚCAR"
+uf = "RJ"
+unidade = "t"
+preco_garantia = "112.39"
+preco_mercado = "112.29"
+bonus_pct = "0.09"
+
+# CASTANHA DE CAJU (kg) — 3
+[[pgpaf]]
+produto = "CASTANHA DE CAJU"
+uf = "BA"
+unidade = "kg"
+preco_garantia = "5.50"
+preco_mercado = "5.00"
+bonus_pct = "9.09"
+
+[[pgpaf]]
+produto = "CASTANHA DE CAJU"
+uf = "CE"
+unidade = "kg"
+preco_garantia = "5.50"
+preco_mercado = "5.31"
+bonus_pct = "3.45"
+
+[[pgpaf]]
+produto = "CASTANHA DE CAJU"
+uf = "PI"
+unidade = "kg"
+preco_garantia = "5.50"
+preco_mercado = "5.01"
+bonus_pct = "8.91"
+
+# ERVA-MATE (15 kg) — 2
+[[pgpaf]]
+produto = "ERVA-MATE"
+uf = "RS"
+unidade = "15 kg"
+preco_garantia = "15.70"
+preco_mercado = "15.63"
+bonus_pct = "0.45"
+
+[[pgpaf]]
+produto = "ERVA-MATE"
+uf = "SC"
+unidade = "15 kg"
+preco_garantia = "15.70"
+preco_mercado = "10.36"
+bonus_pct = "34.01"
+
+# FEIJÃO CAUPI (60 kg) — 4
+[[pgpaf]]
+produto = "FEIJÃO CAUPI"
+uf = "TO"
+unidade = "60 kg"
+preco_garantia = "285.06"
+preco_mercado = "150.00"
+bonus_pct = "47.38"
+
+[[pgpaf]]
+produto = "FEIJÃO CAUPI"
+uf = "MA"
+unidade = "60 kg"
+preco_garantia = "285.06"
+preco_mercado = "219.58"
+bonus_pct = "22.97"
+
+[[pgpaf]]
+produto = "FEIJÃO CAUPI"
+uf = "RN"
+unidade = "60 kg"
+preco_garantia = "285.06"
+preco_mercado = "203.25"
+bonus_pct = "28.70"
+
+[[pgpaf]]
+produto = "FEIJÃO CAUPI"
+uf = "MT"
+unidade = "60 kg"
+preco_garantia = "285.06"
+preco_mercado = "182.01"
+bonus_pct = "36.15"
+
+# LARANJA (40,8 kg) — 7
+[[pgpaf]]
+produto = "LARANJA"
+uf = "PA"
+unidade = "40,8 kg"
+preco_garantia = "28.76"
+preco_mercado = "10.20"
+bonus_pct = "64.53"
+
+[[pgpaf]]
+produto = "LARANJA"
+uf = "BA"
+unidade = "40,8 kg"
+preco_garantia = "28.76"
+preco_mercado = "12.24"
+bonus_pct = "57.44"
+
+[[pgpaf]]
+produto = "LARANJA"
+uf = "SE"
+unidade = "40,8 kg"
+preco_garantia = "28.76"
+preco_mercado = "6.73"
+bonus_pct = "76.60"
+
+[[pgpaf]]
+produto = "LARANJA"
+uf = "MG"
+unidade = "40,8 kg"
+preco_garantia = "28.76"
+preco_mercado = "28.24"
+bonus_pct = "1.81"
+
+[[pgpaf]]
+produto = "LARANJA"
+uf = "SP"
+unidade = "40,8 kg"
+preco_garantia = "28.76"
+preco_mercado = "27.23"
+bonus_pct = "5.32"
+
+[[pgpaf]]
+produto = "LARANJA"
+uf = "PR"
+unidade = "40,8 kg"
+preco_garantia = "28.76"
+preco_mercado = "20.06"
+bonus_pct = "30.25"
+
+[[pgpaf]]
+produto = "LARANJA"
+uf = "RS"
+unidade = "40,8 kg"
+preco_garantia = "28.76"
+preco_mercado = "14.69"
+bonus_pct = "48.92"
+
+# MANGA (kg) — 4
+[[pgpaf]]
+produto = "MANGA"
+uf = "BA"
+unidade = "kg"
+preco_garantia = "3.47"
+preco_mercado = "1.48"
+bonus_pct = "57.35"
+
+[[pgpaf]]
+produto = "MANGA"
+uf = "MG"
+unidade = "kg"
+preco_garantia = "3.47"
+preco_mercado = "1.19"
+bonus_pct = "65.71"
+
+[[pgpaf]]
+produto = "MANGA"
+uf = "SP"
+unidade = "kg"
+preco_garantia = "3.47"
+preco_mercado = "1.00"
+bonus_pct = "71.18"
+
+[[pgpaf]]
+produto = "MANGA"
+uf = "DF"
+unidade = "kg"
+preco_garantia = "3.47"
+preco_mercado = "2.87"
+bonus_pct = "17.29"
+
+# MEL DE ABELHA (kg) — 9
+[[pgpaf]]
+produto = "MEL DE ABELHA"
+uf = "BA"
+unidade = "kg"
+preco_garantia = "16.71"
+preco_mercado = "14.37"
+bonus_pct = "14.00"
+
+[[pgpaf]]
+produto = "MEL DE ABELHA"
+uf = "PI"
+unidade = "kg"
+preco_garantia = "16.71"
+preco_mercado = "12.75"
+bonus_pct = "23.70"
+
+[[pgpaf]]
+produto = "MEL DE ABELHA"
+uf = "RN"
+unidade = "kg"
+preco_garantia = "16.71"
+preco_mercado = "15.46"
+bonus_pct = "7.48"
+
+[[pgpaf]]
+produto = "MEL DE ABELHA"
+uf = "MG"
+unidade = "kg"
+preco_garantia = "16.71"
+preco_mercado = "13.13"
+bonus_pct = "21.42"
+
+[[pgpaf]]
+produto = "MEL DE ABELHA"
+uf = "SP"
+unidade = "kg"
+preco_garantia = "16.71"
+preco_mercado = "13.50"
+bonus_pct = "19.21"
+
+[[pgpaf]]
+produto = "MEL DE ABELHA"
+uf = "PR"
+unidade = "kg"
+preco_garantia = "16.71"
+preco_mercado = "11.73"
+bonus_pct = "29.80"
+
+[[pgpaf]]
+produto = "MEL DE ABELHA"
+uf = "RS"
+unidade = "kg"
+preco_garantia = "16.71"
+preco_mercado = "10.75"
+bonus_pct = "35.67"
+
+[[pgpaf]]
+produto = "MEL DE ABELHA"
+uf = "SC"
+unidade = "kg"
+preco_garantia = "16.71"
+preco_mercado = "13.72"
+bonus_pct = "17.89"
+
+[[pgpaf]]
+produto = "MEL DE ABELHA"
+uf = "MS"
+unidade = "kg"
+preco_garantia = "16.71"
+preco_mercado = "15.68"
+bonus_pct = "6.16"
+
+# MILHO (60 kg) — 1
+[[pgpaf]]
+produto = "MILHO"
+uf = "BA"
+unidade = "60 kg"
+preco_garantia = "63.08"
+preco_mercado = "62.39"
+bonus_pct = "1.09"
+
+# RAIZ DE MANDIOCA (t) — 5
+[[pgpaf]]
+produto = "RAIZ DE MANDIOCA"
+uf = "AL"
+unidade = "t"
+preco_garantia = "603.76"
+preco_mercado = "440.00"
+bonus_pct = "27.12"
+
+[[pgpaf]]
+produto = "RAIZ DE MANDIOCA"
+uf = "BA"
+unidade = "t"
+preco_garantia = "603.76"
+preco_mercado = "535.50"
+bonus_pct = "11.31"
+
+[[pgpaf]]
+produto = "RAIZ DE MANDIOCA"
+uf = "RN"
+unidade = "t"
+preco_garantia = "603.76"
+preco_mercado = "587.62"
+bonus_pct = "2.67"
+
+[[pgpaf]]
+produto = "RAIZ DE MANDIOCA"
+uf = "ES"
+unidade = "t"
+preco_garantia = "508.23"
+preco_mercado = "306.50"
+bonus_pct = "39.69"
+
+[[pgpaf]]
+produto = "RAIZ DE MANDIOCA"
+uf = "RJ"
+unidade = "t"
+preco_garantia = "508.23"
+preco_mercado = "460.00"
+bonus_pct = "9.49"
+
+# TRIGO (60 kg) — 2
+[[pgpaf]]
+produto = "TRIGO"
+uf = "RS"
+unidade = "60 kg"
+preco_garantia = "78.51"
+preco_mercado = "71.91"
+bonus_pct = "8.41"
+
+[[pgpaf]]
+produto = "TRIGO"
+uf = "MS"
+unidade = "60 kg"
+preco_garantia = "82.40"
+preco_mercado = "82.25"
+bonus_pct = "0.18"
+
+# Cesta de produtos (NSA) — 5
+[[pgpaf]]
+produto = "Cesta de produtos"
+uf = "AL"
+unidade = "NSA"
+bonus_pct = "6.78"
+nota = "Média ponderada de feijão, leite, mandioca e milho; sem preço único de garantia/mercado."
+
+[[pgpaf]]
+produto = "Cesta de produtos"
+uf = "BA"
+unidade = "NSA"
+bonus_pct = "3.10"
+nota = "Média ponderada de feijão, leite, mandioca e milho; sem preço único de garantia/mercado."
+
+[[pgpaf]]
+produto = "Cesta de produtos"
+uf = "ES"
+unidade = "NSA"
+bonus_pct = "9.92"
+nota = "Média ponderada de feijão, leite, mandioca e milho; sem preço único de garantia/mercado."
+
+[[pgpaf]]
+produto = "Cesta de produtos"
+uf = "RJ"
+unidade = "NSA"
+bonus_pct = "2.37"
+nota = "Média ponderada de feijão, leite, mandioca e milho; sem preço único de garantia/mercado."
+
+[[pgpaf]]
+produto = "Cesta de produtos"
+uf = "RN"
+unidade = "NSA"
+bonus_pct = "0.67"
+nota = "Média ponderada de feijão, leite, mandioca e milho; sem preço único de garantia/mercado."
+
+# PGPM Safra 2026/2027 — Portarias MAPA nº 934/2026 e nº 895/2026
+
+[[pgpm]]
+produto = "Soja"
+regiao = "Brasil"
+especificacao = "Padrão básico"
+unidade = "saca de 60 kg"
+preco_anterior = "71.04"
+preco_minimo = "76.34"
+vigencia_inicio = 2027-01-01
+vigencia_fim = 2027-12-31
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO"]
+
+[[pgpm]]
+produto = "Milho"
+regiao = "RS/SC"
+especificacao = "Padrão básico"
+unidade = "saca de 60 kg"
+preco_anterior = "55.64"
+preco_minimo = "58.44"
+vigencia_inicio = 2027-01-01
+vigencia_fim = 2027-12-31
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["RS", "SC"]
+
+[[pgpm]]
+produto = "Milho"
+regiao = "Sudeste/PR"
+especificacao = "Padrão básico"
+unidade = "saca de 60 kg"
+preco_anterior = "51.03"
+preco_minimo = "53.58"
+vigencia_inicio = 2027-01-01
+vigencia_fim = 2027-12-31
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["ES", "MG", "PR", "RJ", "SP"]
+
+[[pgpm]]
+produto = "Milho"
+regiao = "Centro-Oeste e Norte exceto TO/PA"
+especificacao = "Padrão básico"
+unidade = "saca de 60 kg"
+preco_anterior = "38.28"
+preco_minimo = "38.28"
+vigencia_inicio = 2027-01-01
+vigencia_fim = 2027-12-31
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["AC", "AM", "AP", "DF", "GO", "MS", "MT", "RO", "RR"]
+
+[[pgpm]]
+produto = "Milho"
+regiao = "Oeste da BA, MA, PA, PI, TO"
+especificacao = "Padrão básico"
+unidade = "saca de 60 kg"
+preco_anterior = "46.24"
+preco_minimo = "49.98"
+vigencia_inicio = 2027-01-01
+vigencia_fim = 2027-12-31
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["MA", "PA", "PI", "TO"]
+nota = "Inclui Oeste da BA (exceção parcial dentro da UF BA)."
+
+[[pgpm]]
+produto = "Milho"
+regiao = "Nordeste exceto Oeste BA/MA/PI"
+especificacao = "Padrão básico"
+unidade = "saca de 60 kg"
+preco_anterior = "63.08"
+preco_minimo = "66.24"
+vigencia_inicio = 2027-06-01
+vigencia_fim = 2028-05-31
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["AL", "BA", "CE", "PB", "PE", "RN", "SE"]
+nota = "Exclui Oeste da BA (enquadrado na faixa Oeste da BA, MA, PA, PI, TO)."
+
+[[pgpm]]
+produto = "Arroz longo fino em casca"
+regiao = "Sul exceto PR"
+especificacao = "Tipo 1-58/10"
+unidade = "saca de 50 kg"
+preco_anterior = "63.74"
+preco_minimo = "68.07"
+vigencia_inicio = 2027-02-01
+vigencia_fim = 2028-01-31
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["RS", "SC"]
+
+[[pgpm]]
+produto = "Arroz longo fino em casca"
+regiao = "Demais regiões + PR"
+especificacao = "Tipo 1-58/10"
+unidade = "saca de 60 kg"
+preco_anterior = "80.00"
+preco_minimo = "88.44"
+vigencia_inicio = 2027-02-01
+vigencia_fim = 2028-01-31
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "SE", "SP", "TO"]
+
+[[pgpm]]
+produto = "Feijão Cores"
+regiao = "CO/SE/S + Oeste BA"
+especificacao = "Tipo 1"
+unidade = "saca de 60 kg"
+preco_anterior = "181.23"
+preco_minimo = "186.84"
+vigencia_inicio = 2026-11-01
+vigencia_fim = 2027-10-31
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["DF", "ES", "GO", "MG", "MS", "MT", "PR", "RJ", "RS", "SC", "SP"]
+nota = "Inclui Oeste da BA (exceção parcial dentro da UF BA)."
+
+[[pgpm]]
+produto = "Feijão Cores"
+regiao = "NE exceto Oeste BA + N"
+especificacao = "Tipo 1"
+unidade = "saca de 60 kg"
+preco_anterior = "181.23"
+preco_minimo = "186.84"
+vigencia_inicio = 2027-01-01
+vigencia_fim = 2027-12-31
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["AC", "AL", "AM", "AP", "BA", "CE", "MA", "PA", "PB", "PE", "PI", "RN", "RO", "RR", "SE", "TO"]
+nota = "Exclui Oeste da BA (enquadrado na faixa CO/SE/S + Oeste BA)."
+
+[[pgpm]]
+produto = "Feijão Preto"
+regiao = "CO/SE/S + Oeste BA"
+especificacao = "Tipo 1"
+unidade = "saca de 60 kg"
+preco_anterior = "152.91"
+preco_minimo = "167.67"
+vigencia_inicio = 2026-11-01
+vigencia_fim = 2027-10-31
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["DF", "ES", "GO", "MG", "MS", "MT", "PR", "RJ", "RS", "SC", "SP"]
+nota = "Inclui Oeste da BA (exceção parcial dentro da UF BA)."
+
+[[pgpm]]
+produto = "Feijão Preto"
+regiao = "NE exceto Oeste BA + N"
+especificacao = "Tipo 1"
+unidade = "saca de 60 kg"
+preco_anterior = "152.91"
+preco_minimo = "167.67"
+vigencia_inicio = 2027-01-01
+vigencia_fim = 2027-12-31
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["AC", "AL", "AM", "AP", "BA", "CE", "MA", "PA", "PB", "PE", "PI", "RN", "RO", "RR", "SE", "TO"]
+nota = "Exclui Oeste da BA (enquadrado na faixa CO/SE/S + Oeste BA)."
+
+[[pgpm]]
+produto = "Sorgo"
+regiao = "RS/SC"
+especificacao = "Padrão básico"
+unidade = "saca de 60 kg"
+preco_anterior = "41.73"
+preco_minimo = "43.83"
+vigencia_inicio = 2027-01-01
+vigencia_fim = 2027-12-31
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["RS", "SC"]
+
+[[pgpm]]
+produto = "Sorgo"
+regiao = "SE/PR"
+especificacao = "Padrão básico"
+unidade = "saca de 60 kg"
+preco_anterior = "38.27"
+preco_minimo = "40.19"
+vigencia_inicio = 2027-01-01
+vigencia_fim = 2027-12-31
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["ES", "MG", "PR", "RJ", "SP"]
+
+[[pgpm]]
+produto = "Sorgo"
+regiao = "CO/N exceto TO/PA"
+especificacao = "Padrão básico"
+unidade = "saca de 60 kg"
+preco_anterior = "28.71"
+preco_minimo = "28.71"
+vigencia_inicio = 2027-01-01
+vigencia_fim = 2027-12-31
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["AC", "AM", "AP", "DF", "GO", "MS", "MT", "RO", "RR"]
+
+[[pgpm]]
+produto = "Sorgo"
+regiao = "Oeste BA/MA/PA/PI/TO"
+especificacao = "Padrão básico"
+unidade = "saca de 60 kg"
+preco_anterior = "34.68"
+preco_minimo = "37.49"
+vigencia_inicio = 2027-01-01
+vigencia_fim = 2027-12-31
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["MA", "PA", "PI", "TO"]
+nota = "Inclui Oeste da BA (exceção parcial dentro da UF BA)."
+
+[[pgpm]]
+produto = "Sorgo"
+regiao = "NE exceto Oeste BA/MA/PI"
+especificacao = "Padrão básico"
+unidade = "saca de 60 kg"
+preco_anterior = "47.31"
+preco_minimo = "49.68"
+vigencia_inicio = 2027-06-01
+vigencia_fim = 2028-05-31
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["AL", "BA", "CE", "PB", "PE", "RN", "SE"]
+nota = "Exclui Oeste da BA (enquadrado na faixa Oeste BA/MA/PA/PI/TO)."
+
+[[pgpm]]
+produto = "Algodão em caroço"
+regiao = "SE exceto MG + S"
+especificacao = "Padrão básico"
+unidade = "arroba 15 kg"
+preco_anterior = "45.83"
+preco_minimo = "47.65"
+vigencia_inicio = 2027-03-01
+vigencia_fim = 2028-02-29
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["ES", "PR", "RJ", "RS", "SC", "SP"]
+
+[[pgpm]]
+produto = "Algodão em caroço"
+regiao = "CO + MG + Oeste BA"
+especificacao = "Padrão básico"
+unidade = "arroba 15 kg"
+preco_anterior = "45.83"
+preco_minimo = "47.65"
+vigencia_inicio = 2027-05-01
+vigencia_fim = 2028-04-30
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["DF", "GO", "MG", "MS", "MT"]
+nota = "Inclui Oeste da BA (exceção parcial dentro da UF BA)."
+
+[[pgpm]]
+produto = "Algodão em caroço"
+regiao = "NE exceto Oeste BA + N"
+especificacao = "Padrão básico"
+unidade = "arroba 15 kg"
+preco_anterior = "45.83"
+preco_minimo = "47.65"
+vigencia_inicio = 2027-07-01
+vigencia_fim = 2028-06-30
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["AC", "AL", "AM", "AP", "BA", "CE", "MA", "PA", "PB", "PE", "PI", "RN", "RO", "RR", "SE", "TO"]
+nota = "Exclui Oeste da BA (enquadrado na faixa CO + MG + Oeste BA)."
+
+[[pgpm]]
+produto = "Algodão em pluma"
+regiao = "SE exceto MG + S"
+especificacao = "SLM 41.4"
+unidade = "arroba 15 kg"
+preco_anterior = "114.58"
+preco_minimo = "119.13"
+vigencia_inicio = 2027-03-01
+vigencia_fim = 2028-02-29
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["ES", "PR", "RJ", "RS", "SC", "SP"]
+
+[[pgpm]]
+produto = "Algodão em pluma"
+regiao = "CO + MG + Oeste BA"
+especificacao = "SLM 41.4"
+unidade = "arroba 15 kg"
+preco_anterior = "114.58"
+preco_minimo = "119.13"
+vigencia_inicio = 2027-05-01
+vigencia_fim = 2028-04-30
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["DF", "GO", "MG", "MS", "MT"]
+nota = "Inclui Oeste da BA (exceção parcial dentro da UF BA)."
+
+[[pgpm]]
+produto = "Algodão em pluma"
+regiao = "NE exceto Oeste BA + N"
+especificacao = "SLM 41.4"
+unidade = "arroba 15 kg"
+preco_anterior = "114.58"
+preco_minimo = "119.13"
+vigencia_inicio = 2027-07-01
+vigencia_fim = 2028-06-30
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["AC", "AL", "AM", "AP", "BA", "CE", "MA", "PA", "PB", "PE", "PI", "RN", "RO", "RR", "SE", "TO"]
+nota = "Exclui Oeste da BA (enquadrado na faixa CO + MG + Oeste BA)."
+
+[[pgpm]]
+produto = "Leite"
+regiao = "SE/S"
+especificacao = "Padrão básico"
+unidade = "litro"
+preco_anterior = "1.88"
+preco_minimo = "1.88"
+vigencia_inicio = 2026-07-01
+vigencia_fim = 2027-06-30
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["ES", "MG", "PR", "RJ", "RS", "SC", "SP"]
+
+[[pgpm]]
+produto = "Leite"
+regiao = "CO exceto MT"
+especificacao = "Padrão básico"
+unidade = "litro"
+preco_anterior = "1.87"
+preco_minimo = "1.87"
+vigencia_inicio = 2026-07-01
+vigencia_fim = 2027-06-30
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["DF", "GO", "MS"]
+
+[[pgpm]]
+produto = "Leite"
+regiao = "N + MT"
+especificacao = "Padrão básico"
+unidade = "litro"
+preco_anterior = "1.38"
+preco_minimo = "1.38"
+vigencia_inicio = 2026-07-01
+vigencia_fim = 2027-06-30
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["AC", "AM", "AP", "MT", "PA", "RO", "RR", "TO"]
+
+[[pgpm]]
+produto = "Leite"
+regiao = "NE"
+especificacao = "Padrão básico"
+unidade = "litro"
+preco_anterior = "2.17"
+preco_minimo = "2.17"
+vigencia_inicio = 2026-07-01
+vigencia_fim = 2027-06-30
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["AL", "BA", "CE", "MA", "PB", "PE", "PI", "RN", "SE"]
+
+[[pgpm]]
+produto = "Raiz de mandioca"
+regiao = "CO/SE/S"
+especificacao = "Padrão básico"
+unidade = "t"
+preco_anterior = "508.23"
+preco_minimo = "508.23"
+vigencia_inicio = 2027-01-01
+vigencia_fim = 2027-12-31
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["DF", "ES", "GO", "MG", "MS", "MT", "PR", "RJ", "RS", "SC", "SP"]
+
+[[pgpm]]
+produto = "Raiz de mandioca"
+regiao = "NE/N"
+especificacao = "Padrão básico"
+unidade = "t"
+preco_anterior = "511.81"
+preco_minimo = "546.56"
+vigencia_inicio = 2027-01-01
+vigencia_fim = 2027-12-31
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["AC", "AL", "AM", "AP", "BA", "CE", "MA", "PA", "PB", "PE", "PI", "RN", "RO", "RR", "SE", "TO"]
+
+[[pgpm]]
+produto = "Cacau cultivado (amêndoa)"
+regiao = "CO/N"
+especificacao = "Tipo 2"
+unidade = "kg"
+preco_anterior = "14.97"
+preco_minimo = "14.97"
+vigencia_inicio = 2026-07-01
+vigencia_fim = 2027-06-30
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["AC", "AM", "AP", "DF", "GO", "MS", "MT", "PA", "RO", "RR", "TO"]
+
+[[pgpm]]
+produto = "Cacau cultivado (amêndoa)"
+regiao = "NE/ES"
+especificacao = "Tipo 2"
+unidade = "kg"
+preco_anterior = "15.37"
+preco_minimo = "15.47"
+vigencia_inicio = 2026-07-01
+vigencia_fim = 2027-06-30
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["AL", "BA", "CE", "ES", "MA", "PB", "PE", "PI", "RN", "SE"]
+
+[[pgpm]]
+produto = "Borracha natural cultivada (Coágulo virgem)"
+regiao = "Brasil"
+especificacao = "53% DRC"
+unidade = "kg"
+preco_anterior = "4.56"
+preco_minimo = "4.87"
+vigencia_inicio = 2026-07-01
+vigencia_fim = 2027-06-30
+portaria = "Portaria MAPA nº 934/2026"
+ufs = ["AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO"]
+
+[[pgpm]]
+produto = "Café arábica"
+regiao = "Brasil"
+especificacao = "Tipo 6 bebida dura"
+unidade = "saca de 60 kg"
+preco_anterior = "662.04"
+preco_minimo = "792.53"
+vigencia_inicio = 2026-04-01
+vigencia_fim = 2027-03-31
+portaria = "Portaria MAPA nº 895/2026"
+ufs = ["AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO"]
+
+[[pgpm]]
+produto = "Café conilon"
+regiao = "Brasil"
+especificacao = "Tipo 7"
+unidade = "saca de 60 kg"
+preco_anterior = "498.79"
+preco_minimo = "556.97"
+vigencia_inicio = 2026-04-01
+vigencia_fim = 2027-03-31
+portaria = "Portaria MAPA nº 895/2026"
+ufs = ["AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO"]
+
+[[pgpm]]
+produto = "Laranja in natura"
+regiao = "Brasil exceto RS"
+especificacao = "Padrão básico"
+unidade = "caixa de 40,8 kg"
+preco_anterior = "28.44"
+preco_minimo = "28.76"
+vigencia_inicio = 2026-07-01
+vigencia_fim = 2027-06-30
+portaria = "Portaria MAPA nº 895/2026"
+ufs = ["AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "SC", "SE", "SP", "TO"]
+
+[[pgpm]]
+produto = "Laranja in natura"
+regiao = "RS"
+especificacao = "Padrão básico"
+unidade = "caixa de 40,8 kg"
+preco_anterior = "25.19"
+preco_minimo = "28.76"
+vigencia_inicio = 2026-07-01
+vigencia_fim = 2027-06-30
+portaria = "Portaria MAPA nº 895/2026"
+ufs = ["RS"]
+
+[[pgpm]]
+produto = "Trigo pão Tipo 1 (PH 78)"
+regiao = "Sul"
+especificacao = "Tipo 1 (PH 78)"
+unidade = "saca de 60 kg"
+preco_anterior = "78.51"
+preco_minimo = "78.51"
+vigencia_inicio = 2026-07-01
+vigencia_fim = 2027-06-30
+portaria = "Portaria MAPA nº 895/2026"
+ufs = ["PR", "RS", "SC"]
+
+[[pgpm]]
+produto = "Trigo pão Tipo 1 (PH 78)"
+regiao = "Sudeste"
+especificacao = "Tipo 1 (PH 78)"
+unidade = "saca de 60 kg"
+preco_anterior = "82.40"
+preco_minimo = "82.40"
+vigencia_inicio = 2026-07-01
+vigencia_fim = 2027-06-30
+portaria = "Portaria MAPA nº 895/2026"
+ufs = ["ES", "MG", "RJ", "SP"]
+
+[[pgpm]]
+produto = "Trigo pão Tipo 1 (PH 78)"
+regiao = "Centro-Oeste e Bahia"
+especificacao = "Tipo 1 (PH 78)"
+unidade = "saca de 60 kg"
+preco_anterior = "82.40"
+preco_minimo = "82.40"
+vigencia_inicio = 2026-07-01
+vigencia_fim = 2027-06-30
+portaria = "Portaria MAPA nº 895/2026"
+ufs = ["BA", "DF", "GO", "MS", "MT"]

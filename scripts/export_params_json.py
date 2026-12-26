@@ -9,7 +9,7 @@ import sys
 from decimal import Decimal
 from pathlib import Path
 
-from campo_br.params import load_all_parameter_versions
+from campo_br.params import load_all_parameter_versions, load_pgpm_pgpaf_params
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_OUTPUT = ROOT_DIR / "web" / "data" / "params.json"
@@ -36,8 +36,10 @@ def _decimal_default(value: object) -> str:
 def render_params_json() -> str:
     """Serializa todas as versões normativas TOML em JSON determinístico."""
     versions = load_all_parameter_versions()
+    pgpm_pgpaf = load_pgpm_pgpaf_params()
     payload = {
         "generated_from": "src/campo_br/data/*.toml",
+        "pgpm_pgpaf": pgpm_pgpaf.model_dump(mode="json"),
         "versions": [item.model_dump(mode="json") for item in versions],
     }
     _assert_no_json_floats(payload)
