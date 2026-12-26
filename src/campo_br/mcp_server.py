@@ -31,6 +31,7 @@ from campo_br.models.calendario_campo import CalendarioCampoInput
 from campo_br.models.campo_util import CampoUtilInput
 from campo_br.models.contratos_agrarios import ContratoAgrarioInput
 from campo_br.models.credito_safra import CreditoSafraInput
+from campo_br.models.delta_t_clima import DeltaTClimaInput
 from campo_br.models.energia_irrigacao import EnergiaIrrigacaoInput
 from campo_br.models.funrural import FunruralInput
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput
@@ -53,6 +54,9 @@ from campo_br.rules.contratos_agrarios import (
     analisar_contrato_agrario as _analisar_contrato_agrario,
 )
 from campo_br.rules.credito_safra import calcular_credito_safra
+from campo_br.rules.delta_t_clima import (
+    calcular_delta_t_clima as _calcular_delta_t_clima,
+)
 from campo_br.rules.energia_irrigacao import (
     calcular_energia_irrigacao as _calcular_energia_irrigacao,
 )
@@ -114,6 +118,7 @@ MCP_TOOL_NAMES: tuple[str, ...] = (
     "calcular_pecuaria",
     "calcular_campo_util",
     "simular_energia_irrigacao",
+    "calcular_delta_t_clima",
     "consultar_vtn_municipio",
     "consultar_sisser_municipio",
     "consultar_cultivares_zarc",
@@ -141,7 +146,7 @@ _INSTRUCTIONS = (
     "monetários em string decimal exata, categorias e flags booleanas). NUNCA envie CPF, CNPJ, "
     "código CAR, CCIR, NIRF/CIB, número de CAF/DAP, matrícula, chave NF-e/NFP-e, dados bancários, "
     "nome ou coordenadas exatas de propriedade privada - entradas com PII são rejeitadas sem ecoar "
-    "o dado. Todas as 25 tools operam estritamente offline (`openWorldHint=false`) com saídas "
+    "o dado. Todas as 26 tools operam estritamente offline (`openWorldHint=false`) com saídas "
     "decimais exatas em string e citações legais. Resultados são informativos/educacionais e não "
     "substituem agrônomo, contador rural, EMATER/ATER ou instituição financeira."
 )
@@ -542,7 +547,7 @@ def create_mcp_server(
     zarc_cache_dir: Path | None = None,
     zarc_local_dir: Path | None = None,
 ) -> MCPServer:
-    """Constrói e registra 25 tools read-only, 4 prompts e 3 resources no ``MCPServer`` v2."""
+    """Constrói e registra 26 tools read-only, 4 prompts e 3 resources no ``MCPServer`` v2."""
     server = _StrictMCPServer(
         name="campo-br",
         title="campo-br (Ferramentas Rurais BR - Zero-PII)",
@@ -944,6 +949,22 @@ def create_mcp_server(
         """
         try:
             return _calcular_energia_irrigacao(entrada).model_dump(mode="json")
+        except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
+            raise _safe_tool_error(exc) from exc
+
+    @server.tool(
+        name="calcular_delta_t_clima",
+        title="Calcular Janela Meteorológica Delta-T (Stull 2011 · Modo Offline)",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def calcular_delta_t_clima(entrada: DeltaTClimaInput) -> dict[str, Any]:
+        """Calcula a diferença psicrométrica Delta-T pela aproximação de Stull (2011) e
+        classifica a condição de pulverização (Ideal / Atenção / Evitar) com limiares
+        educativos Embrapa/FAO em modo 100% offline. Não recomenda defensivo, bico, pressão
+        ou dose (Lei nº 14.785/2023). Zero-PII: nunca envie coordenadas privadas (lat/lon/GPS).
+        """
+        try:
+            return _calcular_delta_t_clima(entrada).model_dump(mode="json")
         except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
             raise _safe_tool_error(exc) from exc
 

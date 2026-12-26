@@ -14,6 +14,7 @@ import { gerarCalendarioCampo } from "./calendario-campo.js";
 import { UNIDADES_AREA, UNIDADES_MASSA, calcularCampoUtil } from "./campo-util.js";
 import { analisarContratoAgrario } from "./contratos-agrarios.js";
 import { calcularCreditoSafra } from "./credito-safra.js";
+import { calcularDeltaTClima } from "./delta-t-clima.js";
 import { calcularEnergiaIrrigacao } from "./energia-irrigacao.js";
 import { calcularFunrural } from "./funrural.js";
 import { calcularIrpfLcdpr } from "./irpf-lcdpr.js";
@@ -803,6 +804,31 @@ export async function registerCampoWebMcpTools(paramsPayload, muniCatalog) {
       execute: async (args) => {
         guardRuralPii(args);
         return calcularEnergiaIrrigacao(args, paramsPayload, args.competencia || null);
+      },
+    },
+    {
+      name: "calcular_delta_t_clima",
+      description:
+        "Calcula Delta-T pela aproximação psicrométrica de Stull (2011) e classifica a condição " +
+        "de pulverização (Ideal / Atenção / Evitar) com limiares educativos Embrapa/FAO em modo " +
+        "100% offline. Sem recomendação de defensivo, bico ou dose (Lei nº 14.785/2023) e sem " +
+        "coordenadas privadas (lat/lon/GPS).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          temperatura_c: { type: "string" },
+          umidade_relativa_pct: { type: "string" },
+          vento_kmh: { type: "string" },
+          precipitacao_mm_h: { type: "string" },
+          code_muni: { type: "string", pattern: "^[0-9]{7}$" },
+          competencia: { type: "string", enum: ["2026-12", "2027-01"] },
+        },
+        required: ["temperatura_c", "umidade_relativa_pct", "vento_kmh"],
+        additionalProperties: false,
+      },
+      execute: async (args) => {
+        guardRuralPii(args);
+        return calcularDeltaTClima(args, paramsPayload, args.competencia || null);
       },
     },
   ];
