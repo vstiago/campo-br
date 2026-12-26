@@ -9,6 +9,9 @@ from pathlib import Path
 from typing import Any
 
 from campo_br.catalog.municipios import get_municipios_manifest
+from campo_br.catalog.pncp import get_pncp_manifest
+from campo_br.catalog.sisser import get_sisser_manifest
+from campo_br.catalog.vtn import get_vtn_manifest
 from campo_br.catalog.zarc import (
     _default_cache_dir,
     _resolve_local_dir,
@@ -121,6 +124,10 @@ def collect_dados_status(
         zarc_info["cache_dir"] = str(resolved_cache)
         zarc_info["local_dir"] = str(resolved_local) if resolved_local is not None else None
 
+    pncp_manifest = get_pncp_manifest()
+    vtn_manifest = get_vtn_manifest()
+    sisser_manifest = get_sisser_manifest()
+
     return {
         "municipios_agro": {
             "filename": "municipios-agro.json.gz",
@@ -130,6 +137,31 @@ def collect_dados_status(
         },
         "parametros_toml": param_versions,
         "zarc": zarc_info,
+        "pncp": {
+            "status": pncp_manifest.status,
+            "gerado_em": pncp_manifest.gerado_em,
+            "fonte": pncp_manifest.fonte,
+            "total_editais": pncp_manifest.total_editais,
+            "ufs_count": pncp_manifest.ufs_count,
+        },
+        "vtn": {
+            "status": vtn_manifest.status,
+            "gerado_em": vtn_manifest.gerado_em,
+            "fonte": vtn_manifest.fonte,
+            "ano_referencia": vtn_manifest.ano_referencia,
+            "municipios_count": vtn_manifest.municipios_count,
+            "size_bytes": vtn_manifest.size_bytes,
+            "sha256": vtn_manifest.sha256,
+        },
+        "sisser": {
+            "status": sisser_manifest.status,
+            "gerado_em": sisser_manifest.gerado_em,
+            "fonte": sisser_manifest.fonte,
+            "municipios_count": sisser_manifest.municipios_count,
+            "series_count": sisser_manifest.series_count,
+            "size_bytes": sisser_manifest.size_bytes,
+            "sha256": sisser_manifest.sha256,
+        },
         "aviso_legal": AVISO_LEGAL_CAMPO,
     }
 

@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import BeforeValidator, Field, model_validator
 
+from campo_br.catalog.vtn import ReferenciaVtnRfb
 from campo_br.core.citations import LegalCitation
 from campo_br.core.money import ZERO, parse_decimal
 from campo_br.models._base import StrictInputModel, StrictOutputModel
@@ -192,6 +193,7 @@ class TerraItrResult(StrictOutputModel):
     itr_bruto_brl: Decimal | None = Field(default=None, ge=0)
     itr_devido_brl: Decimal | None = Field(default=None, ge=0)
     itr_minimo_aplicado: bool
+    referencia_vtn_rfb: ReferenciaVtnRfb | None = None
     alertas: list[str]
     citacoes: list[LegalCitation]
     aviso_legal: str = Field(min_length=1)

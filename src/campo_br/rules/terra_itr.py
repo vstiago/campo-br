@@ -17,8 +17,10 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 
 from campo_br.catalog.municipios import MunicipioAgro, get_municipio
+from campo_br.catalog.vtn import VTN_AVISO_PADRAO, ReferenciaVtnRfb, get_vtn_municipio
 from campo_br.core.citations import AVISO_LEGAL_CAMPO, LegalCitation
 from campo_br.core.money import CEM, ZERO, format_brl, quantize_brl, quantize_pct
 from campo_br.models.terra_itr import (
@@ -266,6 +268,7 @@ def calcular_terra_itr(
     *,
     params: StatutoryParams | None = None,
     version_or_date: str | date | None = None,
+    vtn_local_dir: Path | None = None,
 ) -> TerraItrResult:
     """Calcula módulos fiscais, porte, Reserva Legal, pequena gleba e ITR."""
     if params is not None and version_or_date is not None:
@@ -460,6 +463,14 @@ def calcular_terra_itr(
         else:
             itr_devido_brl = itr_bruto_brl
 
+    referencia_vtn_rfb: ReferenciaVtnRfb | None = None
+    try:
+        referencia_vtn_rfb = get_vtn_municipio(payload.code_muni, local_dir=vtn_local_dir)
+    except (FileNotFoundError, ValueError, OSError):
+        referencia_vtn_rfb = None
+    if referencia_vtn_rfb is not None:
+        alertas.append(VTN_AVISO_PADRAO)
+
     return TerraItrResult(
         versao_parametros=resolved_params.meta.version,
         provisional=itr_params.provisional or cf_params.provisional,
@@ -485,6 +496,7 @@ def calcular_terra_itr(
         itr_bruto_brl=itr_bruto_brl,
         itr_devido_brl=itr_devido_brl,
         itr_minimo_aplicado=itr_minimo_aplicado,
+        referencia_vtn_rfb=referencia_vtn_rfb,
         alertas=alertas,
         citacoes=citacoes,
         aviso_legal=AVISO_LEGAL_CAMPO,
