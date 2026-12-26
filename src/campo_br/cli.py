@@ -705,7 +705,12 @@ def _render_pgpm_pgpaf(res: PgpmPgpafResult) -> None:
             f"diferença {format_brl(g.diferenca_unitaria_brl)} ({_fmt_br(g.diferenca_pct)}%) "
             f"[{g.situacao.upper()}]"
         )
-        if g.valor_total_diferenca_brl is not None and g.quantidade_unidades is not None:
+        if (
+            g.valor_total_diferenca_brl is not None
+            and g.valor_total_recebido_brl is not None
+            and g.valor_total_minimo_brl is not None
+            and g.quantidade_unidades is not None
+        ):
             click.echo(
                 f"Total ({_fmt_br(g.quantidade_unidades)} un.): "
                 f"recebido {format_brl(g.valor_total_recebido_brl)} | "
