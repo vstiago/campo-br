@@ -91,8 +91,9 @@ def _build_citations(cp: CampoUtilParams) -> list[LegalCitation]:
             dispositivo="Método de saturação por bases para calagem",
             url_oficial=cp.url_iac,
             resumo=(
-                f"Fórmula clássica: NC (t/ha) = ((V2 - V1) * CTC) / "
-                f"({_fmt_ptbr(cp.calagem_divisor_prnt)} * PRNT), com CTC em cmolc/dm³."
+                "Fórmula clássica (CTC em cmolc/dm³): NC (t/ha) = ((V2 - V1) * CTC) / PRNT; "
+                f"equivale a ((V2 - V1) * CTC_mmolc) / ({_fmt_ptbr(cp.calagem_divisor_prnt)} * PRNT) "
+                f"com 1 cmolc/dm³ = {_fmt_ptbr(cp.calagem_divisor_prnt)} mmolc/dm³."
             ),
             provisional=cp.provisional,
         ),
@@ -131,12 +132,13 @@ def _calcular_calagem(inp: CalagemInput, cp: CampoUtilParams) -> tuple[CalagemRe
             )
             alertas.append(nota_educativa)
         else:
-            nc_frac = (_to_fraction(inp.v2_pct - inp.v1_pct) * _to_fraction(inp.ctc_cmolc_dm3)) / (
+            # 1 cmolc/dm³ = calagem_divisor_prnt (10) mmolc/dm³ -> ((V2 - V1) * CTC_cmolc) / PRNT
+            ctc_mmolc_f = _to_fraction(inp.ctc_cmolc_dm3) * _to_fraction(divisor_prnt)
+            nc_frac = (_to_fraction(inp.v2_pct - inp.v1_pct) * ctc_mmolc_f) / (
                 _to_fraction(divisor_prnt) * _to_fraction(inp.prnt_pct)
             )
         nota_formula = (
-            f"NC = ((V2 - V1) * CTC) / ({_fmt_ptbr(divisor_prnt)} * PRNT) "
-            "[Boletim Técnico 100 IAC; t/ha]."
+            "NC = ((V2 - V1) * CTC) / PRNT [Boletim Técnico 100 IAC; CTC em cmolc/dm³, t/ha]."
         )
     else:
         assert inp.al_cmolc_dm3 is not None

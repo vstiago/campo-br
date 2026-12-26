@@ -16,6 +16,7 @@ from typing import Any
 
 from campo_br.catalog.municipios import get_municipio
 from campo_br.models.calendario_campo import CalendarioCampoInput
+from campo_br.models.campo_util import CampoUtilInput
 from campo_br.models.contratos_agrarios import ContratoAgrarioInput
 from campo_br.models.credito_safra import CreditoSafraInput
 from campo_br.models.funrural import FunruralInput
@@ -34,6 +35,7 @@ from campo_br.models.terra_itr import TerraItrInput
 from campo_br.models.trabalho_rural import TrabalhoRuralInput
 from campo_br.models.zarc import ZarcInput
 from campo_br.rules.calendario_campo import gerar_calendario_campo
+from campo_br.rules.campo_util import calcular_campo_util
 from campo_br.rules.contratos_agrarios import analisar_contrato_agrario
 from campo_br.rules.credito_safra import calcular_credito_safra
 from campo_br.rules.funrural import calcular_funrural
@@ -2852,6 +2854,195 @@ def test_pecuaria_js_strict_validation() -> None:
         for (const [name, inp] of payload.cases) {
           try {
             calcularPecuaria(inp, params, null);
+            out[name] = { rejected: false };
+          } catch (err) {
+            out[name] = { rejected: true, msg: String(err?.message ?? err) };
+          }
+        }
+        console.log(JSON.stringify(out));
+        """,
+        {"cases": invalid_cases},
+    )
+    for name, _ in invalid_cases:
+        assert results[name]["rejected"] is True, f"JS deveria ter rejeitado '{name}'"
+
+
+def test_campo_util_js_parity_exact() -> None:
+    cases: list[dict[str, Any]] = [
+        # Todos os 4 blocos juntos (saturação por bases + população/ha + calibração + área)
+        {
+            "calagem": {
+                "metodo": "saturacao_bases",
+                "v1_pct": "35.00",
+                "v2_pct": "60.00",
+                "ctc_cmolc_dm3": "8.00",
+                "prnt_pct": "80.00",
+                "area_ha": "50.00",
+            },
+            "semeadura": {
+                "populacao_desejada_plantas_ha": "280000",
+                "espacamento_linhas_m": "0.45",
+                "germinacao_pct": "90.00",
+                "pureza_pct": "98.00",
+                "pms_gramas": "150.00",
+                "area_ha": "50.00",
+            },
+            "calibracao": {
+                "vazao_bico_l_min": "0.80",
+                "velocidade_km_h": "6.00",
+                "espacamento_bicos_m": "0.50",
+                "volume_tanque_l": "2000.00",
+                "area_ha": "50.01",
+            },
+            "conversao": {
+                "categoria": "area",
+                "valor": "10.125",
+                "unidade_origem": "alqueire_paulista",
+            },
+            "competencia": "2027-01",
+        },
+        # V2 <= V1 (zero calagem) + sementes por metro linear + massa
+        {
+            "calagem": {
+                "metodo": "saturacao_bases",
+                "v1_pct": "65.00",
+                "v2_pct": "60.00",
+                "ctc_cmolc_dm3": "10.00",
+                "prnt_pct": "85.00",
+                "area_ha": "12.345",
+            },
+            "semeadura": {
+                "sementes_por_metro_linear": "14.5",
+                "espacamento_linhas_m": "0.50",
+                "germinacao_pct": "88.5",
+                "pureza_pct": "97.25",
+                "pms_gramas": "165.125",
+                "area_ha": "3.125",
+            },
+            "conversao": {
+                "categoria": "massa",
+                "valor": "125.75",
+                "unidade_origem": "saca_60kg",
+            },
+            "competencia": "2026-12",
+        },
+        # Al3+ / Ca+Mg com defaults TOML
+        {
+            "calagem": {
+                "metodo": "aluminio_ca_mg",
+                "al_cmolc_dm3": "1.20",
+                "ca_mg_cmolc_dm3": "1.00",
+                "prnt_pct": "80.00",
+                "area_ha": "10.00",
+            },
+            "competencia": "2026-12",
+        },
+        # Al3+ / Ca+Mg custom + zero + sub-centavo
+        {
+            "calagem": {
+                "metodo": "aluminio_ca_mg",
+                "al_cmolc_dm3": "0.00",
+                "ca_mg_cmolc_dm3": "3.50",
+                "y_fator": "2.5",
+                "x_meta_ca_mg": "2",
+                "prnt_pct": "100.00",
+            },
+            "calibracao": {
+                "vazao_bico_l_min": "0.001",
+                "velocidade_km_h": "30.00",
+                "espacamento_bicos_m": "2.00",
+                "volume_tanque_l": "500.00",
+                "area_ha": "0.10",
+            },
+            "conversao": {
+                "categoria": "area",
+                "valor": "1",
+                "unidade_origem": "metro_quadrado",
+            },
+            "competencia": "2027-01",
+        },
+    ]
+    js_outputs = _run_node(
+        """
+        import fs from "node:fs";
+        import { calcularCampoUtil } from "./web/js/campo-util.js";
+        const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+        const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+        const out = payload.cases.map((c) => calcularCampoUtil(c, params));
+        console.log(JSON.stringify(out));
+        """,
+        {"cases": cases},
+    )
+    for case, js_out in zip(cases, js_outputs, strict=True):
+        py_out = calcular_campo_util(CampoUtilInput.model_validate(case)).model_dump(mode="json")
+        assert js_out == py_out
+
+
+def test_campo_util_js_strict_validation_and_anti_receituario() -> None:
+    base_cal: dict[str, Any] = {
+        "calibracao": {
+            "vazao_bico_l_min": "0.80",
+            "velocidade_km_h": "6.00",
+            "espacamento_bicos_m": "0.50",
+        }
+    }
+    invalid_cases: list[tuple[str, dict[str, Any]]] = [
+        ("empty", {}),
+        (
+            "float_val",
+            {"conversao": {"categoria": "massa", "valor": 1.5, "unidade_origem": "arroba"}},
+        ),
+        (
+            "cross_area_massa",
+            {"conversao": {"categoria": "area", "valor": "1", "unidade_origem": "arroba"}},
+        ),
+        (
+            "cross_massa_area",
+            {"conversao": {"categoria": "massa", "valor": "1", "unidade_origem": "hectare"}},
+        ),
+        (
+            "both_semeadura",
+            {
+                "semeadura": {
+                    "populacao_desejada_plantas_ha": "280000",
+                    "sementes_por_metro_linear": "14",
+                    "espacamento_linhas_m": "0.50",
+                    "germinacao_pct": "90",
+                    "pureza_pct": "98",
+                    "pms_gramas": "150",
+                }
+            },
+        ),
+        ("extra", {**base_cal, "extra": "x"}),
+        ("defensivo", {**base_cal, "defensivo": "x"}),
+        ("agrotoxico", {**base_cal, "agrotoxico": "x"}),
+        ("agrotóxico", {**base_cal, "agrotóxico": "x"}),
+        ("principio_ativo", {**base_cal, "principio_ativo": "x"}),
+        ("ingrediente_ativo", {**base_cal, "ingrediente_ativo": "x"}),
+        ("receita_agronomica", {**base_cal, "receita_agronomica": "x"}),
+        ("receituario", {**base_cal, "receituario": "x"}),
+        ("produto_comercial", {**base_cal, "produto_comercial": "x"}),
+        ("marca_comercial", {**base_cal, "marca_comercial": "x"}),
+        ("dose_produto", {**base_cal, "dose_produto": "x"}),
+        ("dose_ia", {**base_cal, "dose_ia": "x"}),
+        ("laudo_pdf", {**base_cal, "laudo_pdf": "x"}),
+        ("nome_comercial", {**base_cal, "nome_comercial": "x"}),
+        ("calda_receita", {**base_cal, "calda_receita": "x"}),
+        ("herbicida", {**base_cal, "herbicida": "x"}),
+        ("inseticida", {**base_cal, "inseticida": "x"}),
+        ("fungicida", {**base_cal, "fungicida": "x"}),
+        ("cpf", {**base_cal, "cpf": "123.456.789-01"}),
+    ]
+    results = _run_node(
+        """
+        import fs from "node:fs";
+        import { calcularCampoUtil } from "./web/js/campo-util.js";
+        const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+        const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+        const out = {};
+        for (const [name, inp] of payload.cases) {
+          try {
+            calcularCampoUtil(inp, params);
             out[name] = { rejected: false };
           } catch (err) {
             out[name] = { rejected: true, msg: String(err?.message ?? err) };

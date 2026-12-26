@@ -161,8 +161,9 @@ function buildCitations(cp) {
       dispositivo: "Método de saturação por bases para calagem",
       url_oficial: cp.url_iac,
       resumo:
-        `Fórmula clássica: NC (t/ha) = ((V2 - V1) * CTC) / ` +
-        `(${fmtPtBr(cp.calagem_divisor_prnt)} * PRNT), com CTC em cmolc/dm³.`,
+        "Fórmula clássica (CTC em cmolc/dm³): NC (t/ha) = ((V2 - V1) * CTC) / PRNT; " +
+        `equivale a ((V2 - V1) * CTC_mmolc) / (${fmtPtBr(cp.calagem_divisor_prnt)} * PRNT) ` +
+        `com 1 cmolc/dm³ = ${fmtPtBr(cp.calagem_divisor_prnt)} mmolc/dm³.`,
       provisional: Boolean(cp.provisional),
     },
     {
@@ -211,11 +212,11 @@ function calcularCalagem(inp, cp) {
         "necessidade de calagem calculada igual a 0,0000 t/ha.";
       alertas.push(notaEducativa);
     } else {
-      ncFrac = rDiv(rMul(rSub(v2, v1), ctc), rMul(divisorPrnt, prnt));
+      const ctcMmolc = rMul(ctc, divisorPrnt);
+      ncFrac = rDiv(rMul(rSub(v2, v1), ctcMmolc), rMul(divisorPrnt, prnt));
     }
     notaFormula =
-      `NC = ((V2 - V1) * CTC) / (${fmtPtBr(cp.calagem_divisor_prnt)} * PRNT) ` +
-      "[Boletim Técnico 100 IAC; t/ha].";
+      "NC = ((V2 - V1) * CTC) / PRNT [Boletim Técnico 100 IAC; CTC em cmolc/dm³, t/ha].";
   } else {
     const al = parseStrictRat(inp.al_cmolc_dm3, "al_cmolc_dm3", { min: "0", max: "100.00" });
     const caMg = parseStrictRat(inp.ca_mg_cmolc_dm3, "ca_mg_cmolc_dm3", {
