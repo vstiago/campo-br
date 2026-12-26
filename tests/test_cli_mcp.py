@@ -507,7 +507,7 @@ def test_cli_zero_pii_and_error_hygiene() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Servidor MCP v2 (17 tools, 4 prompts, 3 resources)
+# Servidor MCP v2 (18 tools, 4 prompts, 3 resources)
 # ---------------------------------------------------------------------------
 
 
@@ -515,7 +515,7 @@ def test_mcp_annotations_prompts_and_resources_catalog() -> None:
     async def _run() -> None:
         server = create_mcp_server()
         tools = await server.list_tools()
-        assert len(tools) == 17
+        assert len(tools) == 18
         assert tuple(t.name for t in tools) == MCP_TOOL_NAMES
         for tool in tools:
             assert tool.annotations is not None
@@ -1019,6 +1019,14 @@ def test_mcp_top_level_extra_forbid_all_tools(tmp_path: Path) -> None:
                 }
             },
             "simular_pnae_paa": {"entrada": {"perfil_fornecedor": "individual", "uf": "MG"}},
+            "simular_pgpm_pgpaf": {
+                "entrada": {
+                    "uf": "CE",
+                    "modalidade": "custeio",
+                    "produto_pgpaf": "BANANA",
+                    "valor_parcela_brl": "5000.00",
+                }
+            },
             "consultar_vtn_municipio": {"entrada": {"code_muni": IBGE_SORRISO_MT}},
             "consultar_sisser_municipio": {"entrada": {"code_muni": IBGE_SORRISO_MT}},
             "consultar_cultivares_zarc": {"entrada": {"cultura": "soja", "uf": "MT"}},
@@ -1441,3 +1449,123 @@ def test_mcp_segurado_especial_and_trabalho_rural() -> None:
         assert res_tr["estimativa_safra"]["meses_safra"] == 3
 
     asyncio.run(_run())
+
+
+def test_cli_mcp_webmcp_pgpm_pgpaf() -> None:
+    runner = CliRunner()
+    res_json = runner.invoke(
+        cli_main,
+        [
+            "pgpm-pgpaf",
+            "--uf",
+            "CE",
+            "--modalidade",
+            "custeio",
+            "--produto-pgpaf",
+            "BANANA",
+            "--valor-parcela",
+            "10000.00",
+            "--proagro-mais",
+            "2500.00",
+            "--bonus-adimplencia",
+            "500.00",
+            "--produto-pgpm",
+            "Soja",
+            "--preco-recebido-pgpm",
+            "70.00",
+            "--quantidade-pgpm",
+            "10",
+            "--json",
+        ],
+    )
+    assert res_json.exit_code == 0, res_json.output
+    data = json.loads(res_json.output)
+    assert data["pgpaf"]["bonus_estimado_brl"] == "3332.70"
+    assert data["pgpm"]["valor_total_diferenca_brl"] == "-63.40"
+
+    res_txt = runner.invoke(
+        cli_main,
+        [
+            "pgpm-pgpaf",
+            "--uf",
+            "RN",
+            "--modalidade",
+            "investimento",
+            "--cesta",
+            "--valor-parcela",
+            "5000.00",
+        ],
+    )
+    assert res_txt.exit_code == 0, res_txt.output
+    assert "0,67%" in res_txt.output
+    assert "33,50" in res_txt.output
+
+    async def _run_mcp() -> None:
+        server = create_mcp_server()
+        parsed = _parse_mcp_tool_json(
+            await server.call_tool(
+                "simular_pgpm_pgpaf",
+                {
+                    "entrada": {
+                        "uf": "RN",
+                        "modalidade": "investimento",
+                        "usar_cesta_investimento": True,
+                        "valor_parcela_brl": "5000.00",
+                    }
+                },
+            )
+        )
+        assert parsed["pgpaf"]["bonus_pct_tabela"] == "0.67"
+        assert parsed["pgpaf"]["bonus_estimado_brl"] == "33.50"
+
+    asyncio.run(_run_mcp())
+
+    # Smoke check de registro da tool WebMCP simular_pgpm_pgpaf
+    import subprocess
+
+    node = shutil.which("node")
+    assert node is not None
+    root = Path(__file__).resolve().parent.parent
+    js_check = """
+    import fs from "node:fs";
+    import { registerCampoWebMcpTools } from "./web/js/webmcp.js";
+
+    const registered = new Map();
+    Object.defineProperty(globalThis, "navigator", {
+      value: {
+        modelContext: {
+          registerTool: async (tool) => {
+            registered.set(tool.name, tool);
+          },
+        },
+      },
+      configurable: true,
+    });
+    const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+    await registerCampoWebMcpTools(params, { byCode: new Map() });
+    const tool = registered.get("simular_pgpm_pgpaf");
+    if (!tool) throw new Error("simular_pgpm_pgpaf não registrada no WebMCP");
+    const out = await tool.execute({
+      uf: "CE",
+      modalidade: "custeio",
+      produto_pgpaf: "BANANA",
+      valor_parcela_brl: "10000.00",
+      reducao_proagro_mais_brl: "2500.00",
+      reducao_bonus_adimplencia_brl: "500.00",
+    });
+    if (!out?.ok) throw new Error("WebMCP retornou ok=false");
+    console.log(JSON.stringify({
+      count: registered.size,
+      bonus: out.resultado.pgpaf.bonus_estimado_brl,
+    }));
+    """
+    proc = subprocess.run(
+        [node, "--input-type=module", "-e", js_check],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    info = json.loads(proc.stdout)
+    assert info["count"] == 14
+    assert info["bonus"] == "3332.70"

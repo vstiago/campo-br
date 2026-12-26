@@ -20,6 +20,7 @@ from campo_br.models.credito_safra import CreditoSafraInput
 from campo_br.models.funrural import FunruralInput
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput
 from campo_br.models.municipio import MunicipioAgro
+from campo_br.models.pgpm_pgpaf import PgpmPgpafInput
 from campo_br.models.pnae_paa import PnaePaaInput
 from campo_br.models.raio_x import RaioXProdutorInput
 from campo_br.models.reforma_rural import ReformaRuralInput
@@ -31,6 +32,7 @@ from campo_br.rules.calendario_campo import gerar_calendario_campo
 from campo_br.rules.credito_safra import calcular_credito_safra
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
+from campo_br.rules.pgpm_pgpaf import simular_pgpm_pgpaf
 from campo_br.rules.pnae_paa import simular_pnae_paa
 from campo_br.rules.raio_x import calcular_raio_x
 from campo_br.rules.reforma_rural import calcular_reforma_rural
@@ -1553,3 +1555,179 @@ def test_parity_pnae_paa() -> None:
             f"{name}.paa_cds",
         )
         assert py_r.alertas == js_r["alertas"], f"{name}.alertas"
+
+
+# ---------------------------------------------------------------------------
+# 12. pgpm-pgpaf
+# ---------------------------------------------------------------------------
+def test_parity_pgpm_pgpaf() -> None:
+    cases: list[tuple[str, dict[str, Any]]] = [
+        (
+            "custeio_proagro_adimplencia",
+            {
+                "uf": "CE",
+                "modalidade": "custeio",
+                "produto_pgpaf": "BANANA",
+                "valor_parcela_brl": "10000.00",
+                "reducao_proagro_mais_brl": "2500.00",
+                "reducao_bonus_adimplencia_brl": "500.00",
+                "preco_recebido_pgpaf_brl": "18.00",
+            },
+        ),
+        (
+            "custeio_teto_parcial",
+            {
+                "uf": "SE",
+                "modalidade": "custeio",
+                "produto_pgpaf": "LARANJA",
+                "valor_parcela_brl": "10000.00",
+                "bonus_ja_utilizado_ano_brl": "3500.00",
+            },
+        ),
+        (
+            "investimento_principal_teto_total",
+            {
+                "uf": "SP",
+                "modalidade": "investimento",
+                "produto_pgpaf": "MANGA",
+                "valor_parcela_brl": "5000.00",
+                "participacao_produto_renda_pct": "35.00",
+            },
+        ),
+        (
+            "investimento_cesta_rn",
+            {
+                "uf": "RN",
+                "modalidade": "investimento",
+                "produto_pgpaf": "BANANA",
+                "valor_parcela_brl": "8000.00",
+                "participacao_produto_renda_pct": "20.00",
+            },
+        ),
+        (
+            "investimento_cesta_ba",
+            {
+                "uf": "BA",
+                "modalidade": "investimento",
+                "usar_cesta_investimento": True,
+                "valor_parcela_brl": "7777.77",
+            },
+        ),
+        (
+            "inelegivel_caf_e_atraso",
+            {
+                "uf": "BA",
+                "modalidade": "custeio",
+                "produto_pgpaf": "MANGA",
+                "valor_parcela_brl": "5000.00",
+                "possui_caf_ativo": False,
+                "pagamento_ate_vencimento": False,
+            },
+        ),
+        (
+            "pgpm_abaixo_com_qtd",
+            {
+                "uf": "MT",
+                "modalidade": "custeio",
+                "produto_pgpaf": "FEIJÃO CAUPI",
+                "valor_parcela_brl": "6000.00",
+                "produto_pgpm": "Soja",
+                "preco_recebido_pgpm_brl": "70.00",
+                "quantidade_unidades_pgpm": "123.5",
+            },
+        ),
+        (
+            "pgpm_oeste_ba_acima",
+            {
+                "uf": "BA",
+                "modalidade": "custeio",
+                "produto_pgpaf": "MILHO",
+                "valor_parcela_brl": "4000.00",
+                "produto_pgpm": "Milho",
+                "preco_recebido_pgpm_brl": "55.00",
+                "quantidade_unidades_pgpm": "50",
+                "oeste_ba": True,
+            },
+        ),
+    ]
+
+    py_results = [(n, simular_pgpm_pgpaf(PgpmPgpafInput.model_validate(r))) for n, r in cases]
+    js_code = """
+    import fs from "node:fs";
+    import { simularPgpmPgpaf } from "./web/js/pgpm-pgpaf.js";
+
+    const { params, cases } = JSON.parse(fs.readFileSync(0, "utf8"));
+    console.log(JSON.stringify(cases.map((c) => ({
+      name: c.name,
+      res: simularPgpmPgpaf(c.input, params),
+    }))));
+    """
+    js_results = _run_node(
+        js_code,
+        {"params": PARAMS_PAYLOAD, "cases": [{"name": n, "input": r} for n, r in cases]},
+    )
+
+    for (name, py_r), js_row in zip(py_results, js_results, strict=True):
+        js_r = js_row["res"]
+        p_py = py_r.pgpaf
+        p_js = js_r["pgpaf"]
+        assert p_py.elegivel == p_js["elegivel"], f"{name}.elegivel"
+        assert p_py.criterio_calculo == p_js["criterio_calculo"], f"{name}.criterio"
+        assert p_py.limitado_pelo_teto == p_js["limitado_pelo_teto"], f"{name}.limitado"
+        _assert_same_dec(p_py.bonus_pct_tabela, p_js["bonus_pct_tabela"], f"{name}.bonus_tab")
+        _assert_same_dec(p_py.bonus_pct_aplicado, p_js["bonus_pct_aplicado"], f"{name}.bonus_apl")
+        _assert_same_dec(
+            p_py.base_calculo_apos_abatimentos_brl,
+            p_js["base_calculo_apos_abatimentos_brl"],
+            f"{name}.base",
+        )
+        _assert_same_dec(
+            p_py.bonus_bruto_calculado_brl,
+            p_js["bonus_bruto_calculado_brl"],
+            f"{name}.bruto",
+        )
+        _assert_same_dec(p_py.teto_anual_brl, p_js["teto_anual_brl"], f"{name}.teto")
+        _assert_same_dec(
+            p_py.teto_anual_remanescente_brl,
+            p_js["teto_anual_remanescente_brl"],
+            f"{name}.rem",
+        )
+        _assert_same_dec(p_py.bonus_estimado_brl, p_js["bonus_estimado_brl"], f"{name}.est")
+        _assert_same_dec(
+            p_py.parcela_liquida_estimada_brl,
+            p_js["parcela_liquida_estimada_brl"],
+            f"{name}.liq",
+        )
+        assert p_py.motivos_inelegibilidade == p_js["motivos_inelegibilidade"], f"{name}.motivos"
+        assert py_r.alertas == js_r["alertas"], f"{name}.alertas"
+
+        if py_r.pgpm is None:
+            assert js_r["pgpm"] is None, f"{name}.pgpm_none"
+        else:
+            g_py = py_r.pgpm
+            g_js = js_r["pgpm"]
+            assert g_py.situacao == g_js["situacao"], f"{name}.pgpm_sit"
+            assert g_py.abaixo_do_minimo == g_js["abaixo_do_minimo"], f"{name}.pgpm_abaixo"
+            _assert_same_dec(g_py.preco_minimo_brl, g_js["preco_minimo_brl"], f"{name}.pgpm_min")
+            _assert_same_dec(
+                g_py.diferenca_unitaria_brl,
+                g_js["diferenca_unitaria_brl"],
+                f"{name}.pgpm_dif",
+            )
+            _assert_same_dec(g_py.diferenca_pct, g_js["diferenca_pct"], f"{name}.pgpm_pct")
+            if g_py.valor_total_diferenca_brl is not None:
+                _assert_same_dec(
+                    g_py.valor_total_diferenca_brl,
+                    g_js["valor_total_diferenca_brl"],
+                    f"{name}.pgpm_tot_dif",
+                )
+                _assert_same_dec(
+                    g_py.valor_total_recebido_brl,
+                    g_js["valor_total_recebido_brl"],
+                    f"{name}.pgpm_tot_rec",
+                )
+                _assert_same_dec(
+                    g_py.valor_total_minimo_brl,
+                    g_js["valor_total_minimo_brl"],
+                    f"{name}.pgpm_tot_min",
+                )

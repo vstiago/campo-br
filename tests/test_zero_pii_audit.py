@@ -25,6 +25,7 @@ from campo_br.models.calendario_campo import CalendarioCampoInput
 from campo_br.models.credito_safra import CreditoSafraInput
 from campo_br.models.funrural import FunruralInput
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput
+from campo_br.models.pgpm_pgpaf import PgpmPgpafInput
 from campo_br.models.pnae_paa import PnaePaaInput
 from campo_br.models.raio_x import RaioXProdutorInput
 from campo_br.models.reforma_rural import ReformaRuralInput
@@ -338,6 +339,11 @@ MODEL_BASE_PAYLOADS: list[tuple[str, type[Any], dict[str, Any]]] = [
         "PnaePaaInput",
         PnaePaaInput,
         {"perfil_fornecedor": "individual", "uf": "MG"},
+    ),
+    (
+        "PgpmPgpafInput",
+        PgpmPgpafInput,
+        {"uf": "BA", "modalidade": "custeio", "produto_pgpaf": "MANGA"},
     ),
     (
         "CultivaresZarcConsultaInput",
