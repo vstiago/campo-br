@@ -508,7 +508,12 @@ def write_sisser_artifacts(
     """Grava ``sisser-resumo.json.gz`` e ``sisser-manifest.json`` com SHA-256."""
     sorted_resumo = {k: resumo[k] for k in sorted(resumo)}
     years = sorted(
-        {int(y) for rows in sorted_resumo.values() for row in rows for y in row.get("anos_referencia", ())}
+        {
+            int(y)
+            for rows in sorted_resumo.values()
+            for row in rows
+            for y in row.get("anos_referencia", ())
+        }
     )
     uncompressed = json.dumps(
         sorted_resumo,

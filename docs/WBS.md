@@ -230,19 +230,19 @@ campo-br
 
 ### Release 4 — `M4: v0.3.0 — Cultivares SISZARC, PGPM/PGPAF (DOU) & Dados Oficiais`
 
-- `[ ]` **8.1 Cultivares SISZARC, PGPM/PGPAF (DOU) & Avaliação AGROFIT** *(Issue `#19`)*
-  - `[ ]` `8.1.1` Coletor de relatórios limpos de cultivares SISZARC (sem o CSV cartesiano de 1,42 GB).
-  - `[ ]` `8.1.2` Compilação em TOML das Portarias oficiais PGPM/PGPAF do DOU (MIT-safe).
-  - `[ ]` `8.1.3` Avaliação técnica e jurídica de consulta regulatória leve ao AGROFIT com guarda estrita anti-receituário (`Lei 14.785/2023`).
-- `[ ]` **8.2 Simulador de Bônus PGPAF no PRONAF & Preços Mínimos PGPM (DOU)** *(Issue `#38`)*
-  - `[ ]` `8.2.1` Compilador/ETL MIT-safe de Portarias mensais SAF/MDA (PGPAF) e Portarias PGPM do DOU em TOML.
-  - `[ ]` `8.2.2` Motor `Decimal` ↔ `BigInt` (`pgpm-pgpaf`): desconto automático na parcela PRONAF (10%–67%) e comparativo preço recebido vs. garantia PGPM.
-  - `[ ]` `8.2.3` Exposição em CLI, MCP read-only (`simular_pgpm_pgpaf`), WebMCP, PWA e rota SEO `/pgpm-pgpaf/`.
-- `[ ]` **8.3 Dados Reais VTN/SISSER, Hardening SW ZARC & Sync Ecossistema** *(Issue `#39`)*
-  - `[ ]` `8.3.1` Workflows/release assets para popular `vtn-referencia.json.gz` (RFB/SIPT) e `sisser-resumo.json.gz` (MAPA CC-BY agregado, zero PII individual).
-  - `[ ]` `8.3.2` Migrar `ZARC_CACHE_NAME` em `web/sw.js` para `bypassPathPrefixes` + `fetchVerifyAndCacheGz` (retry `no-store` pós-SHA-256).
-  - `[ ]` `8.3.3` Unificar helpers seguros `O_NOFOLLOW` entre ETLs e catálogos; allowlist `.gov.br` e backoff em `etl_vtn.py` e `etl_sisser.py`.
-  - `[ ]` `8.3.4` Atualizar metadados do `campo-br` em `ecobr-kit`, `vstiago.github.io` e `vstiago/README.md`, além de `assert checklist_documental` em `test_js_parity.py` e `sync-web --check` no CI.
+- `[x]` **8.1 Cultivares SISZARC, PGPM/PGPAF (DOU) & Avaliação AGROFIT** *(Issue `#19`)*
+  - `[x]` `8.1.1` Coletor de relatórios limpos de cultivares SISZARC (sem o CSV cartesiano de 1,42 GB; manifesto honesto `aguardando_coleta`).
+  - `[x]` `8.1.2` Compilação em TOML das Portarias oficiais PGPM/PGPAF do DOU (MIT-safe).
+  - `[x]` `8.1.3` Avaliação técnica e jurídica de consulta regulatória leve ao AGROFIT com guarda estrita anti-receituário (`Lei 14.785/2023`).
+- `[x]` **8.2 Simulador de Bônus PGPAF no PRONAF & Preços Mínimos PGPM (DOU)** *(Issue `#38`)*
+  - `[x]` `8.2.1` Compilador/ETL MIT-safe de Portarias mensais SAF/MDA (PGPAF) e Portarias PGPM do DOU em TOML.
+  - `[x]` `8.2.2` Motor `Decimal` ↔ `BigInt` (`pgpm-pgpaf`): desconto automático na parcela PRONAF (10%–67%) e comparativo preço recebido vs. garantia PGPM.
+  - `[x]` `8.2.3` Exposição em CLI, MCP read-only (`simular_pgpm_pgpaf`), WebMCP, PWA e rota SEO `/pgpm-pgpaf/` (12 rotas / 18 tools MCP).
+- `[x]` **8.3 Dados Reais VTN/SISSER, Hardening SW ZARC & Sync Ecossistema** *(Issue `#39`)*
+  - `[x]` `8.3.1` Workflows `etl-vtn.yml` / `etl-sisser.yml` (`workflow_dispatch`, SHAs pinados) + dados reais embarcados: `vtn-referencia.json.gz` (RFB 2026: `3.077` municípios / `22` UFs / `126.303` B) e `sisser-resumo.json.gz` (MAPA CC-BY 2021–2026: `4.063` municípios / `15.407` séries / `464.404` B, estritamente agregado sem PII).
+  - `[x]` `8.3.2` Migrados shards ZARC em `web/sw.js` para `VERIFIED_DATA_BYPASS_PATHS` (`bypassPathPrefixes`) + `fetchVerifyAndCacheGz` (retry `no-store` pós-SHA-256 + testes Node v22).
+  - `[x]` `8.3.3` Helpers compartilhados `O_NOFOLLOW`, allowlist `.gov.br`, `_NoRedirectHandler` e backoff unificados em `src/campo_br/catalog/_fs.py`.
+  - `[x]` `8.3.4` `assert checklist_documental` em `test_js_parity.py`, `sync-web --check` no CI/release e bump `v0.3.0` no `campo-br` *(sync nos repos irmãos `ecobr-kit`, `vstiago.github.io` e `vstiago` pendente em PR separado)*.
 
 ### Release 5 — `M5: v0.4.0 — Direito Agrário, PF vs. PJ 2027 & Renegociação Rural`
 

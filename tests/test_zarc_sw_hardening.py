@@ -60,7 +60,9 @@ def test_sw_bypasses_all_zarc_shards_without_runtime_cache() -> None:
       hasMtZarcBypass: capturedConfig?.bypassPathPrefixes?.includes("./data/zarc/zarc-MT.json.gz"),
       hasSpZarcBypass: capturedConfig?.bypassPathPrefixes?.includes("./data/zarc/zarc-SP.json.gz"),
       keepsZarcCache: capturedConfig?.extraKeepCaches?.includes("campo-br-zarc-runtime"),
-      precachesZarcManifest: capturedConfig?.precacheUrls?.includes("./data/zarc/zarc-manifest.json"),
+      precachesZarcManifest: capturedConfig?.precacheUrls?.includes(
+        "./data/zarc/zarc-manifest.json",
+      ),
     }));
     """
     out = _run_node(js_code, {})

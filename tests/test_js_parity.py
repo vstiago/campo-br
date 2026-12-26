@@ -1555,6 +1555,9 @@ def test_parity_pnae_paa() -> None:
             f"{name}.paa_cds",
         )
         assert py_r.alertas == js_r["alertas"], f"{name}.alertas"
+        assert py_r.checklist_documental == js_r["checklist_documental"], (
+            f"{name}.checklist_documental"
+        )
 
 
 # ---------------------------------------------------------------------------

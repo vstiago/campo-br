@@ -353,9 +353,9 @@ def get_zarc_manifest(
     if resolved_local is not None:
         local_manifest = resolved_local / ZARC_MANIFEST_FILENAME
         if local_manifest.exists() or local_manifest.is_symlink():
-            raw_local = read_regular_file_nofollow(
-                local_manifest, _MAX_ZARC_MANIFEST_BYTES
-            ).decode("utf-8")
+            raw_local = read_regular_file_nofollow(local_manifest, _MAX_ZARC_MANIFEST_BYTES).decode(
+                "utf-8"
+            )
             return ZarcManifest.model_validate_json(raw_local)
 
     resolved_cache = cache_dir if cache_dir is not None else _default_cache_dir()
