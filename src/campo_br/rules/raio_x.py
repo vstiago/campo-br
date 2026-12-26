@@ -33,6 +33,7 @@ Esquema canônico dos fragmentos ``#s=`` (Zero-PII, URL-encoded query string):
 
 from __future__ import annotations
 
+import unicodedata
 from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
@@ -43,16 +44,22 @@ from campo_br.catalog.municipios import MunicipioAgro, get_municipio
 from campo_br.core.citations import AVISO_LEGAL_CAMPO, LegalCitation, StatutoryDeadline
 from campo_br.core.money import CEM, ZERO, format_brl, quantize_brl
 from campo_br.core.zero_pii import assert_no_pii_in_mapping
+from campo_br.models.contratos_agrarios import ContratoAgrarioInput
 from campo_br.models.credito_safra import CreditoSafraInput, CreditoSafraResult
+from campo_br.models.energia_irrigacao import EnergiaIrrigacaoInput, RegiaoTarifariaEnergia
 from campo_br.models.funrural import (
     AnoReferenciaFunrural,
     FunruralInput,
     FunruralResult,
     PerfilFunrural,
 )
+from campo_br.models.pecuaria import PecuariaInput
+from campo_br.models.pf_vs_pj_rural import PfVsPjRuralInput
+from campo_br.models.pgpm_pgpaf import PgpmPgpafInput
 from campo_br.models.raio_x import (
     AlertaRaioX,
     ModuloRaioX,
+    OportunidadeV2RaioX,
     PerfilProdutorRaioX,
     RaioXProdutorInput,
     RaioXResult,
@@ -61,12 +68,19 @@ from campo_br.models.raio_x import (
     TrilhaRaioX,
 )
 from campo_br.models.reforma_rural import ReformaRuralInput, ReformaRuralResult, TipoPessoaRural
+from campo_br.models.renegociacao_credito import RenegociacaoCreditoInput
 from campo_br.models.terra_itr import TerraItrInput, TerraItrResult
 from campo_br.models.zarc import HistoricoClimaticoMunicipal, ZarcInput, ZarcResult
-from campo_br.params import StatutoryParams, load_params
+from campo_br.params import StatutoryParams, load_params, load_pgpm_pgpaf_params
+from campo_br.rules.contratos_agrarios import analisar_contrato_agrario
 from campo_br.rules.credito_safra import calcular_credito_safra
+from campo_br.rules.energia_irrigacao import calcular_energia_irrigacao
 from campo_br.rules.funrural import calcular_funrural
+from campo_br.rules.pecuaria import calcular_pecuaria
+from campo_br.rules.pf_vs_pj_rural import comparar_pf_vs_pj_rural
+from campo_br.rules.pgpm_pgpaf import simular_pgpm_pgpaf
 from campo_br.rules.reforma_rural import calcular_reforma_rural
+from campo_br.rules.renegociacao_credito import avaliar_renegociacao_credito
 from campo_br.rules.terra_itr import calcular_terra_itr
 from campo_br.rules.zarc import (
     HttpOpener,
@@ -97,6 +111,11 @@ _SEVERIDADE_RANK: dict[SeveridadeAlertaRaioX, int] = {
 # Limiar de triagem de severidade para alertas (não é parâmetro legal/normativo).
 _S2ID_SECA_ALTO_MIN = 5
 _REFORMA_PROXIMIDADE_PCT = Decimal("80")
+_PF_VS_PJ_ALERTA_MIN_RBA_BRL = Decimal("1000000.00")
+
+_UFS_NORTE_CO_MG: frozenset[str] = frozenset(
+    {"AC", "AP", "AM", "PA", "RO", "RR", "TO", "DF", "GO", "MT", "MS", "MG"}
+)
 
 _PERFIL_FUNRURAL_MAP: dict[PerfilProdutorRaioX, PerfilFunrural] = {
     "pf_familiar_caf": "segurado_especial",
@@ -942,6 +961,379 @@ def _consolidate_citations(
     return output
 
 
+def _normalize_ascii(value: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", value)
+    stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return " ".join(stripped.lower().strip().split())
+
+
+def _resolve_regiao_tarifaria(muni: MunicipioAgro) -> RegiaoTarifariaEnergia:
+    if muni.sudene or muni.semiarido:
+        return "nordeste_mg_poligono"
+    if muni.uf in _UFS_NORTE_CO_MG:
+        return "norte_centro_oeste_mg_demais"
+    return "demais_regioes"
+
+
+def _find_pgpaf_product_for_uf(cultura: str, uf: str) -> str | None:
+    target = _normalize_ascii(cultura)
+    if not target:
+        return None
+    catalog = load_pgpm_pgpaf_params()
+    uf_entries = [e for e in catalog.pgpaf if e.uf == uf]
+    # 1. Casamento exato (evita confundir 'feijao' com 'feijao caupi')
+    for entry in uf_entries:
+        if _normalize_ascii(entry.produto) == target:
+            return entry.produto
+    # 2. Casamento por nome começando com o termo (ex.: 'cafe' -> 'CAFE ARABICA')
+    candidates = [
+        entry
+        for entry in uf_entries
+        if _normalize_ascii(entry.produto).startswith(target)
+        and _normalize_ascii(entry.produto) != "cesta de produtos"
+        and not (target == "feijao" and "caupi" in _normalize_ascii(entry.produto))
+    ]
+    if candidates:
+        return max(candidates, key=lambda item: item.bonus_pct).produto
+    return None
+
+
+def _build_v2_opportunities(
+    *,
+    payload: RaioXProdutorInput,
+    muni: MunicipioAgro,
+    params: StatutoryParams,
+    credito: CreditoSafraResult,
+    historico: HistoricoClimaticoMunicipal,
+    possui_caf_ativo: bool,
+    base_prefix: str,
+) -> tuple[list[OportunidadeV2RaioX], list[AlertaRaioX], dict[str, str]]:
+    oportunidades: list[OportunidadeV2RaioX] = []
+    alertas_v2: list[AlertaRaioX] = []
+    links_v2: dict[str, str] = {}
+
+    ver_normativa = params.meta.version
+    ver_literal = ver_normativa if ver_normativa in ("2026-12", "2027-01") else "2027-01"
+
+    def _add(
+        *,
+        modulo: ModuloRaioX,
+        severidade: SeveridadeAlertaRaioX,
+        titulo: str,
+        resumo: str,
+        economia_estimada_brl: Decimal | None = None,
+        regime_sugerido: str | None = None,
+        data_limite: date | None = None,
+        provisional: bool = False,
+    ) -> None:
+        link = f"{base_prefix}/{modulo}/"
+        links_v2[modulo] = link
+        oportunidades.append(
+            OportunidadeV2RaioX(
+                modulo=modulo,
+                severidade=severidade,
+                titulo=titulo,
+                resumo=resumo,
+                economia_estimada_brl=economia_estimada_brl,
+                regime_sugerido=regime_sugerido,
+                data_limite=data_limite,
+                provisional=provisional,
+                deeplink=link,
+            )
+        )
+        alertas_v2.append(
+            AlertaRaioX(
+                severidade=severidade,
+                modulo=modulo,
+                titulo=titulo,
+                detalhe=resumo,
+                data_limite=data_limite,
+                provisional=provisional,
+                deeplink=link,
+            )
+        )
+
+    # 1) Contratos Agrários (opcional)
+    if payload.tem_contrato_parceria or payload.cota_parte_parceria_pct is not None:
+        cota_pct = (
+            payload.cota_parte_parceria_pct
+            if payload.cota_parte_parceria_pct is not None
+            else Decimal("20.00")
+        )
+        inicio = (
+            payload.data_inicio_contrato
+            if payload.data_inicio_contrato is not None
+            else params.meta.effective_from
+        )
+        contrato_res = analisar_contrato_agrario(
+            ContratoAgrarioInput(
+                tipo_contrato="parceria",
+                modalidade_parceria=payload.modalidade_parceria,
+                cota_parte_pct=cota_pct,
+                data_inicio=inicio,
+                receita_anual_brl=payload.receita_bruta_anual_brl,
+                versao_normativa=ver_literal,  # type: ignore[arg-type]
+            ),
+            params=params,
+        )
+        teto = contrato_res.teto_parceria
+        risco = contrato_res.risco_falsa_parceria
+        if teto.excede_teto:
+            sev_c: SeveridadeAlertaRaioX = "alto"
+            tit_c = "Contrato de parceria: cota-parte acima do teto legal"
+        elif risco.nivel_risco == "alto":
+            sev_c = "alto"
+            tit_c = "Contrato de parceria: risco alto de falsa parceria"
+        elif risco.nivel_risco == "medio":
+            sev_c = "medio"
+            tit_c = "Contrato de parceria: atenção a risco de falsa parceria"
+        else:
+            sev_c = "info"
+            tit_c = "Contrato de parceria dentro do teto legal"
+        resumo_c = (
+            f"Cota-parte pactuada de {_fmt_pct_br(teto.cota_informada_pct)}% frente ao teto de "
+            f"{_fmt_pct_br(teto.teto_legal_pct)}% ({teto.alinea_legal}). "
+            f"Risco de falsa parceria: {risco.nivel_risco}. "
+            f"Prazo mínimo legal: {contrato_res.prazo.prazo_minimo_anos} anos."
+        )
+        _add(
+            modulo="contratos-agrarios",
+            severidade=sev_c,
+            titulo=tit_c,
+            resumo=resumo_c,
+            provisional=contrato_res.provisional,
+        )
+
+    # 2) PF vs. PJ Rural 2027 (opcional completo ou alerta educativo >= R$ 1M)
+    if payload.incluir_pf_vs_pj or payload.despesas_dedutiveis_anual_brl is not None:
+        desp = (
+            payload.despesas_dedutiveis_anual_brl
+            if payload.despesas_dedutiveis_anual_brl is not None
+            else ZERO
+        )
+        folha = (
+            payload.folha_salarial_anual_brl
+            if payload.folha_salarial_anual_brl is not None
+            else ZERO
+        )
+        pf_pj_res = comparar_pf_vs_pj_rural(
+            PfVsPjRuralInput(
+                receita_bruta_anual_brl=payload.receita_bruta_anual_brl,
+                despesas_dedutiveis_anual_brl=desp,
+                folha_salarial_anual_brl=folha,
+                versao_normativa=ver_literal,  # type: ignore[arg-type]
+            ),
+            params=params,
+        )
+        melhor = pf_pj_res.regime_mais_economico
+        econ = pf_pj_res.economia_vs_segundo_brl
+        if melhor != "pf" and econ > ZERO:
+            sev_pj: SeveridadeAlertaRaioX = "medio"
+            tit_pj = "Comparativo PF vs. PJ Rural: avaliar regime tributário"
+        else:
+            sev_pj = "info"
+            tit_pj = "Comparativo PF vs. PJ Rural: PF segue mais econômico"
+        resumo_pj = (
+            f"Menor carga tributária estimada: '{melhor}' "
+            f"(diferença de {format_brl(econ)}/ano frente ao 2º colocado; "
+            "não inclui custos contábeis/societários). "
+            "Confirme com contador rural."
+        )
+        _add(
+            modulo="pf-vs-pj-rural",
+            severidade=sev_pj,
+            titulo=tit_pj,
+            resumo=resumo_pj,
+            economia_estimada_brl=econ,
+            regime_sugerido=melhor,
+            provisional=pf_pj_res.provisional,
+        )
+    elif payload.receita_bruta_anual_brl >= _PF_VS_PJ_ALERTA_MIN_RBA_BRL:
+        _add(
+            modulo="pf-vs-pj-rural",
+            severidade="info",
+            titulo="Avaliar comparativo PF vs. PJ Rural 2027",
+            resumo=(
+                f"RBA estimada de {format_brl(payload.receita_bruta_anual_brl)} justifica "
+                "comparar PF Rural vs. PJ (Lucro Presumido e Real) considerando a transição "
+                "CBS/IBS, LC nº 224/2025 e Lei nº 15.270/2025. Informe despesas dedutíveis "
+                "ou acesse o módulo PF vs. PJ Rural."
+            ),
+            provisional=bool(params.reforma_rural.provisional or params.pj_rural.provisional),
+        )
+
+    # 3) Renegociação MCR 2-6-4 / S2iD (opcional ou oportunidade climática municipal)
+    rp = params.renegociacao_credito
+    tem_historico_clim = (
+        historico.alerta_historico_seca or historico.alerta_historico_excesso_hidrico
+    )
+    if payload.saldo_devedor_rural_brl is not None:
+        sev_ren: SeveridadeAlertaRaioX = "alto" if tem_historico_clim else "medio"
+        tit_ren = "Possível alongamento MCR 2-6-4 / Súmula 298 STJ"
+        if payload.taxa_contratual_anual_pct is not None:
+            ren_res = avaliar_renegociacao_credito(
+                RenegociacaoCreditoInput(
+                    code_muni=payload.code_muni,
+                    saldo_devedor_brl=payload.saldo_devedor_rural_brl,
+                    taxa_contratual_anual_pct=payload.taxa_contratual_anual_pct,
+                    frustracao_safra=tem_historico_clim,
+                    dificuldade_comercializacao=not tem_historico_clim,
+                ),
+                params=params,
+            )
+            resumo_ren = (
+                f"Saldo devedor de {format_brl(payload.saldo_devedor_rural_brl)} "
+                f"(status MCR 2-6-4: '{ren_res.status_enquadramento}'). "
+                f"Verifique protocolo formal antes do vencimento e a linha extraordinária da "
+                f"{rp.nota_extraordinaria_lei} (prazo: "
+                f"{rp.nota_extraordinaria_prazo_contratacao.strftime('%d/%m/%Y')})."
+            )
+        else:
+            resumo_ren = (
+                f"Saldo devedor informado de {format_brl(payload.saldo_devedor_rural_brl)}. "
+                "Avalie requisitos de alongamento (MCR 2-6-4 / Súmula 298 STJ) e a "
+                f"{rp.nota_extraordinaria_lei} (prazo de contratação: "
+                f"{rp.nota_extraordinaria_prazo_contratacao.strftime('%d/%m/%Y')})."
+            )
+        _add(
+            modulo="renegociacao-credito",
+            severidade=sev_ren,
+            titulo=tit_ren,
+            resumo=resumo_ren,
+            data_limite=rp.nota_extraordinaria_prazo_contratacao,
+            provisional=rp.provisional,
+        )
+    elif tem_historico_clim:
+        _add(
+            modulo="renegociacao-credito",
+            severidade="info",
+            titulo="Verificar elegibilidade MCR 2-6-4 (histórico S2iD/DOU)",
+            resumo=(
+                f"{muni.name}/{muni.uf} possui decretos S2iD/DOU registrados. "
+                "Em caso de dívida rural, verifique possibilidade de alongamento "
+                f"(MCR 2-6-4 / Súmula 298 STJ) e a {rp.nota_extraordinaria_lei} "
+                f"(prazo: {rp.nota_extraordinaria_prazo_contratacao.strftime('%d/%m/%Y')})."
+            ),
+            data_limite=rp.nota_extraordinaria_prazo_contratacao,
+            provisional=rp.provisional,
+        )
+
+    # 4) Pecuária / Lotação ITR (opcional)
+    tem_rebanho = (
+        payload.cabecas_bovinas_equivalentes is not None
+        or payload.vacas_adultas is not None
+        or payload.bois_terminacao is not None
+    )
+    if payload.area_pastagem_ha is not None and tem_rebanho:
+        if payload.vacas_adultas is not None or payload.bois_terminacao is not None:
+            vacas_q = payload.vacas_adultas or 0
+            bois_q = payload.bois_terminacao or 0
+        else:
+            vacas_q = payload.cabecas_bovinas_equivalentes or 0
+            bois_q = 0
+        pec_res = calcular_pecuaria(
+            PecuariaInput(
+                code_muni=payload.code_muni,
+                area_total_imovel_ha=payload.area_total_ha,
+                area_pastagem_ha=payload.area_pastagem_ha,
+                vacas=vacas_q,
+                bois_terminacao=bois_q,
+                competencia=ver_literal,  # type: ignore[arg-type]
+            ),
+            version_or_date=ver_literal,
+        )
+        lot = pec_res.lotacao_itr
+        if not lot.dispensado_indice_lotacao and not lot.atende_lotacao_minima:
+            sev_pec: SeveridadeAlertaRaioX = "alto"
+            tit_pec = "Pecuária: risco de queda de GU no ITR"
+            resumo_pec = (
+                f"Lotação estimada de {_fmt_pct_br(pec_res.ua_por_ha)} UA/ha "
+                f"({_fmt_pct_br(pec_res.lotacao_itr_cab_ha)} cab. ajust./ha) abaixo do índice "
+                f"referencial ({_fmt_pct_br(lot.indice_lotacao_minimo_cab_ha)} cab./ha). "
+                f"Excedente não aceito estimado: "
+                f"{_fmt_pct_br(lot.excedente_pastagem_nao_aceita_ha)} ha."
+            )
+        else:
+            sev_pec = "info"
+            tit_pec = "Pecuária: lotação zootécnica dentro da referência"
+            status_disp = (
+                "imóvel dispensado do índice pela área"
+                if lot.dispensado_indice_lotacao
+                else "atende ao índice referencial"
+            )
+            resumo_pec = (
+                f"Lotação estimada de {_fmt_pct_br(pec_res.ua_por_ha)} UA/ha em "
+                f"{_fmt_pct_br(payload.area_pastagem_ha)} ha de pastagem ({status_disp})."
+            )
+        _add(
+            modulo="pecuaria",
+            severidade=sev_pec,
+            titulo=tit_pec,
+            resumo=resumo_pec,
+            provisional=pec_res.provisional,
+        )
+
+    # 5) Bônus PGPAF no PRONAF (quando elegível e cultura está no catálogo da UF)
+    elegivel_pronaf = (
+        credito.enquadramento_plano_safra == "pronaf" or credito.atende_criterios_area_renda_pronaf
+    )
+    if elegivel_pronaf and payload.cultura_principal is not None:
+        prod_match = _find_pgpaf_product_for_uf(payload.cultura_principal, muni.uf)
+        if prod_match is not None:
+            pg_res = simular_pgpm_pgpaf(
+                PgpmPgpafInput(
+                    uf=muni.uf,
+                    modalidade="custeio",
+                    produto_pgpaf=prod_match,
+                    valor_parcela_brl=ZERO,
+                    possui_caf_ativo=possui_caf_ativo,
+                    pessoa_fisica=(payload.perfil_produtor != "pj_rural"),
+                )
+            )
+            if pg_res.pgpaf.bonus_pct_tabela > ZERO:
+                _add(
+                    modulo="pgpm-pgpaf",
+                    severidade="info",
+                    titulo=f"Bônus PGPAF disponível para {prod_match} ({muni.uf})",
+                    resumo=(
+                        f"A Portaria SAF/MDA vigente indica desconto de "
+                        f"{_fmt_pct_br(pg_res.pgpaf.bonus_pct_tabela)}% para {prod_match} em "
+                        f"{muni.uf} (teto custeio {format_brl(pg_res.pgpaf.teto_anual_brl)}/ano). "
+                        "Simule o abatimento real na parcela."
+                    ),
+                    provisional=pg_res.provisional,
+                )
+
+    # 6) Energia Elétrica / Irrigação (opcional)
+    if payload.potencia_irrigacao_cv is not None and payload.horas_irrigacao_dia is not None:
+        regiao = _resolve_regiao_tarifaria(muni)
+        eng_res = calcular_energia_irrigacao(
+            EnergiaIrrigacaoInput(
+                potencia_valor=payload.potencia_irrigacao_cv,
+                unidade_potencia="cv",
+                horas_diarias_totais=payload.horas_irrigacao_dia,
+                regiao_tarifaria=regiao,
+                competencia=ver_literal,  # type: ignore[arg-type]
+            ),
+            data_referencia=ver_literal,
+        )
+        _add(
+            modulo="energia-irrigacao",
+            severidade="info",
+            titulo="Energia rural: economia estimada na irrigação (8h30/dia)",
+            resumo=(
+                f"Desconto de {_fmt_pct_br(eng_res.desconto_pct)}% ({eng_res.regiao_nome}): "
+                f"economia estimada de {format_brl(eng_res.economia_mensal_brl)}/mês "
+                f"({format_brl(eng_res.economia_anual_brl)}/ano) pela REN ANEEL nº 1.000/2021 "
+                "e Portaria MME nº 137/2026 (tarifa ilustrativa editável)."
+            ),
+            economia_estimada_brl=eng_res.economia_anual_brl,
+            provisional=eng_res.provisional,
+        )
+
+    return oportunidades, alertas_v2, links_v2
+
+
 def calcular_raio_x(
     payload: RaioXProdutorInput,
     *,
@@ -954,7 +1346,7 @@ def calcular_raio_x(
     atlas_live_path: Path | None = None,
     http_opener: HttpOpener | None = None,
 ) -> RaioXResult:
-    """Executa o diagnóstico unificado Raio-X orquestrando os 5 motores de domínio.
+    """Executa o diagnóstico unificado Raio-X orquestrando os 5 motores base + v2 opcional.
 
     100% determinístico, offline-first por padrão e livre de ``float`` em todo o
     resultado retornado. O parâmetro ``offline=True`` passado ao ``consultar_zarc``
@@ -1083,6 +1475,20 @@ def calcular_raio_x(
         culturas_disp=culturas_disp,
         deeplinks=deeplinks,
     )
+
+    oportunidades_v2, alertas_v2, links_v2 = _build_v2_opportunities(
+        payload=payload,
+        muni=muni,
+        params=resolved_params,
+        credito=credito_res,
+        historico=historico,
+        possui_caf_ativo=possui_caf_ativo,
+        base_prefix=base_prefix,
+    )
+    if alertas_v2:
+        alertas_priorizados.extend(alertas_v2)
+        alertas_priorizados.sort(key=_alert_sort_key)
+
     prazos_consolidados = _consolidate_deadlines(funrural_res, reforma_res)
     citacoes = _consolidate_citations(
         terra_resumo, funrural_res, reforma_res, credito_res, zarc_res
@@ -1123,6 +1529,8 @@ def calcular_raio_x(
         culturas_disponiveis_municipio=culturas_disp,
         historico_climatico=historico,
         alertas_priorizados=alertas_priorizados,
+        modulos_complementares_v2=oportunidades_v2,
+        links_modulos_v2=links_v2,
         prazos_consolidados=prazos_consolidados,
         deeplinks=deeplinks,
         atlas_risco_deeplink=atlas_risco_deeplink,

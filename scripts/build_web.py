@@ -810,12 +810,10 @@ def _generate_og_images() -> list[Path]:
         slug="home",
         title="campo-br — Calculadoras do Produtor Rural",
         subtitle=(
-            "20 calculadoras offline e sem cadastro: Raio-X 60s, ZARC, FUNRURAL 2027, LC 214, "
-            "Plano Safra, Terra/ITR, IRPF/LCDPR, .ics, Segurado Especial, Trabalho Rural, "
-            "PNAE/PAA, PGPM/PGPAF, Contratos, PF vs. PJ, MCR 2-6-4, Grãos, Pecuária, "
-            "Campo Util, Energia e Delta-T 72h."
+            "ZARC, FUNRURAL 2027, LC 214, Plano Safra, ITR/VTN, IRPF/LCDPR, "
+            "Contratos, PF vs. PJ, MCR 2-6-4, Grãos, Pecuária, Campo Útil, Energia e Delta-T 72h."
         ),
-        category="Ecossistema Aberto BR · v0.5.0",
+        category="Ecossistema Aberto BR · v0.6.0",
         pills=("20 Calculadoras", "5.573 Municípios", "ZARC & PNCP SHA-256"),
         brand_name="campo-br",
         accent_hex=ACCENT_HEX,
@@ -884,6 +882,14 @@ def _build_llms_txt() -> str:
             "- Catálogo de cultivares SISZARC (MAPA CC-BY) com ETL limpo e manifesto honesto "
             "em aguardando_coleta.",
             "- Versões normativas: 2026-12 e 2027-01 (provisório onde pendente de ato).",
+            "",
+            "## Interfaces e agentes (v0.6.0)",
+            "- PWA offline-first com **20 módulos / rotas SEO**, **21 imagens OG** e "
+            "**22 tools WebMCP**.",
+            "- Servidor MCP v2 read-only (`uvx campo-br serve`, `openWorldHint=false`): "
+            "**26 tools MCP**, **7 prompts** e **5 resources** "
+            "(`campo://parametros/vigentes`, `campo://zarc/manifesto`, "
+            "`campo://sisser/manifesto`, `campo://vtn/manifesto`, `campo://glossario`).",
         ]
     )
     return "\n".join(lines) + "\n"

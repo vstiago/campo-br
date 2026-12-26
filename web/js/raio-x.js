@@ -3,7 +3,9 @@
  * Espelho exato de `src/campo_br/rules/raio_x.py` (100% Zero-PII e BigInt).
  */
 
+import { analisarContratoAgrario } from "./contratos-agrarios.js";
 import { calcularCreditoSafra } from "./credito-safra.js";
+import { calcularEnergiaIrrigacao } from "./energia-irrigacao.js";
 import { calcularFunrural } from "./funrural.js";
 import {
   AVISO_LEGAL_CAMPO,
@@ -19,14 +21,33 @@ import {
   rat,
   selectParamsVersion,
 } from "./money.js";
+import { calcularPecuaria } from "./pecuaria.js";
+import { compararPfVsPjRural } from "./pf-vs-pj-rural.js";
+import { simularPgpmPgpaf } from "./pgpm-pgpaf.js";
 import { assertNoRuralPii } from "./pii.js";
 import { calcularReformaRural } from "./reforma-rural.js";
+import { avaliarRenegociacaoCredito } from "./renegociacao-credito.js";
 import { calcularTerraItr } from "./terra-itr.js";
 import { buildHistoricoClimatico, consultarZarcOffline, listarCulturasDoShard } from "./zarc.js";
 
 const SEVERIDADE_RANK = { critico: 0, alto: 1, medio: 2, info: 3 };
 const REFORMA_PROXIMIDADE_PCT = rat("80");
+const PF_VS_PJ_ALERTA_MIN_RBA_BRL = rat("1000000.00");
 const S2ID_SECA_ALTO_MIN = 5;
+const UFS_NORTE_CO_MG = new Set([
+  "AC",
+  "AP",
+  "AM",
+  "PA",
+  "RO",
+  "RR",
+  "TO",
+  "DF",
+  "GO",
+  "MT",
+  "MS",
+  "MG",
+]);
 
 const PERFIL_FUNRURAL_MAP = {
   pf_familiar_caf: "segurado_especial",
@@ -192,14 +213,44 @@ function selecionarTrilha(input, credito) {
  * Executa o diagnóstico completo Raio-X do Produtor Rural (5 módulos + alertas rankeados).
  */
 export function calcularRaioX(input, muni, paramsPayload, zarcShard = null, options = {}) {
-  assertNoRuralPii(
-    {
-      code_muni: input.code_muni,
-      cultura_principal: input.cultura_principal || "",
-      solo: input.solo || "",
-    },
-    "Entrada Raio-X bloqueada",
-  );
+  const numericFields = new Set([
+    "code_muni",
+    "area_total_ha",
+    "area_app_ha",
+    "area_reserva_legal_ha",
+    "area_utilizada_ha",
+    "receita_bruta_anual_brl",
+    "folha_salarial_anual_brl",
+    "renda_familiar_anual_brl",
+    "pct_venda_b2b_cooperativa",
+    "pct_receita_jan_fev",
+    "ano_referencia",
+    "cota_parte_parceria_pct",
+    "despesas_dedutiveis_anual_brl",
+    "saldo_devedor_rural_brl",
+    "taxa_contratual_anual_pct",
+    "area_pastagem_ha",
+    "cabecas_bovinas_equivalentes",
+    "vacas_adultas",
+    "bois_terminacao",
+    "potencia_irrigacao_cv",
+    "horas_irrigacao_dia",
+  ]);
+  const piiPayload = {};
+  if (input && typeof input === "object") {
+    for (const [key, val] of Object.entries(input)) {
+      if (
+        numericFields.has(key) &&
+        (typeof val === "number" ||
+          (typeof val === "string" && /^\s*\d+(?:[.,]\d+)?\s*$/.test(val)))
+      ) {
+        piiPayload[key] = "";
+      } else {
+        piiPayload[key] = val;
+      }
+    }
+  }
+  assertNoRuralPii(piiPayload, "Entrada Raio-X bloqueada");
 
   const params = selectParamsVersion(paramsPayload, options.versionOrDate || input.params_version || null);
   const perfilProdutor = input.perfil_produtor || "pf_produtor";
@@ -598,6 +649,21 @@ export function calcularRaioX(input, muni, paramsPayload, zarcShard = null, opti
     });
   }
 
+  const { oportunidades: modulosV2, alertasV2, linksV2 } = buildV2Opportunities({
+    input,
+    muni,
+    params,
+    paramsPayload,
+    credito,
+    historico,
+    possuiCaf,
+    perfilProdutor,
+    baseUrl,
+  });
+  if (alertasV2.length) {
+    alertas.push(...alertasV2);
+  }
+
   alertas.sort((a, b) => {
     const rDiff = SEVERIDADE_RANK[a.severidade] - SEVERIDADE_RANK[b.severidade];
     if (rDiff !== 0) return rDiff;
@@ -626,7 +692,13 @@ export function calcularRaioX(input, muni, paramsPayload, zarcShard = null, opti
 
   return {
     versao_parametros: params.meta.version,
-    provisional: Boolean(terra.provisional || funrural.provisional || reforma.provisional || credito.provisional),
+    provisional: Boolean(
+      terra.provisional ||
+        funrural.provisional ||
+        reforma.provisional ||
+        credito.provisional ||
+        alertas.some((a) => Boolean(a.provisional)),
+    ),
     municipio: muni,
     trilha_recomendada: trilha,
     trilha_motivo: trilhaMotivo,
@@ -638,8 +710,348 @@ export function calcularRaioX(input, muni, paramsPayload, zarcShard = null, opti
     historico_climatico: historico,
     culturas_disponiveis: culturasDisponiveis,
     alertas,
+    modulos_complementares_v2: modulosV2,
+    links_modulos_v2: linksV2,
     deeplinks,
     share_hash: shareHash,
     aviso_legal: AVISO_LEGAL_CAMPO,
   };
+}
+
+function normalizeAscii(value) {
+  return String(value ?? "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+function resolveRegiaoTarifaria(muni) {
+  if (muni.sudene || muni.semiarido) return "nordeste_mg_poligono";
+  if (UFS_NORTE_CO_MG.has(String(muni.uf || "").toUpperCase())) {
+    return "norte_centro_oeste_mg_demais";
+  }
+  return "demais_regioes";
+}
+
+function findPgpafProductForUf(cultura, uf, paramsPayload) {
+  const target = normalizeAscii(cultura);
+  if (!target) return null;
+  const entries = paramsPayload?.pgpm_pgpaf?.pgpaf;
+  if (!Array.isArray(entries)) return null;
+  const ufEntries = entries.filter((e) => String(e.uf).toUpperCase() === String(uf).toUpperCase());
+  for (const entry of ufEntries) {
+    if (normalizeAscii(entry.produto) === target) return entry.produto;
+  }
+  const candidates = ufEntries.filter((entry) => {
+    const norm = normalizeAscii(entry.produto);
+    if (!norm.startsWith(target) || norm === "cesta de produtos") return false;
+    if (target === "feijao" && norm.includes("caupi")) return false;
+    return true;
+  });
+  if (!candidates.length) return null;
+  let best = candidates[0];
+  for (const item of candidates.slice(1)) {
+    if (rCmp(rat(item.bonus_pct), rat(best.bonus_pct)) > 0) best = item;
+  }
+  return best.produto;
+}
+
+function hasInputVal(value) {
+  return value !== undefined && value !== null && String(value).trim() !== "";
+}
+
+function buildV2Opportunities({
+  input,
+  muni,
+  params,
+  paramsPayload,
+  credito,
+  historico,
+  possuiCaf,
+  perfilProdutor,
+  baseUrl,
+}) {
+  const oportunidades = [];
+  const alertasV2 = [];
+  const linksV2 = {};
+  const prefix = String(baseUrl || "").replace(/\/+$/, "");
+  const verNorm = params.meta.version;
+  const verLiteral = verNorm === "2026-12" || verNorm === "2027-01" ? verNorm : "2027-01";
+
+  const add = ({
+    modulo,
+    severidade,
+    titulo,
+    resumo,
+    economiaEstimadaBrl = null,
+    regimeSugerido = null,
+    dataLimite = null,
+    provisional = false,
+  }) => {
+    const link = `${prefix}/${modulo}/`;
+    linksV2[modulo] = link;
+    oportunidades.push({
+      modulo,
+      severidade,
+      titulo,
+      resumo,
+      economia_estimada_brl: economiaEstimadaBrl,
+      regime_sugerido: regimeSugerido,
+      data_limite: dataLimite,
+      provisional: Boolean(provisional),
+      deeplink: link,
+    });
+    alertasV2.push({
+      severidade,
+      modulo,
+      titulo,
+      detalhe: resumo,
+      data_limite: dataLimite,
+      provisional: Boolean(provisional),
+      deeplink: link,
+    });
+  };
+
+  // 1) Contratos Agrários (opcional)
+  const hasCota = hasInputVal(input.cota_parte_parceria_pct);
+  if (Boolean(input.tem_contrato_parceria) || hasCota) {
+    const cotaPct = hasCota ? String(input.cota_parte_parceria_pct) : "20.00";
+    const inicio = hasInputVal(input.data_inicio_contrato)
+      ? String(input.data_inicio_contrato)
+      : String(params.meta.effective_from);
+    const contratoRes = analisarContratoAgrario(
+      {
+        tipo_contrato: "parceria",
+        modalidade_parceria: input.modalidade_parceria || "terra_nua",
+        cota_parte_pct: cotaPct,
+        data_inicio: inicio,
+        receita_anual_brl: String(input.receita_bruta_anual_brl || "0"),
+        versao_normativa: verLiteral,
+      },
+      paramsPayload,
+      verLiteral,
+    );
+    const teto = contratoRes.teto_parceria;
+    const risco = contratoRes.risco_falsa_parceria;
+    let sevC = "info";
+    let titC = "Contrato de parceria dentro do teto legal";
+    if (teto.excede_teto) {
+      sevC = "alto";
+      titC = "Contrato de parceria: cota-parte acima do teto legal";
+    } else if (risco.nivel_risco === "alto") {
+      sevC = "alto";
+      titC = "Contrato de parceria: risco alto de falsa parceria";
+    } else if (risco.nivel_risco === "medio") {
+      sevC = "medio";
+      titC = "Contrato de parceria: atenção a risco de falsa parceria";
+    }
+    const resumoC = `Cota-parte pactuada de ${fmtPctBr(teto.cota_informada_pct)}% frente ao teto de ${fmtPctBr(teto.teto_legal_pct)}% (${teto.alinea_legal}). Risco de falsa parceria: ${risco.nivel_risco}. Prazo mínimo legal: ${contratoRes.prazo.prazo_minimo_anos} anos.`;
+    add({
+      modulo: "contratos-agrarios",
+      severidade: sevC,
+      titulo: titC,
+      resumo: resumoC,
+      provisional: Boolean(contratoRes.provisional),
+    });
+  }
+
+  // 2) PF vs. PJ Rural 2027 (opcional completo ou alerta educativo >= R$ 1M)
+  const hasDesp = hasInputVal(input.despesas_dedutiveis_anual_brl);
+  const rbaRat = rat(input.receita_bruta_anual_brl || "0");
+  if (Boolean(input.incluir_pf_vs_pj) || hasDesp) {
+    const desp = hasDesp ? String(input.despesas_dedutiveis_anual_brl) : "0";
+    const folha = hasInputVal(input.folha_salarial_anual_brl)
+      ? String(input.folha_salarial_anual_brl)
+      : "0";
+    const pfPjRes = compararPfVsPjRural(
+      {
+        receita_bruta_anual_brl: String(input.receita_bruta_anual_brl || "0"),
+        despesas_dedutiveis_anual_brl: desp,
+        folha_salarial_anual_brl: folha,
+        versao_normativa: verLiteral,
+      },
+      paramsPayload,
+      verLiteral,
+    );
+    const melhor = pfPjRes.regime_mais_economico;
+    const econ = pfPjRes.economia_vs_segundo_brl;
+    const isPjMelhor = melhor !== "pf" && rCmp(rat(econ), R_ZERO) > 0;
+    add({
+      modulo: "pf-vs-pj-rural",
+      severidade: isPjMelhor ? "medio" : "info",
+      titulo: isPjMelhor
+        ? "Comparativo PF vs. PJ Rural: avaliar regime tributário"
+        : "Comparativo PF vs. PJ Rural: PF segue mais econômico",
+      resumo: `Menor carga tributária estimada: '${melhor}' (diferença de ${rFormatBrl(econ)}/ano frente ao 2º colocado; não inclui custos contábeis/societários). Confirme com contador rural.`,
+      economiaEstimadaBrl: econ,
+      regimeSugerido: melhor,
+      provisional: Boolean(pfPjRes.provisional),
+    });
+  } else if (rCmp(rbaRat, PF_VS_PJ_ALERTA_MIN_RBA_BRL) >= 0) {
+    add({
+      modulo: "pf-vs-pj-rural",
+      severidade: "info",
+      titulo: "Avaliar comparativo PF vs. PJ Rural 2027",
+      resumo: `RBA estimada de ${rFormatBrl(rbaRat)} justifica comparar PF Rural vs. PJ (Lucro Presumido e Real) considerando a transição CBS/IBS, LC nº 224/2025 e Lei nº 15.270/2025. Informe despesas dedutíveis ou acesse o módulo PF vs. PJ Rural.`,
+      provisional: Boolean(params.reforma_rural?.provisional || params.pj_rural?.provisional),
+    });
+  }
+
+  // 3) Renegociação MCR 2-6-4 / S2iD (opcional ou oportunidade climática municipal)
+  const rp = params.renegociacao_credito;
+  const temHistoricoClim = Boolean(
+    historico.alerta_historico_seca || historico.alerta_historico_excesso_hidrico,
+  );
+  const hasSaldo = hasInputVal(input.saldo_devedor_rural_brl);
+  const hasTaxa = hasInputVal(input.taxa_contratual_anual_pct);
+  if (hasSaldo) {
+    const prazoTxt = formatDateBr(rp.nota_extraordinaria_prazo_contratacao);
+    let resumoRen;
+    if (hasTaxa) {
+      const renRes = avaliarRenegociacaoCredito(
+        {
+          code_muni: muni.code_muni,
+          saldo_devedor_brl: String(input.saldo_devedor_rural_brl),
+          taxa_contratual_anual_pct: String(input.taxa_contratual_anual_pct),
+          frustracao_safra: temHistoricoClim,
+          dificuldade_comercializacao: !temHistoricoClim,
+        },
+        muni,
+        paramsPayload,
+        verLiteral,
+      );
+      resumoRen = `Saldo devedor de ${rFormatBrl(input.saldo_devedor_rural_brl)} (status MCR 2-6-4: '${renRes.status_enquadramento}'). Verifique protocolo formal antes do vencimento e a linha extraordinária da ${rp.nota_extraordinaria_lei} (prazo: ${prazoTxt}).`;
+    } else {
+      resumoRen = `Saldo devedor informado de ${rFormatBrl(input.saldo_devedor_rural_brl)}. Avalie requisitos de alongamento (MCR 2-6-4 / Súmula 298 STJ) e a ${rp.nota_extraordinaria_lei} (prazo de contratação: ${prazoTxt}).`;
+    }
+    add({
+      modulo: "renegociacao-credito",
+      severidade: temHistoricoClim ? "alto" : "medio",
+      titulo: "Possível alongamento MCR 2-6-4 / Súmula 298 STJ",
+      resumo: resumoRen,
+      dataLimite: rp.nota_extraordinaria_prazo_contratacao,
+      provisional: Boolean(rp.provisional),
+    });
+  } else if (temHistoricoClim) {
+    const prazoTxt = formatDateBr(rp.nota_extraordinaria_prazo_contratacao);
+    add({
+      modulo: "renegociacao-credito",
+      severidade: "info",
+      titulo: "Verificar elegibilidade MCR 2-6-4 (histórico S2iD/DOU)",
+      resumo: `${muni.name}/${muni.uf} possui decretos S2iD/DOU registrados. Em caso de dívida rural, verifique possibilidade de alongamento (MCR 2-6-4 / Súmula 298 STJ) e a ${rp.nota_extraordinaria_lei} (prazo: ${prazoTxt}).`,
+      dataLimite: rp.nota_extraordinaria_prazo_contratacao,
+      provisional: Boolean(rp.provisional),
+    });
+  }
+
+  // 4) Pecuária / Lotação ITR (opcional)
+  const hasPastagem = hasInputVal(input.area_pastagem_ha);
+  const hasCab = hasInputVal(input.cabecas_bovinas_equivalentes);
+  const hasVacas = hasInputVal(input.vacas_adultas);
+  const hasBois = hasInputVal(input.bois_terminacao);
+  if (hasPastagem && rCmp(rat(String(input.area_pastagem_ha)), rat(String(input.area_total_ha))) > 0) {
+    throw new Error("'area_pastagem_ha' não pode exceder 'area_total_ha'.");
+  }
+  if (hasPastagem && (hasCab || hasVacas || hasBois)) {
+    let vacasQ = 0;
+    let boisQ = 0;
+    if (hasVacas || hasBois) {
+      vacasQ = hasVacas ? Number(input.vacas_adultas) : 0;
+      boisQ = hasBois ? Number(input.bois_terminacao) : 0;
+    } else {
+      vacasQ = Number(input.cabecas_bovinas_equivalentes);
+    }
+    const pecRes = calcularPecuaria(
+      {
+        code_muni: muni.code_muni,
+        area_total_imovel_ha: String(input.area_total_ha),
+        area_pastagem_ha: String(input.area_pastagem_ha),
+        vacas: vacasQ,
+        bois_terminacao: boisQ,
+        competencia: verLiteral,
+      },
+      paramsPayload,
+      muni,
+      verLiteral,
+    );
+    const lot = pecRes.lotacao_itr;
+    const abaixo = !lot.dispensado_indice_lotacao && !lot.atende_lotacao_minima;
+    if (abaixo) {
+      add({
+        modulo: "pecuaria",
+        severidade: "alto",
+        titulo: "Pecuária: risco de queda de GU no ITR",
+        resumo: `Lotação estimada de ${fmtPctBr(pecRes.ua_por_ha)} UA/ha (${fmtPctBr(pecRes.lotacao_itr_cab_ha)} cab. ajust./ha) abaixo do índice referencial (${fmtPctBr(lot.indice_lotacao_minimo_cab_ha)} cab./ha). Excedente não aceito estimado: ${fmtPctBr(lot.excedente_pastagem_nao_aceita_ha)} ha.`,
+        provisional: Boolean(pecRes.provisional),
+      });
+    } else {
+      const statusDisp = lot.dispensado_indice_lotacao
+        ? "imóvel dispensado do índice pela área"
+        : "atende ao índice referencial";
+      add({
+        modulo: "pecuaria",
+        severidade: "info",
+        titulo: "Pecuária: lotação zootécnica dentro da referência",
+        resumo: `Lotação estimada de ${fmtPctBr(pecRes.ua_por_ha)} UA/ha em ${fmtPctBr(String(input.area_pastagem_ha))} ha de pastagem (${statusDisp}).`,
+        provisional: Boolean(pecRes.provisional),
+      });
+    }
+  }
+
+  // 5) Bônus PGPAF no PRONAF (opcional automático se elegível e cultura no catálogo da UF)
+  const elegivelPronaf =
+    credito.enquadramento_plano_safra === "pronaf" || credito.atende_criterios_area_renda_pronaf;
+  if (elegivelPronaf && hasInputVal(input.cultura_principal)) {
+    const prodMatch = findPgpafProductForUf(input.cultura_principal, muni.uf, paramsPayload);
+    if (prodMatch) {
+      const pgRes = simularPgpmPgpaf(
+        {
+          uf: muni.uf,
+          modalidade: "custeio",
+          produto_pgpaf: prodMatch,
+          valor_parcela_brl: "0",
+          possui_caf_ativo: possuiCaf,
+          pessoa_fisica: perfilProdutor !== "pj_rural",
+        },
+        paramsPayload,
+      );
+      if (rCmp(rat(pgRes.pgpaf.bonus_pct_tabela), R_ZERO) > 0) {
+        add({
+          modulo: "pgpm-pgpaf",
+          severidade: "info",
+          titulo: `Bônus PGPAF disponível para ${prodMatch} (${muni.uf})`,
+          resumo: `A Portaria SAF/MDA vigente indica desconto de ${fmtPctBr(pgRes.pgpaf.bonus_pct_tabela)}% para ${prodMatch} em ${muni.uf} (teto custeio ${rFormatBrl(pgRes.pgpaf.teto_anual_brl)}/ano). Simule o abatimento real na parcela.`,
+          provisional: Boolean(pgRes.provisional),
+        });
+      }
+    }
+  }
+
+  // 6) Energia Elétrica / Irrigação (opcional)
+  if (hasInputVal(input.potencia_irrigacao_cv) && hasInputVal(input.horas_irrigacao_dia)) {
+    const regiao = resolveRegiaoTarifaria(muni);
+    const engRes = calcularEnergiaIrrigacao(
+      {
+        potencia_valor: String(input.potencia_irrigacao_cv),
+        unidade_potencia: "cv",
+        horas_diarias_totais: String(input.horas_irrigacao_dia),
+        regiao_tarifaria: regiao,
+        competencia: verLiteral,
+      },
+      paramsPayload,
+      verLiteral,
+    );
+    add({
+      modulo: "energia-irrigacao",
+      severidade: "info",
+      titulo: "Energia rural: economia estimada na irrigação (8h30/dia)",
+      resumo: `Desconto de ${fmtPctBr(engRes.desconto_pct)}% (${engRes.regiao_nome}): economia estimada de ${rFormatBrl(engRes.economia_mensal_brl)}/mês (${rFormatBrl(engRes.economia_anual_brl)}/ano) pela REN ANEEL nº 1.000/2021 e Portaria MME nº 137/2026 (tarifa ilustrativa editável).`,
+      economiaEstimadaBrl: engRes.economia_anual_brl,
+      provisional: Boolean(engRes.provisional),
+    });
+  }
+
+  return { oportunidades, alertasV2, linksV2 };
 }

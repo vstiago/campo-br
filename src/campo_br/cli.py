@@ -606,6 +606,11 @@ def _render_raio_x(res: RaioXResult) -> None:
     )
     if res.zarc is not None:
         click.echo(f"ZARC: {res.zarc.status} ({res.zarc.total_janelas} janelas)")
+    if res.modulos_complementares_v2:
+        click.echo("Oportunidades complementares (Raio-X v2):")
+        for op in res.modulos_complementares_v2:
+            prazo = f" [até {op.data_limite.isoformat()}]" if op.data_limite else ""
+            click.echo(f"  [{op.severidade.upper()}] {op.modulo}: {op.titulo}{prazo}")
     if res.alertas_priorizados:
         click.echo("Alertas priorizados:")
         for alerta in res.alertas_priorizados[:8]:
@@ -798,7 +803,7 @@ def main() -> None:
     """Grupo raiz da CLI ``campo-br``."""
 
 
-@main.command("raio-x", help="Diagnóstico unificado Raio-X (5 motores) em 1 execução.")
+@main.command("raio-x", help="Diagnóstico unificado Raio-X v2 (5 motores base + complementos).")
 @click.option("--code-muni", required=True, type=str, help="Código IBGE municipal (7 dígitos).")
 @click.option("--area-ha", required=True, type=str, help="Área total do imóvel em hectares.")
 @click.option("--receita-anual", required=True, type=str, help="Receita bruta anual em R$.")
@@ -815,7 +820,7 @@ def main() -> None:
     show_default=True,
 )
 @click.option("--folha-anual", default=None, type=str, help="Folha salarial anual em R$.")
-@click.option("--cultura", default=None, type=str, help="Cultura principal para ZARC/GS.")
+@click.option("--cultura", default=None, type=str, help="Cultura principal para ZARC/GS/PGPAF.")
 @click.option("--solo", default=None, type=str, help="Classe de solo (AD1-AD6 ou Tipo 1-3).")
 @click.option("--pct-renda-agro", default="100", type=str, show_default=True)
 @click.option("--car-validado", is_flag=True, help="Indica CAR validado (nunca informe o código).")
@@ -824,6 +829,33 @@ def main() -> None:
 @click.option("--ano-referencia", default=None, type=click.Choice(["2026", "2027"]))
 @click.option("--params-version", default=None, type=str, help="Versão TOML ou data ISO.")
 @click.option("--zarc-dir", default=None, type=click.Path(path_type=Path))
+@click.option("--tem-contrato-parceria", is_flag=True, help="Avalia contrato de parceria rural.")
+@click.option("--cota-parte-parceria-pct", default=None, type=str, help="Cota-parte (%).")
+@click.option(
+    "--modalidade-parceria",
+    default="terra_nua",
+    type=click.Choice(
+        [
+            "terra_nua",
+            "terra_preparada",
+            "terra_preparada_moradia",
+            "conjunto_benfeitorias",
+            "maquinas_insumos_cria",
+            "pecuaria_ultra_extensiva",
+        ]
+    ),
+    show_default=True,
+)
+@click.option("--incluir-pf-vs-pj", is_flag=True, help="Executa comparador PF vs. PJ Rural.")
+@click.option("--despesas-dedutiveis", default=None, type=str, help="Despesas dedutíveis (R$/ano).")
+@click.option("--saldo-devedor-rural", default=None, type=str, help="Saldo devedor rural (R$).")
+@click.option("--taxa-contratual-pct", default=None, type=str, help="Taxa contratual (% a.a.).")
+@click.option("--area-pastagem-ha", default=None, type=str, help="Área de pastagem em ha.")
+@click.option("--cabecas-bovinas", default=None, type=int, help="Bovinos equivalentes (cabeças).")
+@click.option("--vacas-adultas", default=None, type=int, help="Contagem agregada de vacas.")
+@click.option("--bois-terminacao", default=None, type=int, help="Contagem agregada de bois.")
+@click.option("--potencia-irrigacao-cv", default=None, type=str, help="Potência irrigação (cv).")
+@click.option("--horas-irrigacao-dia", default=None, type=str, help="Horas de irrigação por dia.")
 @click.option("--json", "as_json", is_flag=True, help="Emite saída JSON exata.")
 def cmd_raio_x(
     code_muni: str,
@@ -841,6 +873,19 @@ def cmd_raio_x(
     ano_referencia: str | None,
     params_version: str | None,
     zarc_dir: Path | None,
+    tem_contrato_parceria: bool,
+    cota_parte_parceria_pct: str | None,
+    modalidade_parceria: str,
+    incluir_pf_vs_pj: bool,
+    despesas_dedutiveis: str | None,
+    saldo_devedor_rural: str | None,
+    taxa_contratual_pct: str | None,
+    area_pastagem_ha: str | None,
+    cabecas_bovinas: int | None,
+    vacas_adultas: int | None,
+    bois_terminacao: int | None,
+    potencia_irrigacao_cv: str | None,
+    horas_irrigacao_dia: str | None,
     as_json: bool,
 ) -> None:
     def _exec() -> None:
@@ -860,6 +905,19 @@ def cmd_raio_x(
                 "incluir_atlas_live": incluir_atlas_live,
                 "ano_referencia": int(ano_referencia) if ano_referencia is not None else None,
                 "params_version": params_version,
+                "tem_contrato_parceria": tem_contrato_parceria,
+                "cota_parte_parceria_pct": cota_parte_parceria_pct,
+                "modalidade_parceria": modalidade_parceria,
+                "incluir_pf_vs_pj": incluir_pf_vs_pj,
+                "despesas_dedutiveis_anual_brl": despesas_dedutiveis,
+                "saldo_devedor_rural_brl": saldo_devedor_rural,
+                "taxa_contratual_anual_pct": taxa_contratual_pct,
+                "area_pastagem_ha": area_pastagem_ha,
+                "cabecas_bovinas_equivalentes": cabecas_bovinas,
+                "vacas_adultas": vacas_adultas,
+                "bois_terminacao": bois_terminacao,
+                "potencia_irrigacao_cv": potencia_irrigacao_cv,
+                "horas_irrigacao_dia": horas_irrigacao_dia,
             }
         )
         res = calcular_raio_x(payload, zarc_local_dir=zarc_dir)

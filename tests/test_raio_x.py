@@ -898,3 +898,158 @@ def test_offline_performance_under_50ms_without_shard_io() -> None:
     calcular_raio_x(payload, zarc_cache_dir=missing)
     elapsed_ms = (time.perf_counter() - t0) * 1000
     assert elapsed_ms < 50.0, f"Diagnóstico levou {elapsed_ms:.1f} ms (>= 50 ms)"
+
+
+def test_raio_x_v2_retrocompatibilidade_payload_v01() -> None:
+    payload = RaioXProdutorInput(
+        code_muni=3550308,
+        area_total_ha=Decimal("10"),
+        receita_bruta_anual_brl=Decimal("80000.00"),
+        perfil_produtor="pf_familiar_caf",
+    )
+    res = calcular_raio_x(payload, zarc_local_dir=Path("/nonexistent"))
+    assert set(res.deeplinks) == {"terra-itr", "funrural", "reforma-rural", "credito-safra", "zarc"}
+    assert "area_pastagem_ha" not in payload.model_dump(exclude_none=True)
+    assert res.terra_itr.modulos_fiscais > Decimal("0")
+    assert isinstance(res.modulos_complementares_v2, list)
+    assert isinstance(res.links_modulos_v2, dict)
+
+
+def test_raio_x_v2_orquestracao_completa_todos_6_modulos() -> None:
+    payload = RaioXProdutorInput(
+        code_muni=2200053,  # Acauã/PI (SUDENE/Semiárido, S2iD seca > 0)
+        area_total_ha=Decimal("200"),
+        receita_bruta_anual_brl=Decimal("150000.00"),
+        perfil_produtor="pf_familiar_caf",
+        cultura_principal="Milho",
+        folha_salarial_anual_brl=Decimal("0"),
+        params_version="2027-01",
+        tem_contrato_parceria=True,
+        cota_parte_parceria_pct=Decimal("35"),
+        modalidade_parceria="terra_nua",
+        incluir_pf_vs_pj=True,
+        despesas_dedutiveis_anual_brl=Decimal("90000.00"),
+        saldo_devedor_rural_brl=Decimal("80000.00"),
+        taxa_contratual_anual_pct=Decimal("8.00"),
+        area_pastagem_ha=Decimal("100"),
+        vacas_adultas=10,
+        bois_terminacao=5,
+        potencia_irrigacao_cv=Decimal("30"),
+        horas_irrigacao_dia=Decimal("10"),
+    )
+    res = calcular_raio_x(payload, zarc_local_dir=Path("/nonexistent"))
+    modulos_v2 = {op.modulo for op in res.modulos_complementares_v2}
+    assert {
+        "contratos-agrarios",
+        "pf-vs-pj-rural",
+        "renegociacao-credito",
+        "pecuaria",
+        "energia-irrigacao",
+    }.issubset(modulos_v2)
+
+    contrato_op = next(
+        op for op in res.modulos_complementares_v2 if op.modulo == "contratos-agrarios"
+    )
+    assert contrato_op.severidade == "alto"
+    assert "acima do teto" in contrato_op.titulo
+
+    pfpj_op = next(op for op in res.modulos_complementares_v2 if op.modulo == "pf-vs-pj-rural")
+    assert pfpj_op.regime_sugerido in {"pf", "pj_lucro_presumido", "pj_lucro_real"}
+    assert pfpj_op.economia_estimada_brl is not None
+
+    ren_op = next(op for op in res.modulos_complementares_v2 if op.modulo == "renegociacao-credito")
+    assert ren_op.data_limite == date(2027, 4, 16)
+    assert ren_op.severidade == "alto"
+
+    eng_op = next(op for op in res.modulos_complementares_v2 if op.modulo == "energia-irrigacao")
+    assert eng_op.economia_estimada_brl is not None
+    assert eng_op.economia_estimada_brl > Decimal("0")
+
+    assert res.alertas_priorizados == sorted(res.alertas_priorizados, key=_alert_sort_key)
+    for op in res.modulos_complementares_v2:
+        assert op.deeplink == f"/{op.modulo}/"
+        assert res.links_modulos_v2[op.modulo] == op.deeplink
+        assert detect_pii_in_string(op.deeplink) is None
+
+    # Nenhum float em saída serializada JSON
+    dumped = res.model_dump(mode="json")
+
+    def _assert_no_float(obj: object) -> None:
+        if isinstance(obj, dict):
+            for val in obj.values():
+                _assert_no_float(val)
+        elif isinstance(obj, list):
+            for item in obj:
+                _assert_no_float(item)
+        else:
+            assert not isinstance(obj, float)
+
+    _assert_no_float(dumped["modulos_complementares_v2"])
+
+
+def test_raio_x_v2_validacoes_consistencia_e_zero_pii() -> None:
+    base = {
+        "code_muni": 5107925,
+        "area_total_ha": Decimal("100"),
+        "receita_bruta_anual_brl": Decimal("1200000.00"),
+        "perfil_produtor": "pf_produtor",
+    }
+    # area_pastagem_ha > area_total_ha rejeitada
+    with pytest.raises(ValidationError):
+        RaioXProdutorInput.model_validate({**base, "area_pastagem_ha": Decimal("101")})
+    # Chave com 'proprietario' rejeitada (extra='forbid' / Zero-PII)
+    with pytest.raises(ValidationError):
+        RaioXProdutorInput.model_validate({**base, "cota_parte_proprietario_pct": Decimal("20")})
+    # RBA >= 1M sem incluir_pf_vs_pj gera apenas alerta educativo leve
+    res_edu = calcular_raio_x(
+        RaioXProdutorInput.model_validate({**base, "params_version": "2027-01"}),
+        zarc_local_dir=Path("/nonexistent"),
+    )
+    pfpj_edu = [op for op in res_edu.modulos_complementares_v2 if op.modulo == "pf-vs-pj-rural"]
+    assert len(pfpj_edu) == 1
+    assert pfpj_edu[0].severidade == "info"
+    assert pfpj_edu[0].economia_estimada_brl is None
+    assert pfpj_edu[0].titulo == "Avaliar comparativo PF vs. PJ Rural 2027"
+    # S2iD municipal sem saldo gera oportunidade MCR 2-6-4 educativa
+    res_s2id = calcular_raio_x(
+        RaioXProdutorInput(
+            code_muni=2200053,
+            area_total_ha=Decimal("30"),
+            receita_bruta_anual_brl=Decimal("50000.00"),
+            perfil_produtor="pf_familiar_caf",
+            params_version="2027-01",
+        ),
+        zarc_local_dir=Path("/nonexistent"),
+    )
+    ren_edu = [
+        op for op in res_s2id.modulos_complementares_v2 if op.modulo == "renegociacao-credito"
+    ]
+    assert len(ren_edu) == 1
+    assert ren_edu[0].data_limite == date(2027, 4, 16)
+    assert ren_edu[0].provisional is False
+
+
+def test_raio_x_v2_pgpaf_bonus_pronaf() -> None:
+    from campo_br.params import load_pgpm_pgpaf_params
+
+    catalog = load_pgpm_pgpaf_params()
+    sample = next(
+        e for e in catalog.pgpaf if e.bonus_pct > Decimal("0") and e.produto != "Cesta de produtos"
+    )
+    from campo_br.catalog.municipios import search_municipios
+
+    muni = search_municipios("", uf=sample.uf, limit=1)[0]
+    res = calcular_raio_x(
+        RaioXProdutorInput(
+            code_muni=muni.code_muni,
+            area_total_ha=Decimal("10"),
+            receita_bruta_anual_brl=Decimal("40000.00"),
+            perfil_produtor="pf_familiar_caf",
+            cultura_principal=sample.produto,
+            params_version="2026-12",
+        ),
+        zarc_local_dir=Path("/nonexistent"),
+    )
+    pg_ops = [op for op in res.modulos_complementares_v2 if op.modulo == "pgpm-pgpaf"]
+    assert len(pg_ops) == 1
+    assert sample.produto in pg_ops[0].titulo

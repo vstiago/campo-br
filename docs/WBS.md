@@ -278,16 +278,16 @@ campo-br
 
 ### Release 7 — `M7: v0.6.0 — Energia Rural, Clima Operacional (Delta-T) & Raio-X v2`
 
-- `[ ]` **11.1 Energia Elétrica Rural & Irrigação Noturna (`ANEEL REN 1.000/2021`)** *(Issue `#46`)*
-  - `[ ]` `11.1.1` Motor `Decimal` ↔ `BigInt`: consumo em `cv`/`kW` × horas × tarifa local comparando diurno vs. horário reservado `21h30–06h00`.
-  - `[ ]` `11.1.2` Faixas regionais de desconto (`60%–90%`, `Dec. 7.891/2013` / `REN 1.000/2021`) e payback simples de automação/dupla tarifa.
-  - `[ ]` `11.1.3` Checklist subclasse rural/outorga + CLI, MCP read-only (`simular_energia_irrigacao`), WebMCP, PWA e rota SEO `/energia-irrigacao/`.
-- `[ ]` **11.2 Janela Meteorológica de Pulverização 72h (`Delta-T` Centróide IBGE)** *(Issue `#47`)*
-  - `[ ]` `11.2.1` Cálculo psicrométrico de **Delta-T** (`T_seco - T_úmido`, Stull) e faixas educativas verde/amarelo/vermelho (sem recomendar produto/dose).
-  - `[ ]` `11.2.2` Séries horárias 72h via `api.open-meteo.com` no centróide IBGE (`redirect: "error"`) + entrada manual offline.
-  - `[ ]` `11.2.3` CLI (`delta-t-clima`), PWA acessível (rótulo textual além de cor) e rota SEO `/delta-t-clima/`.
-- `[ ]` **11.3 Raio-X v2 (Orquestração Ampliada) & Sincronização do Ecossistema** *(Issue `#48`)*
-  - `[ ]` `11.3.1` Evoluir `raio-x` com alertas progressivos opcionais (falsa parceria, PF vs. PJ 2027, MCR 2-6-4, lotação ITR, PGPAF, irrigação noturna) mantendo retrocompatibilidade `#s=`.
-  - `[ ]` `11.3.2` Expandir `prompts`/`resources` MCP preservando `readOnlyHint=True` e `openWorldHint=False`.
-  - `[ ]` `11.3.3` Atualizar `README.md`, `llms*.txt`, OG cards e sincronizar `ecobr-kit`, `vstiago.github.io` e `vstiago/README.md`.
+- `[x]` **11.1 Energia Elétrica Rural & Irrigação Noturna (`ANEEL REN 1.000/2021`)** *(Issue `#46`)*
+  - `[x]` `11.1.1` Motor `Decimal` ↔ `BigInt`: consumo em `cv`/`kW` × horas × tarifa local comparando diurno vs. horário reservado `21h30–06h00`.
+  - `[x]` `11.1.2` Faixas regionais de desconto (`60%–90%`, `Dec. 7.891/2013` / `REN 1.000/2021`) e payback simples de automação/dupla tarifa.
+  - `[x]` `11.1.3` Checklist subclasse rural/outorga + CLI, MCP read-only (`simular_energia_irrigacao`), WebMCP, PWA e rota SEO `/energia-irrigacao/`.
+- `[x]` **11.2 Janela Meteorológica de Pulverização 72h (`Delta-T` Centróide IBGE)** *(Issue `#47`)*
+  - `[x]` `11.2.1` Cálculo psicrométrico de **Delta-T** (`T_seco - T_úmido`, Stull) e faixas educativas verde/amarelo/vermelho (sem recomendar produto/dose).
+  - `[x]` `11.2.2` Séries horárias 72h via `api.open-meteo.com` no centróide IBGE (`redirect: "error"`) + entrada manual offline.
+  - `[x]` `11.2.3` CLI (`delta-t-clima`), PWA acessível (rótulo textual além de cor) e rota SEO `/delta-t-clima/`.
+- `[x]` **11.3 Raio-X v2 (Orquestração Ampliada) & Sincronização do Ecossistema** *(Issue `#48`)*
+  - `[x]` `11.3.1` Evoluir `raio-x` com alertas progressivos opcionais (falsa parceria, PF vs. PJ 2027, MCR 2-6-4, lotação ITR, PGPAF, irrigação noturna) mantendo retrocompatibilidade `#s=`.
+  - `[x]` `11.3.2` Expandir `prompts`/`resources` MCP preservando `readOnlyHint=True` e `openWorldHint=False` (26 tools, 7 prompts, 5 resources).
+  - `[x]` `11.3.3` Bump `v0.6.0`, atualizar `README.md`, `llms*.txt`, OG cards (sincronização `ecobr-kit`, `vstiago.github.io` e `vstiago/README.md` pós-merge/release).
 
