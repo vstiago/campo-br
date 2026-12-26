@@ -1,0 +1,18 @@
+{
+  "ckan_url": "https://dados.agricultura.gov.br/api/3/action/package_show?id=sisser3",
+  "embedded_in_wheel": true,
+  "filename": "sisser-resumo.json.gz",
+  "fonte": "MAPA SISSER/PSR (CC-BY)",
+  "gerado_em": "2026-12-25T21:01:26-03:00",
+  "license": "CC-BY (MAPA Dados Abertos)",
+  "municipios_count": 0,
+  "notas": [
+    "Agregação estrita por codigo_ibge x cultura; colunas pessoais e identificadores de apólice são descartados imediatamente na leitura do CSV."
+  ],
+  "schema_version": "campo-br-sisser-v1",
+  "series_count": 0,
+  "sha256": "694735d2026dd25f1fcedb44649393c5ae6c3644b717e84d9cc9f44750c50e2a",
+  "size_bytes": 22,
+  "status": "aguardando_coleta",
+  "uncompressed_size_bytes": 2
+}

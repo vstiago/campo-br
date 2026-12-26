@@ -1,0 +1,110 @@
+{
+  "fonte": "PNCP /api/consulta/v1/contratacoes/proposta",
+  "gerado_em": "2026-12-25T20:59:58-03:00",
+  "license": "Dados públicos governamentais (Lei nº 14.133/2021 — PNCP)",
+  "notas": [
+    "Snapshot estritamente institucional e anônimo: sem CPF/CNPJ de fornecedor, sem e-mail, sem telefone e sem nome de servidor público."
+  ],
+  "schema_version": "campo-br-pncp-v1",
+  "shards": {
+    "BA": {
+      "count": 2,
+      "filename": "pncp-BA.json.gz",
+      "sha256": "7e39f180ff1b2b8785a20be6614f23cdff5c7e0d10bc91372e91a37bcef1e143",
+      "size_bytes": 749,
+      "uf": "BA",
+      "uncompressed_size_bytes": 1263
+    },
+    "CE": {
+      "count": 1,
+      "filename": "pncp-CE.json.gz",
+      "sha256": "f794253b6f91d16c19dc0a7e13226bac18ba994ebeff9e794067c7d3f2a81513",
+      "size_bytes": 496,
+      "uf": "CE",
+      "uncompressed_size_bytes": 684
+    },
+    "GO": {
+      "count": 2,
+      "filename": "pncp-GO.json.gz",
+      "sha256": "93e938fdc649fe3041f32d3cf27d8544b25d73f8b1b75ee9d5c88dbb5e2f368b",
+      "size_bytes": 634,
+      "uf": "GO",
+      "uncompressed_size_bytes": 1244
+    },
+    "MA": {
+      "count": 1,
+      "filename": "pncp-MA.json.gz",
+      "sha256": "0dc5d10c9d070d4290140be41ab64f27cdd7b8829e5a88f4714e57239668debf",
+      "size_bytes": 445,
+      "uf": "MA",
+      "uncompressed_size_bytes": 623
+    },
+    "MG": {
+      "count": 1,
+      "filename": "pncp-MG.json.gz",
+      "sha256": "cc089b4b350f5b01fdfa13864afce4065d56652229678385da850cb656ac50c1",
+      "size_bytes": 468,
+      "uf": "MG",
+      "uncompressed_size_bytes": 653
+    },
+    "MS": {
+      "count": 22,
+      "filename": "pncp-MS.json.gz",
+      "sha256": "66fb5aeef938c383f5b02445640f83f5896f664454f76124e29452119165ea8b",
+      "size_bytes": 1217,
+      "uf": "MS",
+      "uncompressed_size_bytes": 13612
+    },
+    "PA": {
+      "count": 1,
+      "filename": "pncp-PA.json.gz",
+      "sha256": "7a6a6854386bc879d1b42e921d730634bac5119c32ac8a61c2401f2a2e63d480",
+      "size_bytes": 557,
+      "uf": "PA",
+      "uncompressed_size_bytes": 760
+    },
+    "PR": {
+      "count": 2,
+      "filename": "pncp-PR.json.gz",
+      "sha256": "f4883cdcf34165f82b8b4bc15b6cc8631830ef3c86ef207c607dce2f9be0a73f",
+      "size_bytes": 700,
+      "uf": "PR",
+      "uncompressed_size_bytes": 1236
+    },
+    "RO": {
+      "count": 1,
+      "filename": "pncp-RO.json.gz",
+      "sha256": "9d53c7efbfb91e89f2c27f0d1689c3ab25eb31c12af7c2383e65524838db5084",
+      "size_bytes": 520,
+      "uf": "RO",
+      "uncompressed_size_bytes": 706
+    },
+    "RS": {
+      "count": 1,
+      "filename": "pncp-RS.json.gz",
+      "sha256": "3260bb9ea722a893cae8e4bb7b6a1e25bd258526cd9c8d804eac612db5cd573c",
+      "size_bytes": 439,
+      "uf": "RS",
+      "uncompressed_size_bytes": 576
+    },
+    "SC": {
+      "count": 2,
+      "filename": "pncp-SC.json.gz",
+      "sha256": "0fdb389c56fe17187b8b961acc670767012c0962753527d0383e8ce28f6faaa3",
+      "size_bytes": 757,
+      "uf": "SC",
+      "uncompressed_size_bytes": 1304
+    },
+    "SP": {
+      "count": 1,
+      "filename": "pncp-SP.json.gz",
+      "sha256": "a1b5d9a6f29944ecd35ee55f3da7b2b02c0d73e2a57f1d6f5774c5dcfba857d3",
+      "size_bytes": 501,
+      "uf": "SP",
+      "uncompressed_size_bytes": 731
+    }
+  },
+  "status": "ok",
+  "total_editais": 37,
+  "ufs_count": 12
+}
