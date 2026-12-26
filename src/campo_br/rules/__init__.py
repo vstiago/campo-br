@@ -10,6 +10,11 @@ from campo_br.rules.calendario_campo import (
 from campo_br.rules.credito_safra import calcular_credito_safra
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
+from campo_br.rules.pgpm_pgpaf import (
+    listar_produtos_pgpaf,
+    listar_produtos_pgpm,
+    simular_pgpm_pgpaf,
+)
 from campo_br.rules.raio_x import SAFE_DEEPLINK_KEYS, calcular_raio_x
 from campo_br.rules.reforma_rural import calcular_reforma_rural
 from campo_br.rules.segurado_especial import avaliar_segurado_especial
@@ -41,6 +46,9 @@ __all__ = [
     "gerar_calendario_campo",
     "gerar_deeplink_atlas_risco",
     "listar_culturas_municipio",
+    "listar_produtos_pgpaf",
+    "listar_produtos_pgpm",
     "obter_guia_solos_ad",
     "resumo_manifesto_zarc",
+    "simular_pgpm_pgpaf",
 ]
