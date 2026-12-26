@@ -134,8 +134,12 @@ def test_prazo_previsto_abaixo_minimo_legal() -> None:
     [
         # 31/08/2030 - 6 meses -> 28/02/2030 (ano não bissexto)
         (date(2027, 8, 31), date(2030, 8, 31), date(2030, 2, 28), date(2030, 1, 29)),
+        # 30/08/2030 - 6 meses -> 28/02/2030 (ano não bissexto)
+        (date(2027, 8, 30), date(2030, 8, 30), date(2030, 2, 28), date(2030, 1, 29)),
         # 31/08/2028 - 6 meses -> 29/02/2028 (ano bissexto)
         (date(2025, 8, 31), date(2028, 8, 31), date(2028, 2, 29), date(2028, 1, 30)),
+        # 30/08/2028 - 6 meses -> 29/02/2028 (ano bissexto)
+        (date(2025, 8, 30), date(2028, 8, 30), date(2028, 2, 29), date(2028, 1, 30)),
         # 29/02/2028 + 3 anos -> 28/02/2031; - 6 meses -> 28/08/2030
         (date(2028, 2, 29), None, date(2030, 8, 28), date(2030, 7, 29)),
         # 15/05/2030 - 6 meses -> 15/11/2029
@@ -268,3 +272,18 @@ def test_validacao_estrita_rejeita_float_e_datas_invalidas() -> None:
         ContratoAgrarioInput.model_validate(
             {"data_inicio": "2027-01-01", "nome_proprietario": "João da Silva"}
         )
+
+
+def test_teto_arrendamento_subcentavo_nao_excede() -> None:
+    # 15% de R$ 1.000,05 = R$ 150,0075 -> quantizado para R$ 150,01.
+    res = analisar_contrato_agrario(
+        ContratoAgrarioInput(
+            tipo_contrato="arrendamento",
+            data_inicio=date(2027, 1, 1),
+            valor_imovel_cadastral_brl=Decimal("1000.05"),
+            valor_arrendamento_anual_brl=Decimal("150.01"),
+        )
+    )
+    assert res.teto_arrendamento.teto_anual_brl == Decimal("150.01")
+    assert res.teto_arrendamento.excede_teto is False
+    assert res.teto_arrendamento.excesso_brl == Decimal("0.00")

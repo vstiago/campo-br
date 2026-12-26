@@ -2489,7 +2489,13 @@ function buildPanelContratosAgrarios() {
           makeKpi(
             "Economia parceria legítima",
             rFormatBrl(cp.economia_parceria_legitima_brl),
-            `Melhor regime: ${cp.regime_mais_economico.replace(/_/g, " ")}`,
+            `Melhor regime: ${
+              cp.regime_mais_economico === "parceria_legitima"
+                ? "Parceria legítima"
+                : cp.regime_mais_economico === "arrendamento"
+                  ? "Arrendamento"
+                  : "Empate"
+            }`,
           ),
         ]),
       );
@@ -2507,6 +2513,13 @@ function buildPanelContratosAgrarios() {
         );
       }
 
+      const opcaoParceriaLabel =
+        cp.parceria_legitima.opcao_mais_vantajosa === "arbitramento_20"
+          ? "Arbitramento de 20%"
+          : cp.parceria_legitima.opcao_mais_vantajosa === "resultado_real"
+            ? "Resultado Real"
+            : "Empate";
+
       const irpfRows = [
         el("tr", {}, [
           el("td", { text: "Arrendamento (aluguel PF)" }),
@@ -2520,7 +2533,7 @@ function buildPanelContratosAgrarios() {
           el("td", { text: rFormatBrl(cp.parceria_legitima.receita_produtor_brl) }),
           el("td", { text: rFormatBrl(cp.parceria_melhor_imposto_combinado_brl) }),
           el("td", { text: `${fmtPctBr(cp.parceria_aliquota_efetiva_isolada_pct)}%` }),
-          el("td", { text: `Melhor: ${cp.parceria_legitima.opcao_mais_vantajosa.replace(/_/g, " ")}` }),
+          el("td", { text: `Melhor: ${opcaoParceriaLabel}` }),
         ]),
       ];
 
@@ -2538,6 +2551,13 @@ function buildPanelContratosAgrarios() {
             ]),
             el("tbody", {}, irpfRows),
           ]),
+        ]),
+      );
+
+      resultBox.appendChild(
+        el("div", { className: "alerts-box mt-sm" }, [
+          el("strong", { text: "Condição obrigatória para tributação como atividade rural:" }),
+          el("p", { text: cp.aviso_condicional_parceria }),
         ]),
       );
 

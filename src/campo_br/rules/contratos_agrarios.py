@@ -135,7 +135,10 @@ def _build_contract_ics(
             codigo=f"contrato-agrario-lembrete-{tipo_contrato}-{fim_iso}",
             data_limite=prazo.data_lembrete_antecipado,
             competencia=f"Vencimento {fim_br}",
-            titulo=f"{tipo_label}: Lembrete antecipado (30 dias antes do limite de notificação)",
+            titulo=(
+                f"{tipo_label}: Lembrete antecipado ({prazo.lembrete_antecipado_dias} dias "
+                "antes do limite de notificação)"
+            ),
             categoria="contrato_agrario",
             criticidade="alta",
             descricao=(
@@ -150,7 +153,10 @@ def _build_contract_ics(
             codigo=f"contrato-agrario-notificacao-{tipo_contrato}-{fim_iso}",
             data_limite=prazo.data_limite_notificacao,
             competencia=f"Vencimento {fim_br}",
-            titulo=f"{tipo_label}: Data-limite da notificação de retomada/preferência (6 meses)",
+            titulo=(
+                f"{tipo_label}: Data-limite da notificação de retomada/preferência "
+                f"({prazo.antecedencia_notificacao_meses} meses)"
+            ),
             categoria="contrato_agrario",
             criticidade="critica",
             descricao=(
@@ -303,9 +309,9 @@ def analisar_contrato_agrario(
         valor_cadastral_brl = quantize_brl(payload.valor_imovel_cadastral_brl)
         teto_arr_exato = payload.valor_imovel_cadastral_brl * (pct_teto_arr / CEM)
         teto_arr_brl = quantize_brl(teto_arr_exato)
-        excede_teto_arr = valor_arrendamento_exato > teto_arr_exato
+        excede_teto_arr = valor_arrendamento_brl > teto_arr_brl
         excesso_arr_brl = (
-            quantize_brl(valor_arrendamento_exato - teto_arr_exato) if excede_teto_arr else ZERO
+            quantize_brl(valor_arrendamento_brl - teto_arr_brl) if excede_teto_arr else ZERO
         )
         if excede_teto_arr:
             alertas.append(

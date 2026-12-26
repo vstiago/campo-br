@@ -61,7 +61,9 @@ function pad2(n) {
 }
 
 function daysInMonthUtc(year, month1To12) {
-  return new Date(Date.UTC(year, month1To12, 0)).getUTCDate();
+  const dt = new Date(0);
+  dt.setUTCFullYear(year, month1To12, 0);
+  return dt.getUTCDate();
 }
 
 function parseIsoUtc(raw, fieldName) {
@@ -99,7 +101,8 @@ function subMonthsExact(ymd, months) {
 }
 
 function subDaysExact(ymd, days) {
-  const dt = new Date(Date.UTC(ymd.year, ymd.month - 1, ymd.day - days));
+  const dt = new Date(0);
+  dt.setUTCFullYear(ymd.year, ymd.month - 1, ymd.day - days);
   return {
     year: dt.getUTCFullYear(),
     month: dt.getUTCMonth() + 1,
@@ -154,7 +157,7 @@ function buildContractIcs(prazo, tipoContrato) {
       codigo: `contrato-agrario-lembrete-${tipoContrato}-${fimIso}`,
       data_limite: prazo.data_lembrete_antecipado,
       competencia: `Vencimento ${fimBr}`,
-      titulo: `${tipoLabel}: Lembrete antecipado (30 dias antes do limite de notificação)`,
+      titulo: `${tipoLabel}: Lembrete antecipado (${prazo.lembrete_antecipado_dias} dias antes do limite de notificação)`,
       categoria: "contrato_agrario",
       criticidade: "alta",
       descricao: `Preparar notificação extrajudicial de retomada ou preferência (${tipoLabel}) com vencimento em ${fimBr}. Prazo final de notificação: ${limBr}.`,
@@ -166,7 +169,7 @@ function buildContractIcs(prazo, tipoContrato) {
       codigo: `contrato-agrario-notificacao-${tipoContrato}-${fimIso}`,
       data_limite: prazo.data_limite_notificacao,
       competencia: `Vencimento ${fimBr}`,
-      titulo: `${tipoLabel}: Data-limite da notificação de retomada/preferência (6 meses)`,
+      titulo: `${tipoLabel}: Data-limite da notificação de retomada/preferência (${prazo.antecedencia_notificacao_meses} meses)`,
       categoria: "contrato_agrario",
       criticidade: "critica",
       descricao: `Último dia da antecedência legal de ${prazo.antecedencia_notificacao_meses} meses para notificar retomada ou não renovação do contrato com término em ${fimBr}, evitando renovação compulsória automática por igual prazo.`,
@@ -360,8 +363,10 @@ export function analisarContratoAgrario(input, paramsPayload, versionOrDate = nu
     valorCadastralStr = rFixed(valorCadastralExato, 2);
     const tetoArrExato = rMul(valorCadastralExato, rDiv(rat(pctTetoArrRaw), R_CEM));
     tetoArrStr = rFixed(tetoArrExato, 2);
-    excedeTetoArr = rCmp(valorArrExato, tetoArrExato) > 0;
-    excessoArrStr = excedeTetoArr ? rFixed(rSub(valorArrExato, tetoArrExato), 2) : "0.00";
+    const valorArrQ = rat(valorArrStr);
+    const tetoArrQ = rat(tetoArrStr);
+    excedeTetoArr = rCmp(valorArrQ, tetoArrQ) > 0;
+    excessoArrStr = excedeTetoArr ? rFixed(rSub(valorArrQ, tetoArrQ), 2) : "0.00";
     if (excedeTetoArr) {
       alertas.push(
         `Preço anual do arrendamento (${rFormatBrl(rat(valorArrStr))}) excede o teto legal de ${fmtPctBr(pctTetoArrStr)}% do valor cadastral (${rFormatBrl(rat(tetoArrStr))}) em ${rFormatBrl(rat(excessoArrStr))} (Decreto nº 59.566/1966, art. 17).`,

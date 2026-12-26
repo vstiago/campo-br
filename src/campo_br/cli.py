@@ -275,10 +275,10 @@ def _render_funrural(res: FunruralResult) -> None:
     click.echo(f"\nAviso: {res.aviso_legal}")
 
 
-def _write_ics_no_symlink(target: Path, content: str) -> None:
+def _write_ics_no_symlink(target: Path, content: str, *, flag_name: str = "--ics-out") -> None:
     """Grava arquivo .ics UTF-8/CRLF sem seguir links simbolicos (O_NOFOLLOW)."""
     if target.is_symlink():
-        raise ValueError("Destino --ics-out nao pode ser um link simbolico.")
+        raise ValueError(f"Destino {flag_name} nao pode ser um link simbolico.")
     target.parent.mkdir(parents=True, exist_ok=True)
     flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
     try:
@@ -1375,6 +1375,7 @@ def _render_contratos_agrarios(
         f"Diferença estimada (arrendamento - parceria legítima): "
         f"{format_brl(cp.economia_parceria_legitima_brl)} ({cp.regime_mais_economico})"
     )
+    click.echo(f"  * {cp.aviso_condicional_parceria}")
     if output_ics is not None and res.ics_filename is not None:
         click.echo(f"Arquivo .ics salvo em: {output_ics} ({res.ics_filename})")
     for alerta in res.alertas:
@@ -1432,8 +1433,8 @@ def _render_contratos_agrarios(
 @click.option(
     "--valor-arrendamento-anual", default=None, type=str, help="Preço anual do arrendamento."
 )
-@click.option("--receita-proprietario", default="0", type=str, show_default=True)
-@click.option("--despesas-proprietario", default="0", type=str, show_default=True)
+@click.option("--receita-anual", default="0", type=str, show_default=True)
+@click.option("--despesas-anuais", default="0", type=str, show_default=True)
 @click.option("--prejuizo-anterior", default="0", type=str, show_default=True)
 @click.option("--outras-rendas", default="0", type=str, show_default=True)
 @click.option("--pagamento-fixo-sem-risco", is_flag=True)
@@ -1462,8 +1463,8 @@ def cmd_contratos_agrarios(
     valor_imovel_cadastral: str | None,
     arrendamento_parcial_intensivo: bool,
     valor_arrendamento_anual: str | None,
-    receita_proprietario: str,
-    despesas_proprietario: str,
+    receita_anual: str,
+    despesas_anuais: str,
     prejuizo_anterior: str,
     outras_rendas: str,
     pagamento_fixo_sem_risco: bool,
@@ -1484,8 +1485,8 @@ def cmd_contratos_agrarios(
             "valor_imovel_cadastral_brl": valor_imovel_cadastral,
             "arrendamento_parcial_intensivo": arrendamento_parcial_intensivo,
             "valor_arrendamento_anual_brl": valor_arrendamento_anual,
-            "receita_anual_brl": receita_proprietario,
-            "despesas_anuais_brl": despesas_proprietario,
+            "receita_anual_brl": receita_anual,
+            "despesas_anuais_brl": despesas_anuais,
             "prejuizo_acumulado_anterior_brl": prejuizo_anterior,
             "outras_rendas_tributaveis_anuais_brl": outras_rendas,
             "pagamento_fixo_sem_risco": pagamento_fixo_sem_risco,
@@ -1497,7 +1498,7 @@ def cmd_contratos_agrarios(
         payload = ContratoAgrarioInput.model_validate(raw)
         res = analisar_contrato_agrario(payload)
         if output_ics is not None and res.ics_content is not None:
-            _write_ics_no_symlink(output_ics, res.ics_content)
+            _write_ics_no_symlink(output_ics, res.ics_content, flag_name="--output-ics")
         if as_json:
             _emit_json(res)
         else:

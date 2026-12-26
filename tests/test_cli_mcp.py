@@ -1585,9 +1585,9 @@ def test_cli_mcp_webmcp_contratos_agrarios(tmp_path: Path) -> None:
             "contratos-agrarios",
             "--data-inicio",
             "2027-01-01",
-            "--receita-proprietario",
+            "--receita-anual",
             "200000,00",
-            "--despesas-proprietario",
+            "--despesas-anuais",
             "50000,00",
             "--output-ics",
             str(ics_path),
@@ -1596,8 +1596,24 @@ def test_cli_mcp_webmcp_contratos_agrarios(tmp_path: Path) -> None:
     assert res_txt.exit_code == 0, res_txt.output
     assert "Contratos Agrários" in res_txt.output
     assert "20,00%" in res_txt.output
+    assert "só é válida se a parceria for REAL" in res_txt.output
     assert ics_path.is_file()
     assert "BEGIN:VCALENDAR" in ics_path.read_text(encoding="utf-8")
+
+    sym_path = tmp_path / "link.ics"
+    sym_path.symlink_to(ics_path)
+    res_sym = runner.invoke(
+        cli_main,
+        [
+            "contratos-agrarios",
+            "--data-inicio",
+            "2027-01-01",
+            "--output-ics",
+            str(sym_path),
+        ],
+    )
+    assert res_sym.exit_code != 0
+    assert "--output-ics" in res_sym.output
 
     res_json = runner.invoke(
         cli_main,
