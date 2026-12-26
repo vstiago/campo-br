@@ -15,6 +15,7 @@ import { calcularCreditoSafra } from "./credito-safra.js";
 import { calcularFunrural } from "./funrural.js";
 import { calcularIrpfLcdpr } from "./irpf-lcdpr.js";
 import { assertNoRuralPii } from "./pii.js";
+import { simularPgpmPgpaf } from "./pgpm-pgpaf.js";
 import { simularPnaePaa } from "./pnae-paa.js";
 import { calcularRaioX } from "./raio-x.js";
 import { calcularReformaRural } from "./reforma-rural.js";
@@ -398,6 +399,47 @@ export async function registerCampoWebMcpTools(paramsPayload, muniCatalog) {
           total: rows.length,
           series: rows,
         };
+      },
+    },
+    {
+      name: "simular_pgpm_pgpaf",
+      description:
+        "Simula desconto PGPAF (Portaria SAF/MDA nº 380/2026, tetos R$ 5.000 custeio / R$ 2.000 investimento, ordem Proagro Mais -> adimplência -> PGPAF, cesta de 4 produtos) e compara preço recebido vs. mínimo PGPM (Portarias MAPA nº 934/2026 e nº 895/2026).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          uf: { type: "string" },
+          modalidade: { type: "string", enum: ["custeio", "investimento"] },
+          produto_pgpaf: { type: "string" },
+          valor_parcela_brl: { type: "string" },
+          reducao_proagro_mais_brl: { type: "string" },
+          reducao_bonus_adimplencia_brl: { type: "string" },
+          bonus_ja_utilizado_ano_brl: { type: "string" },
+          participacao_produto_renda_pct: { type: "string" },
+          usar_cesta_investimento: { type: "boolean" },
+          possui_caf_ativo: { type: "boolean" },
+          pagamento_ate_vencimento: { type: "boolean" },
+          pessoa_fisica: { type: "boolean" },
+          linha_pronaf: {
+            type: "string",
+            enum: [
+              "tradicional", "a", "a_c", "b", "mulher", "jovem", "mais_alimentos",
+              "agroecologia", "eco", "agroindustria", "floresta", "cotas_partes",
+            ],
+          },
+          atividade_nao_agropecuaria: { type: "boolean" },
+          preco_recebido_pgpaf_brl: { type: "string" },
+          produto_pgpm: { type: "string" },
+          preco_recebido_pgpm_brl: { type: "string" },
+          quantidade_unidades_pgpm: { type: "string" },
+          oeste_ba: { type: "boolean" },
+        },
+        required: ["uf"],
+        additionalProperties: false,
+      },
+      execute: async (args) => {
+        guardRuralPii(args);
+        return simularPgpmPgpaf(args, paramsPayload);
       },
     },
   ];

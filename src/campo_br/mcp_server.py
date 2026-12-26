@@ -31,6 +31,7 @@ from campo_br.models.calendario_campo import CalendarioCampoInput
 from campo_br.models.credito_safra import CreditoSafraInput
 from campo_br.models.funrural import FunruralInput
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput
+from campo_br.models.pgpm_pgpaf import PgpmPgpafInput
 from campo_br.models.pnae_paa import PnaePaaInput
 from campo_br.models.raio_x import RaioXProdutorInput
 from campo_br.models.reforma_rural import ReformaRuralInput
@@ -43,6 +44,7 @@ from campo_br.rules.calendario_campo import gerar_calendario_campo as _gerar_cal
 from campo_br.rules.credito_safra import calcular_credito_safra
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
+from campo_br.rules.pgpm_pgpaf import simular_pgpm_pgpaf as _simular_pgpm_pgpaf
 from campo_br.rules.pnae_paa import simular_pnae_paa as _simular_pnae_paa
 from campo_br.rules.raio_x import calcular_raio_x
 from campo_br.rules.reforma_rural import calcular_reforma_rural
@@ -82,6 +84,7 @@ MCP_TOOL_NAMES: tuple[str, ...] = (
     "avaliar_segurado_especial",
     "calcular_trabalho_rural",
     "simular_pnae_paa",
+    "simular_pgpm_pgpaf",
     "consultar_vtn_municipio",
     "consultar_sisser_municipio",
     "consultar_cultivares_zarc",
@@ -109,7 +112,7 @@ _INSTRUCTIONS = (
     "monetários em string decimal exata, categorias e flags booleanas). NUNCA envie CPF, CNPJ, "
     "código CAR, CCIR, NIRF/CIB, número de CAF/DAP, matrícula, chave NF-e/NFP-e, dados bancários, "
     "nome ou coordenadas exatas de propriedade privada - entradas com PII são rejeitadas sem ecoar "
-    "o dado. Todas as 17 tools operam estritamente offline (`openWorldHint=false`) com saídas "
+    "o dado. Todas as 18 tools operam estritamente offline (`openWorldHint=false`) com saídas "
     "decimais exatas em string e citações legais. Resultados são informativos/educacionais e não "
     "substituem agrônomo, contador rural, EMATER/ATER ou instituição financeira."
 )
@@ -510,7 +513,7 @@ def create_mcp_server(
     zarc_cache_dir: Path | None = None,
     zarc_local_dir: Path | None = None,
 ) -> MCPServer:
-    """Constrói e registra 17 tools read-only, 4 prompts e 3 resources no ``MCPServer`` v2."""
+    """Constrói e registra 18 tools read-only, 4 prompts e 3 resources no ``MCPServer`` v2."""
     server = _StrictMCPServer(
         name="campo-br",
         title="campo-br (Ferramentas Rurais BR - Zero-PII)",
@@ -776,6 +779,25 @@ def create_mcp_server(
             return _simular_pnae_paa(entrada, version_or_date=version_or_date).model_dump(
                 mode="json"
             )
+        except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
+            raise _safe_tool_error(exc) from exc
+
+    @server.tool(
+        name="simular_pgpm_pgpaf",
+        title="Simular Desconto PGPAF e Comparar Preço Mínimo PGPM",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def simular_pgpm_pgpaf(entrada: PgpmPgpafInput) -> dict[str, Any]:
+        """Simula desconto PGPAF (Portaria SAF/MDA nº 380/2026; tetos R$ 5.000 custeio /
+        R$ 2.000 investimento; ordem Proagro Mais -> bônus de adimplência -> PGPAF; cesta
+        oficial de 4 produtos) e compara preço recebido vs. mínimo PGPM (Portarias MAPA
+        nº 934/2026 e nº 895/2026). Operação 100% offline e Zero-PII.
+        """
+        try:
+            _reject_control_chars(entrada.produto_pgpaf, "produto_pgpaf")
+            _reject_control_chars(entrada.produto_pgpm, "produto_pgpm")
+            _reject_control_chars(entrada.versao_catalogo, "versao_catalogo")
+            return _simular_pgpm_pgpaf(entrada).model_dump(mode="json")
         except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
             raise _safe_tool_error(exc) from exc
 

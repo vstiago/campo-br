@@ -32,6 +32,7 @@ from campo_br.models.calendario_campo import CalendarioCampoInput, CalendarioCam
 from campo_br.models.credito_safra import CreditoSafraInput, CreditoSafraResult
 from campo_br.models.funrural import FunruralInput, FunruralResult
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput, IrpfLcdprResult
+from campo_br.models.pgpm_pgpaf import PgpmPgpafInput, PgpmPgpafResult
 from campo_br.models.pnae_paa import PnaePaaInput, PnaePaaResult
 from campo_br.models.raio_x import RaioXProdutorInput, RaioXResult
 from campo_br.models.reforma_rural import ReformaRuralInput, ReformaRuralResult
@@ -44,6 +45,7 @@ from campo_br.rules.calendario_campo import gerar_calendario_campo
 from campo_br.rules.credito_safra import calcular_credito_safra
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
+from campo_br.rules.pgpm_pgpaf import simular_pgpm_pgpaf
 from campo_br.rules.pnae_paa import simular_pnae_paa
 from campo_br.rules.raio_x import calcular_raio_x
 from campo_br.rules.reforma_rural import calcular_reforma_rural
@@ -632,6 +634,87 @@ def _render_pnae_paa(res: PnaePaaResult) -> None:
             f"  - [{edital.uf}/{edital.mun}] {edital.mod_label} | {val_txt} | "
             f"encerra {edital.fim[:10]} | {edital.obj}"
         )
+    for alerta in res.alertas:
+        click.echo(f"  ! {alerta}")
+    click.echo(f"\nAviso: {res.aviso_legal}")
+
+
+def _render_pgpm_pgpaf(res: PgpmPgpafResult) -> None:
+    p = res.pgpaf
+    status_txt = "ELEGÍVEL" if p.elegivel else "INELEGÍVEL"
+    click.echo(
+        f"PGPAF ({p.modalidade.upper()}) - {p.produto_considerado}/{p.uf} | "
+        f"Status: {status_txt} | Critério: {p.criterio_calculo}"
+    )
+    click.echo(
+        f"Tabela: {p.portaria} ({p.vigencia_inicio.strftime('%d/%m/%Y')} a "
+        f"{p.vigencia_fim.strftime('%d/%m/%Y')}, ref. {p.mes_referencia_precos})"
+    )
+    if p.motivos_inelegibilidade:
+        click.echo("Motivos de inelegibilidade:")
+        for m in p.motivos_inelegibilidade:
+            click.echo(f"  - {m}")
+    click.echo(
+        f"Bônus tabela: {_fmt_br(p.bonus_pct_tabela)}% | "
+        f"Bônus aplicado: {_fmt_br(p.bonus_pct_aplicado)}%"
+    )
+    if p.preco_garantia_brl is not None and p.preco_mercado_brl is not None:
+        click.echo(
+            f"Preço garantia: {format_brl(p.preco_garantia_brl)} | "
+            f"Preço mercado: {format_brl(p.preco_mercado_brl)}"
+            + (f" (unidade: {p.unidade})" if p.unidade else "")
+        )
+    if p.preco_recebido_informado_brl is not None:
+        extra = ""
+        if p.diferenca_preco_garantia_brl is not None:
+            extra += f" | dif. garantia: {format_brl(p.diferenca_preco_garantia_brl)}"
+        if p.diferenca_preco_mercado_brl is not None:
+            extra += f" | dif. mercado: {format_brl(p.diferenca_preco_mercado_brl)}"
+        click.echo(f"Preço recebido PGPAF: {format_brl(p.preco_recebido_informado_brl)}{extra}")
+    click.echo(
+        f"Parcela: {format_brl(p.valor_parcela_brl)} | "
+        f"Proagro Mais: -{format_brl(p.reducao_proagro_mais_brl)} | "
+        f"Adimplência: -{format_brl(p.reducao_bonus_adimplencia_brl)} | "
+        f"Base PGPAF: {format_brl(p.base_calculo_apos_abatimentos_brl)}"
+    )
+    click.echo(
+        f"Desconto bruto: {format_brl(p.bonus_bruto_calculado_brl)} | "
+        f"Teto anual remanescente ({format_brl(p.teto_anual_brl)} - "
+        f"{format_brl(p.bonus_ja_utilizado_ano_brl)}): "
+        f"{format_brl(p.teto_anual_remanescente_brl)}"
+    )
+    click.echo(
+        f"Desconto estimado PGPAF: {format_brl(p.bonus_estimado_brl)}"
+        + (" [LIMITADO PELO TETO]" if p.limitado_pelo_teto else "")
+        + f" | Parcela líquida estimada: {format_brl(p.parcela_liquida_estimada_brl)}"
+    )
+    if p.cesta_componentes:
+        click.echo("Cesta oficial PGPAF (25,00% cada):")
+        for c in p.cesta_componentes:
+            orig = c.produto_portaria or "ausente na UF"
+            click.echo(
+                f"  - {c.componente}: {orig} | bônus {_fmt_br(c.bonus_produto_pct)}% "
+                f"-> +{_fmt_br(c.contribuicao_pct)}%"
+            )
+    if res.pgpm is not None:
+        g = res.pgpm
+        click.echo(
+            f"\nPGPM ({g.portaria}) - {g.produto} [{g.regiao}] ({g.unidade}): "
+            f"mínimo {format_brl(g.preco_minimo_brl)} | "
+            f"recebido {format_brl(g.preco_recebido_brl)} | "
+            f"diferença {format_brl(g.diferenca_unitaria_brl)} ({_fmt_br(g.diferenca_pct)}%) "
+            f"[{g.situacao.upper()}]"
+        )
+        if g.valor_total_diferenca_brl is not None and g.quantidade_unidades is not None:
+            click.echo(
+                f"Total ({_fmt_br(g.quantidade_unidades)} un.): "
+                f"recebido {format_brl(g.valor_total_recebido_brl)} | "
+                f"mínimo {format_brl(g.valor_total_minimo_brl)} | "
+                f"diferença {format_brl(g.valor_total_diferenca_brl)}"
+            )
+        if g.instrumentos_conab:
+            click.echo("Instrumentos CONAB a verificar: " + "; ".join(g.instrumentos_conab))
+    click.echo(f"\nAntecipação: {p.antecipacao_dias_nota}")
     for alerta in res.alertas:
         click.echo(f"  ! {alerta}")
     click.echo(f"\nAviso: {res.aviso_legal}")
@@ -1444,6 +1527,121 @@ def cmd_pnae_paa(
             _emit_json(res)
         else:
             _render_pnae_paa(res)
+
+    _run_safe(_exec)
+
+
+@main.command(
+    "pgpm-pgpaf",
+    help="Simulador PGPAF (Portaria SAF/MDA nº 380/2026) e comparador PGPM (MAPA 934/895).",
+)
+@click.option("--uf", required=True, type=str, help="Sigla da UF brasileira.")
+@click.option(
+    "--modalidade",
+    default="custeio",
+    type=click.Choice(["custeio", "investimento"]),
+    show_default=True,
+)
+@click.option("--produto-pgpaf", default=None, type=str, help="Produto da Portaria PGPAF.")
+@click.option("--valor-parcela", default="0.00", type=str, show_default=True)
+@click.option("--proagro-mais", default="0.00", type=str, show_default=True)
+@click.option("--bonus-adimplencia", default="0.00", type=str, show_default=True)
+@click.option("--bonus-ja-utilizado", default="0.00", type=str, show_default=True)
+@click.option("--participacao-renda", default="100.00", type=str, show_default=True)
+@click.option("--cesta", is_flag=True, help="Usa a cesta oficial de 4 produtos no investimento.")
+@click.option("--caf-ativo/--caf-inativo", default=True, show_default=True)
+@click.option("--em-dia/--em-atraso", default=True, show_default=True)
+@click.option("--pf/--pj", default=True, show_default=True)
+@click.option(
+    "--linha-pronaf",
+    default="tradicional",
+    type=click.Choice(
+        [
+            "tradicional",
+            "a",
+            "a_c",
+            "b",
+            "mulher",
+            "jovem",
+            "mais_alimentos",
+            "agroecologia",
+            "eco",
+            "agroindustria",
+            "floresta",
+            "cotas_partes",
+        ]
+    ),
+    show_default=True,
+)
+@click.option(
+    "--nao-agropecuaria", is_flag=True, help="Investimento em atividade não agropecuária."
+)
+@click.option("--preco-recebido-pgpaf", default=None, type=str)
+@click.option("--produto-pgpm", default=None, type=str, help="Produto da tabela PGPM.")
+@click.option("--preco-recebido-pgpm", default=None, type=str)
+@click.option("--quantidade-pgpm", default=None, type=str)
+@click.option("--oeste-ba", is_flag=True, help="Aplica faixa Oeste da Bahia na tabela PGPM.")
+@click.option("--versao-catalogo", default="pgpm-pgpaf-2026-12", type=str, show_default=True)
+@click.option("--json", "as_json", is_flag=True, help="Emite saída JSON exata.")
+def cmd_pgpm_pgpaf(
+    uf: str,
+    modalidade: str,
+    produto_pgpaf: str | None,
+    valor_parcela: str,
+    proagro_mais: str,
+    bonus_adimplencia: str,
+    bonus_ja_utilizado: str,
+    participacao_renda: str,
+    cesta: bool,
+    caf_ativo: bool,
+    em_dia: bool,
+    pf: bool,
+    linha_pronaf: str,
+    nao_agropecuaria: bool,
+    preco_recebido_pgpaf: str | None,
+    produto_pgpm: str | None,
+    preco_recebido_pgpm: str | None,
+    quantidade_pgpm: str | None,
+    oeste_ba: bool,
+    versao_catalogo: str,
+    as_json: bool,
+) -> None:
+    def _exec() -> None:
+        for field_name, field_val in (
+            ("produto_pgpaf", produto_pgpaf),
+            ("produto_pgpm", produto_pgpm),
+            ("versao_catalogo", versao_catalogo),
+        ):
+            _reject_control_chars(field_val, field_name)
+        payload = PgpmPgpafInput.model_validate(
+            {
+                "uf": uf.strip().upper(),
+                "modalidade": modalidade,
+                "produto_pgpaf": produto_pgpaf,
+                "valor_parcela_brl": valor_parcela,
+                "reducao_proagro_mais_brl": proagro_mais,
+                "reducao_bonus_adimplencia_brl": bonus_adimplencia,
+                "bonus_ja_utilizado_ano_brl": bonus_ja_utilizado,
+                "participacao_produto_renda_pct": participacao_renda,
+                "usar_cesta_investimento": cesta,
+                "possui_caf_ativo": caf_ativo,
+                "pagamento_ate_vencimento": em_dia,
+                "pessoa_fisica": pf,
+                "linha_pronaf": linha_pronaf,
+                "atividade_nao_agropecuaria": nao_agropecuaria,
+                "preco_recebido_pgpaf_brl": preco_recebido_pgpaf,
+                "produto_pgpm": produto_pgpm,
+                "preco_recebido_pgpm_brl": preco_recebido_pgpm,
+                "quantidade_unidades_pgpm": quantidade_pgpm,
+                "oeste_ba": oeste_ba,
+                "versao_catalogo": versao_catalogo,
+            }
+        )
+        res = simular_pgpm_pgpaf(payload)
+        if as_json:
+            _emit_json(res)
+        else:
+            _render_pgpm_pgpaf(res)
 
     _run_safe(_exec)
 
