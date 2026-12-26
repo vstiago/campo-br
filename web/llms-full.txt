@@ -19,6 +19,7 @@ Licença: MIT
 - [Trabalho Rural (Noturno & Safra)](https://vstiago.github.io/campo-br/trabalho-rural/): Calcule adicional noturno rural de 25% (hora cheia 60 min), tetos de moradia (20%) e alimentação (25%) sobre o salário mínimo e verbas de contrato de safra.
 - [Compras Públicas (PNAE 45% & PAA)](https://vstiago.github.io/campo-br/compras-publicas/): Simule a nova cota mínima de 45% do PNAE, tetos por CAF e entidade executora, acréscimo de até 30% para orgânicos, referência PAA CDS e editais abertos no PNCP.
 - [PGPAF & PGPM (Desconto Pronaf e Preço Mínimo)](https://vstiago.github.io/campo-br/pgpm-pgpaf/): Simule o desconto PGPAF no Pronaf (tetos R$ 5.000,00 custeio e R$ 2.000,00 investimento, cesta de 4 produtos) e compare seu preço com o mínimo oficial da PGPM.
+- [Contratos Agrários (Arrendamento vs. Parceria)](https://vstiago.github.io/campo-br/contratos-agrarios/): Valide os tetos legais da parceria (20% a 75%) e do arrendamento (15%/30%), prazos mínimos (3/5/7 anos), notificação de 6 meses (.ics), risco de falsa parceria e comparativo IRPF anual.
 
 ## Dados públicos e integridade
 - Base municipal offline com 5.573 municípios IBGE (Módulos Fiscais INCRA, Biomas, Amazônia Legal, SUDENE/Semiárido, S2iD/DOU e AdaptaBrasil).
@@ -114,6 +115,13 @@ Descrição: Simule o desconto PGPAF no Pronaf (tetos R$ 5.000,00 custeio e R$ 2
 Base normativa: Lei nº 11.326/2006 (art. 3º, § 3º), Decreto nº 5.996/2006, MCR 10-15, Resolução CMN nº 5.312/2026, Portaria SAF/MDA nº 380/2026, Decreto-Lei nº 79/1966 e Portarias MAPA nº 934/2026 e nº 895/2026.
 - **P:** Qual é o limite anual de desconto do PGPAF? **R:** Por agricultor(a), por instituição financeira e por ano civil: até R$ 5.000,00 no custeio e até R$ 2.000,00 no investimento (orientação oficial do MDA).
 - **P:** Em que ordem os descontos são abatidos da parcela? **R:** Primeiro descontam-se o Proagro Mais e eventual bônus de adimplência da parcela; depois aplica-se o percentual do PGPAF sobre o saldo remanescente.
+
+### Contratos Agrários (Arrendamento vs. Parceria)
+Rota: https://vstiago.github.io/campo-br/contratos-agrarios/
+Descrição: Valide os tetos legais da parceria (20% a 75%) e do arrendamento (15%/30%), prazos mínimos (3/5/7 anos), notificação de 6 meses (.ics), risco de falsa parceria e comparativo IRPF anual.
+Base normativa: Lei nº 4.504/1964 (arts. 95 e 96, redação Lei nº 11.443/2007), Decreto nº 59.566/1966 (arts. 13, 17, 18 e 22), Lei nº 8.023/1990, IN SRF nº 83/2001 e Lei nº 5.889/1973.
+- **P:** O arrendamento rural pode ser fixado em sacas ou arrobas? **R:** Não. Pelo art. 18 do Decreto nº 59.566/1966, o preço do arrendamento deve ser fixado em dinheiro; cláusula em quantidade fixa de frutos é nula/vedada pelo STJ.
+- **P:** O que acontece se não houver notificação 6 meses antes do vencimento? **R:** O contrato de arrendamento ou parceria pode sofrer renovação compulsória automática por prazo igual, salvo notificação tempestiva de retomada ou preferência (Decreto nº 59.566/1966, art. 22).
 
 ## Política de privacidade e aritmética exata
 - Nenhum dado pessoal ou fundiário (CPF, CNPJ, CAR, CCIR, NIRF/CIB, CAF/DAP, matrícula ou coordenadas privadas) é aceito ou transmitido.

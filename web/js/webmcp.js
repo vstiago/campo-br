@@ -11,6 +11,7 @@ import {
   loadZarcShardForUf,
 } from "./catalogs.js";
 import { gerarCalendarioCampo } from "./calendario-campo.js";
+import { analisarContratoAgrario } from "./contratos-agrarios.js";
 import { calcularCreditoSafra } from "./credito-safra.js";
 import { calcularFunrural } from "./funrural.js";
 import { calcularIrpfLcdpr } from "./irpf-lcdpr.js";
@@ -457,6 +458,60 @@ export async function registerCampoWebMcpTools(paramsPayload, muniCatalog) {
       execute: async (args) => {
         guardRuralPii(args);
         return simularPgpmPgpaf(args, paramsPayload);
+      },
+    },
+    {
+      name: "analisar_contrato_agrario",
+      description:
+        "Analisa arrendamento vs. parceria rural (Estatuto da Terra e Dec. 59.566/1966): tetos 20/25/30/40/50/75%, teto arrendamento 15%/30%, prazos mínimos 3/5/7 anos, notificação 6 meses (.ics), risco de falsa parceria e comparativo IRPF (sem cadastro).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          tipo_contrato: { type: "string", enum: ["arrendamento", "parceria"] },
+          modalidade_parceria: {
+            type: "string",
+            enum: [
+              "terra_nua",
+              "terra_preparada",
+              "terra_preparada_moradia",
+              "conjunto_benfeitorias",
+              "maquinas_insumos_cria",
+              "pecuaria_ultra_extensiva",
+            ],
+          },
+          cota_parte_pct: { type: "string" },
+          atividade_contrato: {
+            type: "string",
+            enum: [
+              "lavoura_temporaria",
+              "pecuaria_pequeno_medio_porte",
+              "parceria",
+              "lavoura_permanente",
+              "pecuaria_grande_porte",
+              "exploracao_florestal",
+            ],
+          },
+          data_inicio: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+          data_fim_prevista: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+          valor_imovel_cadastral_brl: { type: "string" },
+          arrendamento_parcial_intensivo: { type: "boolean" },
+          valor_arrendamento_anual_brl: { type: "string" },
+          receita_anual_brl: { type: "string" },
+          despesas_anuais_brl: { type: "string" },
+          prejuizo_acumulado_anterior_brl: { type: "string" },
+          outras_rendas_tributaveis_anuais_brl: { type: "string" },
+          pagamento_fixo_sem_risco: { type: "boolean" },
+          partilha_prejuizo_caso_fortuito: { type: "boolean" },
+          subordinacao_trabalhista: { type: "boolean" },
+          incluir_ics: { type: "boolean" },
+          versao_normativa: { type: "string", enum: ["2026-12", "2027-01"] },
+        },
+        required: ["data_inicio"],
+        additionalProperties: false,
+      },
+      execute: async (args) => {
+        guardRuralPii(args);
+        return analisarContratoAgrario(args, paramsPayload, args.versao_normativa || null);
       },
     },
   ];

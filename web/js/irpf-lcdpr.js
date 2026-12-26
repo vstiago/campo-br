@@ -81,7 +81,7 @@ function buildChecklistDespesas() {
   ];
 }
 
-function calcularIrpfAnual(baseRat, ip) {
+export function calcularIrpfAnual(baseRat, ip) {
   const baseStr = rFixed(baseRat, 2);
   const base = rat(baseStr);
   if (rCmp(base, R_ZERO) <= 0) {

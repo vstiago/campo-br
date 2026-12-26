@@ -16,6 +16,7 @@ from typing import Any
 
 from campo_br.catalog.municipios import get_municipio
 from campo_br.models.calendario_campo import CalendarioCampoInput
+from campo_br.models.contratos_agrarios import ContratoAgrarioInput
 from campo_br.models.credito_safra import CreditoSafraInput
 from campo_br.models.funrural import FunruralInput
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput
@@ -29,6 +30,7 @@ from campo_br.models.terra_itr import TerraItrInput
 from campo_br.models.trabalho_rural import TrabalhoRuralInput
 from campo_br.models.zarc import ZarcInput
 from campo_br.rules.calendario_campo import gerar_calendario_campo
+from campo_br.rules.contratos_agrarios import analisar_contrato_agrario
 from campo_br.rules.credito_safra import calcular_credito_safra
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
@@ -1850,3 +1852,157 @@ def test_js_pgpm_pgpaf_ptbr_quantity_and_negative_validation() -> None:
         assert row["threw"] is True, f"JS não rejeitou '{row['name']}'"
         if row["name"] == "custeio_sem_produto":
             assert "usar_cesta_investimento" not in row["msg"]
+
+
+# ---------------------------------------------------------------------------
+# contratos-agrarios
+# ---------------------------------------------------------------------------
+def test_parity_contratos_agrarios() -> None:
+    cases: list[tuple[str, dict[str, Any]]] = [
+        (
+            "parceria_terra_nua_regular",
+            {
+                "tipo_contrato": "parceria",
+                "modalidade_parceria": "terra_nua",
+                "cota_parte_pct": "20.00",
+                "atividade_contrato": "lavoura_temporaria",
+                "data_inicio": "2027-01-01",
+                "receita_anual_brl": "200000.00",
+                "despesas_anuais_brl": "50000.00",
+                "versao_normativa": "2026-12",
+            },
+        ),
+        (
+            "parceria_excesso_e_bissexto",
+            {
+                "tipo_contrato": "parceria",
+                "modalidade_parceria": "terra_preparada_moradia",
+                "cota_parte_pct": "35.75",
+                "atividade_contrato": "lavoura_permanente",
+                "data_inicio": "2025-08-31",
+                "data_fim_prevista": "2028-08-31",
+                "receita_anual_brl": "300000.00",
+                "despesas_anuais_brl": "270000.00",
+                "outras_rendas_tributaveis_anuais_brl": "40000.00",
+                "partilha_prejuizo_caso_fortuito": False,
+                "versao_normativa": "2027-01",
+            },
+        ),
+        (
+            "arrendamento_teto_15_e_31_ago_nao_bissexto",
+            {
+                "tipo_contrato": "arrendamento",
+                "modalidade_parceria": "pecuaria_ultra_extensiva",
+                "cota_parte_pct": "75.00",
+                "atividade_contrato": "exploracao_florestal",
+                "data_inicio": "2027-08-31",
+                "data_fim_prevista": "2030-08-31",
+                "valor_imovel_cadastral_brl": "1000000.00",
+                "arrendamento_parcial_intensivo": False,
+                "valor_arrendamento_anual_brl": "180000.00",
+                "receita_anual_brl": "180000.00",
+                "despesas_anuais_brl": "20000.00",
+                "pagamento_fixo_sem_risco": True,
+                "subordinacao_trabalhista": True,
+                "versao_normativa": "2026-12",
+            },
+        ),
+        (
+            "arrendamento_intensivo_30_e_29_fev",
+            {
+                "tipo_contrato": "arrendamento",
+                "modalidade_parceria": "conjunto_benfeitorias",
+                "cota_parte_pct": "40.00",
+                "atividade_contrato": "pecuaria_grande_porte",
+                "data_inicio": "2028-02-29",
+                "valor_imovel_cadastral_brl": "1000000.00",
+                "arrendamento_parcial_intensivo": True,
+                "valor_arrendamento_anual_brl": "250000.00",
+                "receita_anual_brl": "250000.00",
+                "despesas_anuais_brl": "195000.00",
+                "prejuizo_acumulado_anterior_brl": "15000.00",
+                "versao_normativa": "2027-01",
+            },
+        ),
+    ]
+
+    js_code = """
+    import fs from "node:fs";
+    import { analisarContratoAgrario } from "./web/js/contratos-agrarios.js";
+    const { params, cases } = JSON.parse(fs.readFileSync(0, "utf8"));
+    const results = cases.map(([name, input]) => [name, analisarContratoAgrario(input, params)]);
+    console.log(JSON.stringify(results));
+    """
+    js_results = dict(_run_node(js_code, {"params": PARAMS_PAYLOAD, "cases": cases}))
+
+    for name, raw in cases:
+        py_res = analisar_contrato_agrario(ContratoAgrarioInput.model_validate(raw))
+        js_res = js_results[name]
+
+        assert js_res["versao_parametros"] == py_res.versao_parametros, name
+        assert js_res["provisional"] == py_res.provisional, name
+        assert js_res["teto_parceria"]["excede_teto"] == py_res.teto_parceria.excede_teto, name
+        _assert_same_dec(
+            py_res.teto_parceria.teto_legal_pct,
+            js_res["teto_parceria"]["teto_legal_pct"],
+            f"{name}.teto_parceria",
+        )
+        _assert_same_dec(
+            py_res.teto_parceria.excesso_pp,
+            js_res["teto_parceria"]["excesso_pp"],
+            f"{name}.excesso_pp",
+        )
+        assert js_res["teto_arrendamento"]["excede_teto"] == py_res.teto_arrendamento.excede_teto, (
+            name
+        )
+        _assert_same_dec(
+            py_res.teto_arrendamento.teto_anual_brl,
+            js_res["teto_arrendamento"]["teto_anual_brl"],
+            f"{name}.teto_arr",
+        )
+        _assert_same_dec(
+            py_res.teto_arrendamento.excesso_brl,
+            js_res["teto_arrendamento"]["excesso_brl"],
+            f"{name}.excesso_arr",
+        )
+        assert js_res["prazo"]["prazo_minimo_anos"] == py_res.prazo.prazo_minimo_anos, name
+        assert (
+            js_res["prazo"]["data_fim_minima_legal"]
+            == py_res.prazo.data_fim_minima_legal.isoformat()
+        ), name
+        assert (
+            js_res["prazo"]["data_limite_notificacao"]
+            == py_res.prazo.data_limite_notificacao.isoformat()
+        ), name
+        assert (
+            js_res["prazo"]["data_lembrete_antecipado"]
+            == py_res.prazo.data_lembrete_antecipado.isoformat()
+        ), name
+        assert js_res["prazo"]["cumpre_prazo_minimo"] == py_res.prazo.cumpre_prazo_minimo, name
+        assert (
+            js_res["risco_falsa_parceria"]["nivel_risco"] == py_res.risco_falsa_parceria.nivel_risco
+        ), name
+        assert (
+            js_res["risco_falsa_parceria"]["pontuacao_fatores"]
+            == py_res.risco_falsa_parceria.pontuacao_fatores
+        ), name
+        py_cp = py_res.comparativo_irpf
+        js_cp = js_res["comparativo_irpf"]
+        _assert_same_dec(
+            py_cp.arrendamento_irpf_combinado.imposto_devido_brl,
+            js_cp["arrendamento_irpf_combinado"]["imposto_devido_brl"],
+            f"{name}.arr_irpf",
+        )
+        _assert_same_dec(
+            py_cp.parceria_melhor_imposto_combinado_brl,
+            js_cp["parceria_melhor_imposto_combinado_brl"],
+            f"{name}.parc_irpf",
+        )
+        _assert_same_dec(
+            py_cp.economia_parceria_legitima_brl,
+            js_cp["economia_parceria_legitima_brl"],
+            f"{name}.economia",
+        )
+        assert js_cp["regime_mais_economico"] == py_cp.regime_mais_economico, name
+        assert js_res["ics_filename"] == py_res.ics_filename, name
+        assert js_res["ics_content"] == py_res.ics_content, name

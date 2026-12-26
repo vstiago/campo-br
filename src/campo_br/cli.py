@@ -29,6 +29,7 @@ from campo_br.core.zero_pii import detect_pii_in_string
 from campo_br.dados_status import collect_dados_status
 from campo_br.mcp_server import run_stdio
 from campo_br.models.calendario_campo import CalendarioCampoInput, CalendarioCampoResult
+from campo_br.models.contratos_agrarios import ContratoAgrarioInput, ContratoAgrarioResult
 from campo_br.models.credito_safra import CreditoSafraInput, CreditoSafraResult
 from campo_br.models.funrural import FunruralInput, FunruralResult
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput, IrpfLcdprResult
@@ -42,6 +43,7 @@ from campo_br.models.trabalho_rural import TrabalhoRuralInput, TrabalhoRuralResu
 from campo_br.models.zarc import ZarcInput, ZarcResult
 from campo_br.params import load_all_parameter_versions
 from campo_br.rules.calendario_campo import gerar_calendario_campo
+from campo_br.rules.contratos_agrarios import analisar_contrato_agrario
 from campo_br.rules.credito_safra import calcular_credito_safra
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
@@ -273,10 +275,10 @@ def _render_funrural(res: FunruralResult) -> None:
     click.echo(f"\nAviso: {res.aviso_legal}")
 
 
-def _write_ics_no_symlink(target: Path, content: str) -> None:
+def _write_ics_no_symlink(target: Path, content: str, *, flag_name: str = "--ics-out") -> None:
     """Grava arquivo .ics UTF-8/CRLF sem seguir links simbolicos (O_NOFOLLOW)."""
     if target.is_symlink():
-        raise ValueError("Destino --ics-out nao pode ser um link simbolico.")
+        raise ValueError(f"Destino {flag_name} nao pode ser um link simbolico.")
     target.parent.mkdir(parents=True, exist_ok=True)
     flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
     try:
@@ -1297,6 +1299,210 @@ def cmd_calendario_campo(
             _emit_json(res)
         else:
             _render_calendario_campo(res, ics_out=ics_out)
+
+    _run_safe(_exec)
+
+
+def _fmt_dec_br(value: object) -> str:
+    return f"{value}".replace(".", ",")
+
+
+def _render_contratos_agrarios(
+    res: ContratoAgrarioResult,
+    output_ics: Path | None = None,
+) -> None:
+    tp = res.teto_parceria
+    ta = res.teto_arrendamento
+    pr = res.prazo
+    rs = res.risco_falsa_parceria
+    cp = res.comparativo_irpf
+
+    tipo_label = "Parceria Rural" if res.tipo_contrato == "parceria" else "Arrendamento Rural"
+    click.echo(f"Contratos Agrários ({tipo_label})")
+    click.echo(f"Parâmetros: {res.versao_parametros}{_format_provisional_tag(res.provisional)}")
+    click.echo(
+        f"Teto Parceria ({tp.modalidade}, {tp.alinea_legal}): "
+        f"cota {_fmt_dec_br(tp.cota_informada_pct)}% vs. teto {_fmt_dec_br(tp.teto_legal_pct)}% | "
+        f"{'EXCEDE (+' + _fmt_dec_br(tp.excesso_pp) + ' p.p.)' if tp.excede_teto else 'regular'}"
+    )
+    if ta.teto_anual_brl is not None and ta.valor_imovel_cadastral_brl is not None:
+        status_arr = (
+            f"EXCEDE (+{format_brl(ta.excesso_brl or 0)})" if ta.excede_teto else "dentro do teto"
+        )
+        click.echo(
+            f"Teto Arrendamento ({_fmt_dec_br(ta.percentual_teto_pct)}% de "
+            f"{format_brl(ta.valor_imovel_cadastral_brl)}): "
+            f"{format_brl(ta.teto_anual_brl)}/ano | "
+            f"valor informado: {format_brl(ta.valor_arrendamento_anual_brl)} | {status_arr}"
+        )
+    else:
+        click.echo(
+            f"Teto Arrendamento: {_fmt_dec_br(ta.percentual_teto_pct)}% do valor cadastral "
+            "(informe --valor-imovel-cadastral para validar valor em R$)."
+        )
+    click.echo(
+        f"Prazo mínimo ({pr.atividade_contrato}): {pr.prazo_minimo_anos} anos | "
+        f"início {pr.data_inicio.strftime('%d/%m/%Y')} | "
+        f"término mínimo {pr.data_fim_minima_legal.strftime('%d/%m/%Y')}"
+    )
+    if pr.data_fim_prevista is not None:
+        cumpre_txt = "cumpre prazo mínimo" if pr.cumpre_prazo_minimo else "ABAIXO DO MÍNIMO LEGAL"
+        click.echo(f"Término previsto: {pr.data_fim_prevista.strftime('%d/%m/%Y')} ({cumpre_txt})")
+    click.echo(
+        f"Notificação de retomada/preferência (-{pr.antecedencia_notificacao_meses} meses): "
+        f"até {pr.data_limite_notificacao.strftime('%d/%m/%Y')} | "
+        f"lembrete -{pr.lembrete_antecipado_dias} dias: "
+        f"{pr.data_lembrete_antecipado.strftime('%d/%m/%Y')}"
+    )
+    click.echo(
+        f"Risco de falsa parceria: {rs.nivel_risco.upper()} ({rs.pontuacao_fatores} fator(es))"
+    )
+    for motivo in rs.motivos:
+        click.echo(f"  - {motivo}")
+    click.echo(
+        f"IRPF Arrendamento (aluguel PF): "
+        f"{format_brl(cp.arrendamento_irpf_combinado.imposto_devido_brl)} "
+        f"(isolado {format_brl(cp.arrendamento_irpf_isolado_brl)} | "
+        f"alíq. efetiva {_fmt_dec_br(cp.arrendamento_aliquota_efetiva_isolada_pct)}%)"
+    )
+    click.echo(
+        f"IRPF Parceria legítima ({cp.parceria_legitima.opcao_mais_vantajosa}): "
+        f"{format_brl(cp.parceria_melhor_imposto_combinado_brl)} "
+        f"(isolado {format_brl(cp.parceria_melhor_imposto_isolado_brl)} | "
+        f"alíq. efetiva {_fmt_dec_br(cp.parceria_aliquota_efetiva_isolada_pct)}%)"
+    )
+    click.echo(
+        f"Diferença estimada (arrendamento - parceria legítima): "
+        f"{format_brl(cp.economia_parceria_legitima_brl)} ({cp.regime_mais_economico})"
+    )
+    click.echo(f"  * {cp.aviso_condicional_parceria}")
+    if output_ics is not None and res.ics_filename is not None:
+        click.echo(f"Arquivo .ics salvo em: {output_ics} ({res.ics_filename})")
+    for alerta in res.alertas:
+        click.echo(f"  ! {alerta}")
+    click.echo(f"\nAviso: {res.aviso_legal}")
+
+
+@main.command(
+    "contratos-agrarios",
+    help="Análise de Arrendamento vs. Parceria Rural (Estatuto da Terra e Dec. 59.566/1966).",
+)
+@click.option(
+    "--tipo-contrato",
+    default="parceria",
+    type=click.Choice(["arrendamento", "parceria"]),
+    show_default=True,
+)
+@click.option(
+    "--modalidade-parceria",
+    default="terra_nua",
+    type=click.Choice(
+        [
+            "terra_nua",
+            "terra_preparada",
+            "terra_preparada_moradia",
+            "conjunto_benfeitorias",
+            "maquinas_insumos_cria",
+            "pecuaria_ultra_extensiva",
+        ]
+    ),
+    show_default=True,
+)
+@click.option("--cota-parte-pct", default="20.00", type=str, show_default=True)
+@click.option(
+    "--atividade",
+    default="lavoura_temporaria",
+    type=click.Choice(
+        [
+            "lavoura_temporaria",
+            "pecuaria_pequeno_medio_porte",
+            "parceria",
+            "lavoura_permanente",
+            "pecuaria_grande_porte",
+            "exploracao_florestal",
+        ]
+    ),
+    show_default=True,
+)
+@click.option("--data-inicio", required=True, type=str, help="Data inicial (YYYY-MM-DD).")
+@click.option(
+    "--data-fim-prevista", default=None, type=str, help="Data final prevista (YYYY-MM-DD)."
+)
+@click.option("--valor-imovel-cadastral", default=None, type=str, help="Valor cadastral em R$.")
+@click.option("--arrendamento-parcial-intensivo", is_flag=True)
+@click.option(
+    "--valor-arrendamento-anual", default=None, type=str, help="Preço anual do arrendamento."
+)
+@click.option("--receita-anual", default="0", type=str, show_default=True)
+@click.option("--despesas-anuais", default="0", type=str, show_default=True)
+@click.option("--prejuizo-anterior", default="0", type=str, show_default=True)
+@click.option("--outras-rendas", default="0", type=str, show_default=True)
+@click.option("--pagamento-fixo-sem-risco", is_flag=True)
+@click.option("--sem-partilha-prejuizo", is_flag=True)
+@click.option("--subordinacao-trabalhista", is_flag=True)
+@click.option(
+    "--versao-normativa",
+    default="2027-01",
+    type=click.Choice(["2026-12", "2027-01"]),
+    show_default=True,
+)
+@click.option(
+    "--output-ics",
+    default=None,
+    type=click.Path(path_type=Path),
+    help="Salva lembrete .ics RFC 5545 da notificação de 6 meses (não segue symlinks).",
+)
+@click.option("--json", "as_json", is_flag=True, help="Emite saída JSON exata.")
+def cmd_contratos_agrarios(
+    tipo_contrato: str,
+    modalidade_parceria: str,
+    cota_parte_pct: str,
+    atividade: str,
+    data_inicio: str,
+    data_fim_prevista: str | None,
+    valor_imovel_cadastral: str | None,
+    arrendamento_parcial_intensivo: bool,
+    valor_arrendamento_anual: str | None,
+    receita_anual: str,
+    despesas_anuais: str,
+    prejuizo_anterior: str,
+    outras_rendas: str,
+    pagamento_fixo_sem_risco: bool,
+    sem_partilha_prejuizo: bool,
+    subordinacao_trabalhista: bool,
+    versao_normativa: str,
+    output_ics: Path | None,
+    as_json: bool,
+) -> None:
+    def _exec() -> None:
+        raw: dict[str, Any] = {
+            "tipo_contrato": tipo_contrato,
+            "modalidade_parceria": modalidade_parceria,
+            "cota_parte_pct": cota_parte_pct,
+            "atividade_contrato": atividade,
+            "data_inicio": data_inicio,
+            "data_fim_prevista": data_fim_prevista,
+            "valor_imovel_cadastral_brl": valor_imovel_cadastral,
+            "arrendamento_parcial_intensivo": arrendamento_parcial_intensivo,
+            "valor_arrendamento_anual_brl": valor_arrendamento_anual,
+            "receita_anual_brl": receita_anual,
+            "despesas_anuais_brl": despesas_anuais,
+            "prejuizo_acumulado_anterior_brl": prejuizo_anterior,
+            "outras_rendas_tributaveis_anuais_brl": outras_rendas,
+            "pagamento_fixo_sem_risco": pagamento_fixo_sem_risco,
+            "partilha_prejuizo_caso_fortuito": not sem_partilha_prejuizo,
+            "subordinacao_trabalhista": subordinacao_trabalhista,
+            "incluir_ics": True,
+            "versao_normativa": versao_normativa,
+        }
+        payload = ContratoAgrarioInput.model_validate(raw)
+        res = analisar_contrato_agrario(payload)
+        if output_ics is not None and res.ics_content is not None:
+            _write_ics_no_symlink(output_ics, res.ics_content, flag_name="--output-ics")
+        if as_json:
+            _emit_json(res)
+        else:
+            _render_contratos_agrarios(res, output_ics=output_ics)
 
     _run_safe(_exec)
 

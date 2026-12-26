@@ -372,3 +372,24 @@ paa_teto_cds_individual_anual = "15000.00"
 provisional = false
 legal_basis = "Lei nº 11.947/2009 (alterada pela Lei nº 15.226/2025 — cota mínima elevada de 30% para 45% a partir de 01/01/2026); Resoluções CD/FNDE nº 4/2026 e nº 17/2026; Lei nº 14.628/2023 (PAA)"
 
+[contratos_agrarios]
+teto_parceria_terra_nua_pct = "20.00"
+teto_parceria_terra_preparada_pct = "25.00"
+teto_parceria_terra_preparada_moradia_pct = "30.00"
+teto_parceria_conjunto_benfeitorias_pct = "40.00"
+teto_parceria_maquinas_insumos_cria_pct = "50.00"
+teto_parceria_pecuaria_ultra_extensiva_pct = "75.00"
+teto_arrendamento_geral_pct = "15.00"
+teto_arrendamento_parcial_intensivo_pct = "30.00"
+prazo_min_lavoura_temporaria_anos = 3
+prazo_min_pecuaria_pequeno_medio_anos = 3
+prazo_min_parceria_anos = 3
+prazo_min_lavoura_permanente_anos = 5
+prazo_min_pecuaria_grande_anos = 5
+prazo_min_exploracao_florestal_anos = 7
+antecedencia_notificacao_meses = 6
+lembrete_antecipado_notificacao_dias = 30
+provisional = false
+legal_basis = "Lei nº 4.504/1964 (Estatuto da Terra, arts. 95 e 96, redação Lei nº 11.443/2007); Decreto nº 59.566/1966 (arts. 13, 17, 18 e 22); Lei nº 8.023/1990; IN SRF nº 83/2001; Lei nº 5.889/1973"
+
+

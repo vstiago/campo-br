@@ -22,6 +22,7 @@ from campo_br.core.zero_pii import (
 )
 from campo_br.mcp_server import CultivaresZarcConsultaInput
 from campo_br.models.calendario_campo import CalendarioCampoInput
+from campo_br.models.contratos_agrarios import ContratoAgrarioInput
 from campo_br.models.credito_safra import CreditoSafraInput
 from campo_br.models.funrural import FunruralInput
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput
@@ -344,6 +345,11 @@ MODEL_BASE_PAYLOADS: list[tuple[str, type[Any], dict[str, Any]]] = [
         "PgpmPgpafInput",
         PgpmPgpafInput,
         {"uf": "BA", "modalidade": "custeio", "produto_pgpaf": "MANGA"},
+    ),
+    (
+        "ContratoAgrarioInput",
+        ContratoAgrarioInput,
+        {"data_inicio": "2027-01-01"},
     ),
     (
         "CultivaresZarcConsultaInput",

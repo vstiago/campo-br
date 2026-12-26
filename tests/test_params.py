@@ -14,6 +14,7 @@ from scripts.export_params_json import DEFAULT_OUTPUT, main, render_params_json
 
 from campo_br.params import (
     CalendarioRuralParams,
+    ContratosAgrariosParams,
     FunruralAliquota,
     IrpfRuralParams,
     ItrFaixaAliquota,
@@ -43,6 +44,7 @@ NORMATIVE_SECTIONS = (
     "segurado_especial",
     "trabalho_rural",
     "pnae_paa",
+    "contratos_agrarios",
 )
 
 OFFICIAL_ITR_MATRIX: tuple[tuple[str, str | None, str, str, str, str, str], ...] = (
@@ -464,6 +466,18 @@ def test_strict_decimal_and_immutability() -> None:
     bad_pnae["pnae_cota_minima_pct"] = Decimal("25.00")
     with pytest.raises(ValidationError, match="pnae_cota_minima_pct"):
         PnaePaaParams.model_validate(bad_pnae)
+
+    ca = params.contratos_agrarios
+    assert ca.teto_parceria_terra_nua_pct == Decimal("20.00")
+    assert ca.teto_parceria_pecuaria_ultra_extensiva_pct == Decimal("75.00")
+    assert ca.teto_arrendamento_geral_pct == Decimal("15.00")
+    assert ca.teto_arrendamento_parcial_intensivo_pct == Decimal("30.00")
+    assert ca.antecedencia_notificacao_meses == 6
+    assert ca.lembrete_antecipado_notificacao_dias == 30
+    bad_ca = ca.model_dump()
+    bad_ca["teto_parceria_terra_preparada_pct"] = Decimal("15.00")
+    with pytest.raises(ValidationError, match="estritamente crescentes"):
+        ContratosAgrariosParams.model_validate(bad_ca)
 
 
 def _assert_no_floats(node: object) -> None:
