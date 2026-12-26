@@ -25,6 +25,7 @@ from campo_br.models.calendario_campo import CalendarioCampoInput
 from campo_br.models.campo_util import CampoUtilInput
 from campo_br.models.contratos_agrarios import ContratoAgrarioInput
 from campo_br.models.credito_safra import CreditoSafraInput
+from campo_br.models.energia_irrigacao import EnergiaIrrigacaoInput
 from campo_br.models.funrural import FunruralInput
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput
 from campo_br.models.pecuaria import PecuariaInput
@@ -826,3 +827,49 @@ def test_anti_receituario_direct_guards_and_no_false_positives() -> None:
     assert out["safeHit"] is None, f"Falso positivo JS: {out['safeHit']}"
     for bad_key in blocked_keys:
         assert out["blockedHits"][bad_key] is True, f"JS não bloqueou chave '{bad_key}'"
+
+
+def test_energia_irrigacao_zero_pii_guard_parity() -> None:
+    base = {"potencia_valor": "10", "horas_diarias_totais": "8"}
+    blocked_keys = (
+        "unidade_consumidora",
+        "numero_uc",
+        "codigo_uc",
+        "codigo_instalacao",
+        "numero_instalacao",
+        "numero_medidor",
+        "conta_luz_pdf",
+        "fatura_pdf",
+        "cpf",
+        "codigo_car",
+    )
+    for bad_key in blocked_keys:
+        with pytest.raises(ValidationError):
+            EnergiaIrrigacaoInput.model_validate({**base, bad_key: "12345"})
+
+    safe_payload = {
+        "potencia_valor": "10",
+        "horas_diarias_totais": "8.50",
+        "tarifa_brl_kwh": "0.80",
+        "rendimento_motor_pct": "85.00",
+        "producao_mensal_kwh": "100",
+    }
+    assert_no_pii_in_mapping(safe_payload)
+
+    js_res = _run_node_module(
+        """
+        import fs from "node:fs";
+        import { containsRuralPii } from "./web/js/pii.js";
+        const { safePayload, blockedKeys } = JSON.parse(fs.readFileSync(0, "utf8"));
+        console.log(JSON.stringify({
+          safeHit: containsRuralPii(safePayload),
+          blockedHits: Object.fromEntries(
+            blockedKeys.map((k) => [k, Boolean(containsRuralPii({ [k]: "12345" }))]),
+          ),
+        }));
+        """,
+        {"safePayload": safe_payload, "blockedKeys": list(blocked_keys)},
+    )
+    assert js_res["safeHit"] is None, f"Falso positivo JS: {js_res['safeHit']}"
+    for bad_key in blocked_keys:
+        assert js_res["blockedHits"][bad_key] is True, f"JS não bloqueou chave '{bad_key}'"

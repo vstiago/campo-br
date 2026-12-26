@@ -553,6 +553,21 @@ def test_strict_decimal_and_immutability() -> None:
     assert cu.massa_fatores_kg.tonelada == Decimal("1000.00")
     assert cu.provisional is True
 
+    ei = params.energia_irrigacao
+    assert ei.cv_para_kw == Decimal("0.7355")
+    assert ei.limite_diario_beneficio_horas == Decimal("8.50")
+    assert ei.revisao_cadastral_anos == 3
+    assert ei.aviso_previo_revisao_meses == 6
+    assert ei.max_periodos_flexiveis_mme137 == 3
+    assert ei.tarifa_referencia_default_brl_kwh == Decimal("0.80")
+    assert ei.descontos.nordeste_mg_poligono.grupo_a_pct == Decimal("90.00")
+    assert ei.descontos.nordeste_mg_poligono.grupo_b_pct == Decimal("73.00")
+    assert ei.descontos.norte_centro_oeste_mg_demais.grupo_a_pct == Decimal("80.00")
+    assert ei.descontos.norte_centro_oeste_mg_demais.grupo_b_pct == Decimal("67.00")
+    assert ei.descontos.demais_regioes.grupo_a_pct == Decimal("70.00")
+    assert ei.descontos.demais_regioes.grupo_b_pct == Decimal("60.00")
+    assert ei.provisional is False
+
 
 def _assert_no_floats(node: object) -> None:
     assert not isinstance(node, float), f"JSON não deve conter float: {node!r}"
