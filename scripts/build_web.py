@@ -657,6 +657,42 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
             ),
         ),
     ),
+    RouteSpec(
+        slug="energia-irrigacao",
+        short_title="Energia Elétrica Rural & Irrigação",
+        category="Custos & Infraestrutura",
+        title="Energia Elétrica Rural & Irrigação (REN ANEEL nº 1.000/2021) — campo-br",
+        description=(
+            "Simule descontos oficiais TUSD+TE de 60% a 90% em 8h30/dia para irrigação e "
+            "aquicultura (REN ANEEL nº 1.000/2021, art. 186), flexibilização de horários "
+            "(Portaria MME nº 137/2026), payback de automação e checklist regulatório 2026."
+        ),
+        hero_title="Energia Elétrica Rural & Irrigação: Desconto de 60% a 90% (REN 1.000)",
+        hero_description=(
+            "Calcule sua economia mensal e anual em kWh e reais com conversão cv → kW, "
+            "rendimento do motor, payback de timer/automação e regras 2025/2026 sem cadastro."
+        ),
+        pills=("Desconto 60%-90%", "8h30/dia · MME 137/2026", "Payback & Checklist"),
+        legal_summary=(
+            "REN ANEEL nº 1.000/2021 (arts. 186 e 207), Lei nº 10.438/2002 (art. 25, § 3º), "
+            "Decreto nº 7.891/2013, Lei nº 15.235/2025, REN ANEEL nº 1.147/2025, "
+            "Portaria Normativa MME nº 137/2026 e REN ANEEL nº 1.162/2026."
+        ),
+        faqs=(
+            (
+                "O horário com desconto ainda precisa ser apenas entre 21h30 e 06h00?",
+                "Não. Com a Lei nº 15.235/2025, a REN ANEEL nº 1.147/2025 e a Portaria Normativa "
+                "MME nº 137/2026 (08/06/2026), as 8h30/dia podem ser usadas de forma contínua ou "
+                "em até 3 períodos (múltiplos de 30 min), fora do pico 17h00-21h30, mediante "
+                "registro em contrato com a distribuidora.",
+            ),
+            (
+                "Carregamento de baterias (BESS) pode receber o desconto de irrigação?",
+                "Não. Conforme a REN ANEEL nº 1.162/2026, o carregamento de sistemas de "
+                "armazenamento de energia em baterias (BESS) não é carga elegível ao benefício.",
+            ),
+        ),
+    ),
 )
 
 
@@ -738,12 +774,13 @@ def _generate_og_images() -> list[Path]:
         slug="home",
         title="campo-br — Calculadoras do Produtor Rural",
         subtitle=(
-            "18 calculadoras offline e sem cadastro: Raio-X 60s, ZARC, FUNRURAL 2027, LC 214, "
+            "19 calculadoras offline e sem cadastro: Raio-X 60s, ZARC, FUNRURAL 2027, LC 214, "
             "Plano Safra, Terra/ITR, IRPF/LCDPR, .ics, Segurado Especial, Trabalho Rural, "
-            "PNAE/PAA, PGPM/PGPAF, Contratos, PF vs. PJ, MCR 2-6-4, Grãos, Pecuária e Campo Util."
+            "PNAE/PAA, PGPM/PGPAF, Contratos, PF vs. PJ, MCR 2-6-4, Grãos, Pecuária, "
+            "Campo Util e Energia."
         ),
         category="Ecossistema Aberto BR · v0.5.0",
-        pills=("18 Calculadoras", "5.573 Municípios", "ZARC & PNCP SHA-256"),
+        pills=("19 Calculadoras", "5.573 Municípios", "ZARC & PNCP SHA-256"),
         brand_name="campo-br",
         accent_hex=ACCENT_HEX,
         accent_soft_hex=ACCENT_SOFT_HEX,

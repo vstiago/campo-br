@@ -19,6 +19,7 @@ from campo_br.models.calendario_campo import CalendarioCampoInput
 from campo_br.models.campo_util import CampoUtilInput
 from campo_br.models.contratos_agrarios import ContratoAgrarioInput
 from campo_br.models.credito_safra import CreditoSafraInput
+from campo_br.models.energia_irrigacao import EnergiaIrrigacaoInput
 from campo_br.models.funrural import FunruralInput
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput
 from campo_br.models.municipio import MunicipioAgro
@@ -38,6 +39,7 @@ from campo_br.rules.calendario_campo import gerar_calendario_campo
 from campo_br.rules.campo_util import calcular_campo_util
 from campo_br.rules.contratos_agrarios import analisar_contrato_agrario
 from campo_br.rules.credito_safra import calcular_credito_safra
+from campo_br.rules.energia_irrigacao import calcular_energia_irrigacao
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
 from campo_br.rules.pecuaria import calcular_pecuaria
@@ -3086,6 +3088,144 @@ def test_campo_util_js_strict_validation_and_anti_receituario() -> None:
             out[name] = { rejected: false };
           } catch (err) {
             out[name] = { rejected: true, msg: String(err?.message ?? err) };
+          }
+        }
+        console.log(JSON.stringify(out));
+        """,
+        {"cases": invalid_cases},
+    )
+    for name, _ in invalid_cases:
+        assert results[name]["rejected"] is True, f"JS deveria ter rejeitado '{name}'"
+
+
+# ---------------------------------------------------------------------------
+# 19. energia-irrigacao
+# ---------------------------------------------------------------------------
+def test_parity_energia_irrigacao_full_output() -> None:
+    cases: list[dict[str, Any]] = [
+        {
+            "potencia_valor": "10",
+            "unidade_potencia": "cv",
+            "rendimento_motor_pct": "85.00",
+            "horas_diarias_totais": "8.50",
+            "regiao_tarifaria": "nordeste_mg_poligono",
+            "grupo_tarifario": "grupo_b",
+            "investimento_automacao_brl": "2577.20",
+            "competencia": "2026-12",
+        },
+        {
+            "potencia_valor": "25.5",
+            "unidade_potencia": "kw",
+            "rendimento_motor_pct": "92.50",
+            "horas_diarias_totais": "12",
+            "horas_diarias_beneficio": "10.5",
+            "dias_mes": 31,
+            "tarifa_brl_kwh": "0.7845",
+            "atividade": "aquicultura",
+            "regiao_tarifaria": "norte_centro_oeste_mg_demais",
+            "grupo_tarifario": "grupo_a",
+            "investimento_automacao_brl": "15000.00",
+            "classe_rural_ativa": True,
+            "possui_licenca_ambiental": True,
+            "possui_outorga_agua": True,
+            "medicao_separada_ou_programada": True,
+            "inclui_carregamento_bateria_bess": True,
+            "competencia": "2027-01",
+        },
+        {
+            "potencia_valor": "15",
+            "unidade_potencia": "cv",
+            "horas_diarias_totais": "6",
+            "horas_diarias_beneficio": "8",
+            "tarifa_brl_kwh": "0.65",
+            "regiao_tarifaria": "demais_regioes",
+            "grupo_tarifario": "grupo_a",
+            "dispensa_licenca_ou_outorga": True,
+            "competencia": "2027-01",
+        },
+        {
+            "potencia_valor": "5",
+            "unidade_potencia": "kw",
+            "horas_diarias_totais": "4",
+            "tarifa_brl_kwh": "0",
+            "investimento_automacao_brl": "500.00",
+            "competencia": "2026-12",
+        },
+        {
+            "potencia_valor": "10",
+            "unidade_potencia": "kw",
+            "horas_diarias_totais": "10",
+            "horas_diarias_beneficio": "8.5001",
+            "tarifa_brl_kwh": "1.00",
+            "investimento_automacao_brl": "0",
+            "competencia": "2027-01",
+        },
+        {
+            "potencia_valor": "100000",
+            "unidade_potencia": "cv",
+            "rendimento_motor_pct": "1",
+            "horas_diarias_totais": "24",
+            "horas_diarias_beneficio": "8.50",
+            "dias_mes": 31,
+            "tarifa_brl_kwh": "20",
+            "regiao_tarifaria": "nordeste_mg_poligono",
+            "grupo_tarifario": "grupo_a",
+            "investimento_automacao_brl": "0.004",
+            "competencia": "2027-01",
+        },
+        {
+            "potencia_valor": "10",
+            "unidade_potencia": "kw",
+            "horas_diarias_totais": "8.50",
+            "tarifa_brl_kwh": "1.00",
+            "investimento_automacao_brl": "0.005",
+            "competencia": "2027-01",
+        },
+    ]
+    js_outputs = _run_node(
+        """
+        import fs from "node:fs";
+        import { calcularEnergiaIrrigacao } from "./web/js/energia-irrigacao.js";
+        const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+        const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+        console.log(JSON.stringify(payload.cases.map((c) => calcularEnergiaIrrigacao(c, params))));
+        """,
+        {"cases": cases},
+    )
+    for case, js_out in zip(cases, js_outputs, strict=True):
+        py_out = calcular_energia_irrigacao(EnergiaIrrigacaoInput.model_validate(case)).model_dump(
+            mode="json"
+        )
+        assert js_out == py_out
+
+
+def test_energia_irrigacao_js_strict_validation() -> None:
+    base: dict[str, Any] = {"potencia_valor": "10", "horas_diarias_totais": "8"}
+    invalid_cases: list[tuple[str, dict[str, Any]]] = [
+        ("float_pot", {**base, "potencia_valor": 10.5}),
+        ("bool_dias", {**base, "dias_mes": True}),
+        ("str_dias", {**base, "dias_mes": "30"}),
+        ("bool_flag", {**base, "classe_rural_ativa": "true"}),
+        ("extra", {**base, "extra": "x"}),
+        ("unidade_consumidora", {**base, "unidade_consumidora": "12345"}),
+        ("numero_uc", {**base, "numero_uc": "12345"}),
+        ("codigo_instalacao", {**base, "codigo_instalacao": "12345"}),
+        ("numero_medidor", {**base, "numero_medidor": "12345"}),
+        ("fatura_pdf", {**base, "fatura_pdf": "x.pdf"}),
+    ]
+    results = _run_node(
+        """
+        import fs from "node:fs";
+        import { calcularEnergiaIrrigacao } from "./web/js/energia-irrigacao.js";
+        const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+        const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+        const out = {};
+        for (const [name, inp] of payload.cases) {
+          try {
+            calcularEnergiaIrrigacao(inp, params);
+            out[name] = { rejected: false };
+          } catch {
+            out[name] = { rejected: true };
           }
         }
         console.log(JSON.stringify(out));

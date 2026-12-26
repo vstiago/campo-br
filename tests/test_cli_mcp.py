@@ -516,7 +516,7 @@ def test_mcp_annotations_prompts_and_resources_catalog() -> None:
     async def _run() -> None:
         server = create_mcp_server()
         tools = await server.list_tools()
-        assert len(tools) == 24
+        assert len(tools) == 25
         assert tuple(t.name for t in tools) == MCP_TOOL_NAMES
         for tool in tools:
             assert tool.annotations is not None
@@ -1065,6 +1065,12 @@ def test_mcp_top_level_extra_forbid_all_tools(tmp_path: Path) -> None:
                     }
                 }
             },
+            "simular_energia_irrigacao": {
+                "entrada": {
+                    "potencia_valor": "10",
+                    "horas_diarias_totais": "8.50",
+                }
+            },
             "consultar_vtn_municipio": {"entrada": {"code_muni": IBGE_SORRISO_MT}},
             "consultar_sisser_municipio": {"entrada": {"code_muni": IBGE_SORRISO_MT}},
             "consultar_cultivares_zarc": {"entrada": {"cultura": "soja", "uf": "MT"}},
@@ -1605,7 +1611,7 @@ def test_cli_mcp_webmcp_pgpm_pgpaf() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 20
+    assert info["count"] == 21
     assert info["bonus"] == "3332.70"
 
 
@@ -1725,7 +1731,7 @@ def test_cli_mcp_webmcp_contratos_agrarios(tmp_path: Path) -> None:
         check=True,
     )
     info2 = json.loads(proc.stdout)
-    assert info2["count"] == 20
+    assert info2["count"] == 21
     assert info2["excede"] is True
     assert info2["risco"] == "medio"
 
@@ -1823,7 +1829,7 @@ def test_cli_mcp_webmcp_pf_vs_pj_rural() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 20
+    assert info["count"] == 21
     assert info["baseIrpj"] == "488000.00"
     assert info["excedente"] == "1000000.00"
 
@@ -1949,7 +1955,7 @@ def test_cli_mcp_webmcp_renegociacao_credito() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 20
+    assert info["count"] == 21
     assert info["status"] == "elegivel_com_requisitos"
     assert info["economia"] == "9000.00"
 
@@ -2068,7 +2074,7 @@ def test_cli_mcp_webmcp_romaneio_graos() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 20
+    assert info["count"] == 21
     assert info["peso_liquido_kg"] == "27808.18"
     assert info["status"] == "desconto_maior_no_romaneio"
 
@@ -2201,7 +2207,7 @@ def test_cli_mcp_webmcp_pecuaria() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 20
+    assert info["count"] == 21
     assert info["ua_total"] == "82.00"
     assert info["cab_ajust"] == "85.00"
     assert info["aceita"] == "340.00"
@@ -2322,6 +2328,119 @@ def test_cli_mcp_webmcp_campo_util() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 20
+    assert info["count"] == 21
     assert info["nc"] == "2.5000"
     assert info["total"] == "125.0000"
+
+
+def test_energia_irrigacao_cli_mcp_webmcp() -> None:
+    runner = CliRunner()
+    res_json = runner.invoke(
+        cli_main,
+        [
+            "energia-irrigacao",
+            "--potencia",
+            "10",
+            "--unidade-potencia",
+            "cv",
+            "--rendimento-pct",
+            "85.00",
+            "--horas-dia",
+            "8.50",
+            "--regiao",
+            "nordeste_mg_poligono",
+            "--grupo",
+            "grupo_b",
+            "--investimento-automacao",
+            "2577.20",
+            "--json",
+        ],
+    )
+    assert res_json.exit_code == 0, res_json.output
+    data = json.loads(res_json.output)
+    assert data["desconto_pct"] == "73.00"
+    assert data["economia_mensal_brl"] == "1288.60"
+    assert data["payback_simples_meses"] == "2.00"
+
+    res_txt = runner.invoke(
+        cli_main,
+        [
+            "energia-irrigacao",
+            "--potencia",
+            "10",
+            "--horas-dia",
+            "10",
+            "--horas-beneficio",
+            "12",
+            "--inclui-bess",
+        ],
+    )
+    assert res_txt.exit_code == 0, res_txt.output
+    assert "REN ANEEL nº 1.000/2021" in res_txt.output
+    assert "1.162/2026" in res_txt.output
+
+    async def _run_mcp() -> None:
+        server = create_mcp_server()
+        req = CallToolRequestParams(
+            name="simular_energia_irrigacao",
+            arguments={
+                "entrada": {
+                    "potencia_valor": "10",
+                    "unidade_potencia": "cv",
+                    "rendimento_motor_pct": "85.00",
+                    "horas_diarias_totais": "8.50",
+                    "regiao_tarifaria": "nordeste_mg_poligono",
+                    "grupo_tarifario": "grupo_b",
+                }
+            },
+        )
+        wire_res = await server._handle_call_tool(None, req)  # type: ignore[arg-type]
+        assert isinstance(wire_res, CallToolResult)
+        assert wire_res.is_error is not True
+        payload = json.loads(wire_res.content[0].text)  # type: ignore[union-attr]
+        assert payload["economia_mensal_brl"] == "1288.60"
+
+    asyncio.run(_run_mcp())
+
+    node = shutil.which("node")
+    assert node is not None
+    root = Path(__file__).resolve().parent.parent
+    js_check = """
+    import fs from "node:fs";
+    import { registerCampoWebMcpTools } from "./web/js/webmcp.js";
+
+    const registered = new Map();
+    Object.defineProperty(globalThis, "navigator", {
+      value: { modelContext: { registerTool: async (t) => registered.set(t.name, t) } },
+      configurable: true,
+    });
+    const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+    await registerCampoWebMcpTools(params, { byCode: new Map() });
+    const tool = registered.get("simular_energia_irrigacao");
+    if (!tool) throw new Error("simular_energia_irrigacao não registrada no WebMCP");
+    const out = await tool.execute({
+      potencia_valor: "10",
+      unidade_potencia: "cv",
+      rendimento_motor_pct: "85.00",
+      horas_diarias_totais: "8.50",
+      regiao_tarifaria: "nordeste_mg_poligono",
+      grupo_tarifario: "grupo_b",
+    });
+    if (!out?.ok) throw new Error("WebMCP retornou ok=false");
+    console.log(JSON.stringify({
+      count: registered.size,
+      econ: out.resultado.economia_mensal_brl,
+      desc: out.resultado.desconto_pct,
+    }));
+    """
+    proc = subprocess.run(
+        [node, "--input-type=module", "-e", js_check],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    info = json.loads(proc.stdout)
+    assert info["count"] == 21
+    assert info["desc"] == "73.00"
+    assert info["econ"] == "1288.60"

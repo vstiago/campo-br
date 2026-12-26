@@ -31,6 +31,7 @@ from campo_br.models.calendario_campo import CalendarioCampoInput
 from campo_br.models.campo_util import CampoUtilInput
 from campo_br.models.contratos_agrarios import ContratoAgrarioInput
 from campo_br.models.credito_safra import CreditoSafraInput
+from campo_br.models.energia_irrigacao import EnergiaIrrigacaoInput
 from campo_br.models.funrural import FunruralInput
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput
 from campo_br.models.pecuaria import PecuariaInput
@@ -52,6 +53,9 @@ from campo_br.rules.contratos_agrarios import (
     analisar_contrato_agrario as _analisar_contrato_agrario,
 )
 from campo_br.rules.credito_safra import calcular_credito_safra
+from campo_br.rules.energia_irrigacao import (
+    calcular_energia_irrigacao as _calcular_energia_irrigacao,
+)
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
 from campo_br.rules.pecuaria import calcular_pecuaria as _calcular_pecuaria
@@ -109,6 +113,7 @@ MCP_TOOL_NAMES: tuple[str, ...] = (
     "conferir_romaneio_graos",
     "calcular_pecuaria",
     "calcular_campo_util",
+    "simular_energia_irrigacao",
     "consultar_vtn_municipio",
     "consultar_sisser_municipio",
     "consultar_cultivares_zarc",
@@ -136,7 +141,7 @@ _INSTRUCTIONS = (
     "monetários em string decimal exata, categorias e flags booleanas). NUNCA envie CPF, CNPJ, "
     "código CAR, CCIR, NIRF/CIB, número de CAF/DAP, matrícula, chave NF-e/NFP-e, dados bancários, "
     "nome ou coordenadas exatas de propriedade privada - entradas com PII são rejeitadas sem ecoar "
-    "o dado. Todas as 24 tools operam estritamente offline (`openWorldHint=false`) com saídas "
+    "o dado. Todas as 25 tools operam estritamente offline (`openWorldHint=false`) com saídas "
     "decimais exatas em string e citações legais. Resultados são informativos/educacionais e não "
     "substituem agrônomo, contador rural, EMATER/ATER ou instituição financeira."
 )
@@ -537,7 +542,7 @@ def create_mcp_server(
     zarc_cache_dir: Path | None = None,
     zarc_local_dir: Path | None = None,
 ) -> MCPServer:
-    """Constrói e registra 22 tools read-only, 4 prompts e 3 resources no ``MCPServer`` v2."""
+    """Constrói e registra 25 tools read-only, 4 prompts e 3 resources no ``MCPServer`` v2."""
     server = _StrictMCPServer(
         name="campo-br",
         title="campo-br (Ferramentas Rurais BR - Zero-PII)",
@@ -922,6 +927,23 @@ def create_mcp_server(
         """
         try:
             return _calcular_campo_util(entrada).model_dump(mode="json")
+        except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
+            raise _safe_tool_error(exc) from exc
+
+    @server.tool(
+        name="simular_energia_irrigacao",
+        title="Simular Energia Elétrica Rural & Irrigação (REN ANEEL nº 1.000/2021)",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def simular_energia_irrigacao(entrada: EnergiaIrrigacaoInput) -> dict[str, Any]:
+        """Simula descontos TUSD+TE para irrigação/aquicultura (8h30/dia; 90%/73%, 80%/67%,
+        70%/60%), ajuste de potência elétrica por rendimento do motor, payback simples de
+        automação/timer e checklist regulatório 2025/2026 (Lei nº 15.235/2025, REN nº 1.147/2025,
+        Portaria Normativa MME nº 137/2026, art. 207 e vedação BESS REN nº 1.162/2026).
+        Zero-PII: nunca envie unidade consumidora, código de instalação, medidor ou fatura PDF.
+        """
+        try:
+            return _calcular_energia_irrigacao(entrada).model_dump(mode="json")
         except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
             raise _safe_tool_error(exc) from exc
 
