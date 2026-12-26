@@ -2549,6 +2549,38 @@ def test_parity_romaneio_graos() -> None:
             "peso_liquido_romaneio_kg": "19450.00",
             "competencia": "2027-01",
         },
+        {
+            "cultura": "soja",
+            "peso_bruto_kg": "30000.00",
+            "tara_kg": "0.00",
+            "umidade_pct": "16.25",
+            "impureza_pct": "3.555",
+            "avariados_pct": "9.125",
+            "competencia": "2026-12",
+        },
+        {
+            "cultura": "milho",
+            "peso_bruto_kg": "50000.00",
+            "tara_kg": "10000.00",
+            "umidade_pct": "14.00",
+            "impureza_pct": "1.00",
+            "avariados_pct": "6.00",
+            "meses_armazenagem": 60,
+            "preco_saca_brl": "72.35",
+            "competencia": "2026-12",
+        },
+        {
+            "cultura": "soja",
+            "peso_bruto_kg": "10000.00",
+            "tara_kg": "0.00",
+            "umidade_pct": "80.00",
+            "umidade_base_pct": "14.00",
+            "impureza_pct": "30.00",
+            "avariados_pct": "20.00",
+            "modo_desconto": "linear",
+            "preco_saca_brl": "120.00",
+            "competencia": "2026-12",
+        },
     ]
     js_outputs = _run_node(
         """
@@ -2564,22 +2596,7 @@ def test_parity_romaneio_graos() -> None:
         py_out = conferir_romaneio_graos(RomaneioGraosInput.model_validate(case)).model_dump(
             mode="json"
         )
-        assert js_out["peso_carga_kg"] == py_out["peso_carga_kg"]
-        assert js_out["peso_liquido_kg"] == py_out["peso_liquido_kg"]
-        assert js_out["desconto_total_kg"] == py_out["desconto_total_kg"]
-        assert js_out["desconto_total_pct"] == py_out["desconto_total_pct"]
-        assert js_out["sacas_carga"] == py_out["sacas_carga"]
-        assert js_out["sacas_liquidas"] == py_out["sacas_liquidas"]
-        assert js_out["sacas_descontadas"] == py_out["sacas_descontadas"]
-        assert js_out["quebra_umidade_pct_precisa"] == py_out["quebra_umidade_pct_precisa"]
-        assert js_out["quebra_tecnica_acumulada_pct"] == py_out["quebra_tecnica_acumulada_pct"]
-        assert js_out["valor_bruto_carga_brl"] == py_out["valor_bruto_carga_brl"]
-        assert js_out["valor_descontado_brl"] == py_out["valor_descontado_brl"]
-        assert js_out["valor_liquido_brl"] == py_out["valor_liquido_brl"]
-        assert js_out["comparativo_cascata_linear"] == py_out["comparativo_cascata_linear"]
-        assert js_out["conferencia"] == py_out["conferencia"]
-        assert js_out["etapas"] == py_out["etapas"]
-        assert js_out["enquadramento_mapa"] == py_out["enquadramento_mapa"]
+        assert js_out == py_out
 
 
 def test_romaneio_graos_js_strict_validation() -> None:
@@ -2592,10 +2609,23 @@ def test_romaneio_graos_js_strict_validation() -> None:
         ("bad_cultura", {**base, "cultura": "cafe"}),
         ("float_peso", {**base, "peso_bruto_kg": 30000.5}),
         ("tara_ge_bruto", {**base, "tara_kg": "30000.00"}),
+        ("peso_empty", {**base, "peso_bruto_kg": ""}),
+        ("peso_nan", {**base, "peso_bruto_kg": "NaN"}),
+        ("peso_inf", {**base, "peso_bruto_kg": "Infinity"}),
+        ("peso_sci", {**base, "peso_bruto_kg": "1e4"}),
+        ("peso_multi_comma", {**base, "peso_bruto_kg": "1,2,3"}),
+        ("peso_multi_dot", {**base, "peso_bruto_kg": "1.2.3"}),
+        ("peso_underscore", {**base, "peso_bruto_kg": "30_000"}),
+        ("peso_neg", {**base, "peso_bruto_kg": "-1"}),
+        ("peso_gt_max", {**base, "peso_bruto_kg": "1000000.01"}),
+        ("umidade_pct_sign", {**base, "umidade_pct": "16%"}),
         ("umidade_100", {**base, "umidade_pct": "100.00"}),
         ("umidade_base_100", {**base, "umidade_base_pct": "100.00"}),
+        ("romaneio_zero", {**base, "peso_liquido_romaneio_kg": "0"}),
+        ("meses_neg", {**base, "meses_armazenagem": -1}),
         ("meses_bool", {**base, "meses_armazenagem": True}),
         ("meses_float", {**base, "meses_armazenagem": 1.5}),
+        ("meses_str", {**base, "meses_armazenagem": "3"}),
         ("meses_61", {**base, "meses_armazenagem": 61}),
         ("extra_field", {**base, "campo_extra": "x"}),
         ("pii_placa", {**base, "placa": "ABC1D23"}),

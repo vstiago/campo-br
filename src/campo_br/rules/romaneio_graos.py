@@ -454,11 +454,7 @@ def conferir_romaneio_graos(
             "Modo 'linear' selecionado apenas para comparação educativa: a soma simples tende "
             "a descontar mais peso do que a aplicação física sequencial (cascata)."
         )
-    if (
-        entrada.umidade_pct > entrada.umidade_base_pct
-        if entrada.umidade_base_pct is not None
-        else entrada.umidade_pct > cultura.umidade_base_pct
-    ):
+    if entrada.umidade_pct > umidade_base:
         alertas.append(
             "Alguns armazéns utilizam tabelas comerciais próprias de umidade que diferem da "
             "fórmula física (Ui - Uf) / (100 - Uf). Confira sempre o contrato de recebimento."

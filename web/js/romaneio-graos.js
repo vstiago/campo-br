@@ -175,17 +175,24 @@ function parseStrictInt(raw, fieldName, { defaultValue = 0, min = 0, max = 60 } 
 
 function assertRange(val, fieldName, { gt = null, ge = null, lt = null, le = null } = {}) {
   if (gt !== null && rCmp(val, gt) <= 0) {
-    throw new Error(`Campo '${fieldName}' deve ser maior que ${rToPlainString(gt)}.`);
+    throw new Error(`Campo '${fieldName}' deve ser maior que ${fmtPtBrRat(gt)}.`);
   }
   if (ge !== null && rCmp(val, ge) < 0) {
-    throw new Error(`Campo '${fieldName}' deve ser maior ou igual a ${rToPlainString(ge)}.`);
+    throw new Error(`Campo '${fieldName}' deve ser maior ou igual a ${fmtPtBrRat(ge)}.`);
   }
   if (lt !== null && rCmp(val, lt) >= 0) {
-    throw new Error(`Campo '${fieldName}' deve ser menor que ${rToPlainString(lt)}.`);
+    throw new Error(`Campo '${fieldName}' deve ser menor que ${fmtPtBrRat(lt)}.`);
   }
   if (le !== null && rCmp(val, le) > 0) {
-    throw new Error(`Campo '${fieldName}' deve ser menor ou igual a ${rToPlainString(le)}.`);
+    throw new Error(`Campo '${fieldName}' deve ser menor ou igual a ${fmtPtBrRat(le)}.`);
   }
+}
+
+function fmtDecimalDiffPtBr(rawA, rawB, diffRat) {
+  const scaleA = rawA !== null ? parseDecimalParts(rawA).scale : 0;
+  const scaleB = rawB !== null ? parseDecimalParts(rawB).scale : 0;
+  const scale = Math.max(scaleA, scaleB);
+  return fmtPtBrFixed(diffRat, scale);
 }
 
 /**
@@ -232,9 +239,9 @@ function buildCitations(cultura, rp) {
       url_oficial: cultura.url_oficial,
       resumo:
         `Limites referenciais para ${cultura.nome}: ` +
-        `umidade ${fmtPtBrRat(rat(cultura.umidade_base_pct))}%, ` +
-        `impureza ${fmtPtBrRat(rat(cultura.impureza_base_pct))}%, ` +
-        `avariados ${fmtPtBrRat(rat(cultura.avariados_base_pct))}%.`,
+        `umidade ${fmtInputPtBr(cultura.umidade_base_pct, rat(cultura.umidade_base_pct))}%, ` +
+        `impureza ${fmtInputPtBr(cultura.impureza_base_pct, rat(cultura.impureza_base_pct))}%, ` +
+        `avariados ${fmtInputPtBr(cultura.avariados_base_pct, rat(cultura.avariados_base_pct))}%.`,
       provisional: Boolean(cultura.provisional),
     },
     {
@@ -371,11 +378,11 @@ export function conferirRomaneioGraos(entrada, paramsPayload, versionOrDate = nu
       : "Umidade dentro da base contratual/MAPA (sem desconto).";
   const obsImpureza =
     rCmp(taxaImpureza, R_ZERO) > 0
-      ? `Excesso de ${fmtPtBrFixed(excessoImpurezaPct, 2)} p.p. acima de ${fmtInputPtBr(impurezaBaseRaw, impurezaBase)}%.`
+      ? `Excesso de ${fmtDecimalDiffPtBr(impurezaP.rawStr, impurezaBaseRaw, excessoImpurezaPct)} p.p. acima de ${fmtInputPtBr(impurezaBaseRaw, impurezaBase)}%.`
       : "Impureza dentro da tolerância base (sem desconto).";
   const obsAvariados =
     rCmp(taxaAvariados, R_ZERO) > 0
-      ? `Excesso de ${fmtPtBrFixed(excessoAvariadosPct, 2)} p.p. acima de ${fmtInputPtBr(avariadosBaseRaw, avariadosBase)}%.`
+      ? `Excesso de ${fmtDecimalDiffPtBr(avariadosP.rawStr, avariadosBaseRaw, excessoAvariadosPct)} p.p. acima de ${fmtInputPtBr(avariadosBaseRaw, avariadosBase)}%.`
       : "Avariados dentro da tolerância base (sem desconto).";
 
   const ordemEtapas =
