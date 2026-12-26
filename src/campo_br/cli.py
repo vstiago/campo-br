@@ -15,6 +15,7 @@ import click
 from pydantic import ValidationError
 
 from campo_br import __version__
+from campo_br.catalog.cultivares import consultar_cultivares
 from campo_br.catalog.sisser import get_sisser_municipio
 from campo_br.catalog.vtn import VTN_AVISO_PADRAO, get_vtn_manifest, get_vtn_municipio
 from campo_br.catalog.zarc import (
@@ -1557,6 +1558,70 @@ def cmd_sisser(
     _run_safe(_exec)
 
 
+@main.command("cultivares", help="Consulta índice limpo de cultivares ZARC/SISZARC (MAPA).")
+@click.option("--cultura", required=True, type=str, help="Nome da cultura (ex.: soja, milho).")
+@click.option("--uf", required=True, type=str, help="Sigla da UF brasileira (ex.: MT, PR, RS).")
+@click.option("--grupo", default=None, type=str, help="Filtro opcional por grupo ou ciclo.")
+@click.option("--cultivares-dir", default=None, type=click.Path(path_type=Path))
+@click.option("--json", "as_json", is_flag=True, help="Emite saída JSON exata.")
+def cmd_cultivares(
+    cultura: str,
+    uf: str,
+    grupo: str | None,
+    cultivares_dir: Path | None,
+    as_json: bool,
+) -> None:
+    def _exec() -> None:
+        _reject_control_chars(cultura, "cultura")
+        _reject_control_chars(uf, "uf")
+        _reject_control_chars(grupo, "grupo")
+        for field_name, val in (("cultura", cultura), ("uf", uf), ("grupo", grupo)):
+            if val is not None:
+                reason = detect_pii_in_string(val)
+                if reason is not None:
+                    raise ValueError(
+                        f"Parâmetro '{field_name}' rejeitado pela política Zero-PII: {reason}"
+                    )
+        manifest, items = consultar_cultivares(
+            cultura,
+            uf,
+            grupo=grupo,
+            local_dir=cultivares_dir,
+        )
+        payload: dict[str, Any] = {
+            "status": manifest.status,
+            "gerado_em": manifest.gerado_em,
+            "fonte": manifest.fonte,
+            "total": len(items),
+            "cultivares": [item.model_dump(mode="json") for item in items],
+            "aviso_legal": AVISO_LEGAL_CAMPO,
+        }
+        if as_json:
+            _emit_json(payload)
+            return
+        if manifest.status != "ok":
+            click.echo(
+                "Índice de cultivares ZARC/SISZARC aguardando coleta de relatório limpo "
+                f"(status={manifest.status})."
+            )
+            click.echo(f"\nAviso: {AVISO_LEGAL_CAMPO}")
+            return
+        if not items:
+            click.echo(f"Nenhuma cultivar encontrada para '{cultura}' em {uf.upper()}.")
+            return
+        click.echo(f"Cultivares ZARC/SISZARC - {cultura}/{uf.upper()} ({manifest.fonte})")
+        for item in items[:50]:
+            grp = f" | Grupo: {item.grupo_ciclo}" if item.grupo_ciclo else ""
+            obt = f" | {item.obtentor_mantenedor}" if item.obtentor_mantenedor else ""
+            saf = f" | Safra: {item.safra}" if item.safra else ""
+            click.echo(f"  - {item.cultivar}{grp}{obt}{saf}")
+        if len(items) > 50:
+            click.echo(f"  ... (+{len(items) - 50} registros; use --json para ver todos).")
+        click.echo(f"\nAviso: {AVISO_LEGAL_CAMPO}")
+
+    _run_safe(_exec)
+
+
 @main.group("dados", help="Gestão e verificação SHA-256 dos dados locais e shards ZARC.")
 def grp_dados() -> None:
     """Subcomandos para status e download dos shards estaduais do ZARC."""
@@ -1621,6 +1686,12 @@ def cmd_dados_status(
             f"SISSER/PSR (MAPA): status={sisser['status']} | "
             f"municípios={sisser['municipios_count']} | "
             f"séries={sisser['series_count']} | {sisser['size_bytes']} bytes"
+        )
+        cult = status["cultivares"]
+        click.echo(
+            f"Cultivares SISZARC (MAPA): status={cult['status']} | "
+            f"UFs={cult['ufs_count']} | culturas={cult['culturas_count']} | "
+            f"cultivares={cult['cultivares_count']} | {cult['size_bytes']} bytes"
         )
         click.echo(f"\nAviso: {status['aviso_legal']}")
 

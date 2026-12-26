@@ -20,6 +20,7 @@ from campo_br.core.zero_pii import (
     assert_no_pii_in_mapping,
     detect_pii_in_string,
 )
+from campo_br.mcp_server import CultivaresZarcConsultaInput
 from campo_br.models.calendario_campo import CalendarioCampoInput
 from campo_br.models.credito_safra import CreditoSafraInput
 from campo_br.models.funrural import FunruralInput
@@ -338,6 +339,11 @@ MODEL_BASE_PAYLOADS: list[tuple[str, type[Any], dict[str, Any]]] = [
         PnaePaaInput,
         {"perfil_fornecedor": "individual", "uf": "MG"},
     ),
+    (
+        "CultivaresZarcConsultaInput",
+        CultivaresZarcConsultaInput,
+        {"cultura": "soja", "uf": "MT"},
+    ),
 ]
 
 FORBIDDEN_MODEL_FIELDS: list[tuple[str, str]] = [
@@ -566,6 +572,7 @@ def test_static_manifests_and_configs_have_no_pii_secrets_or_local_paths() -> No
         ROOT / "web" / "data" / "pncp" / "pncp-manifest.json",
         ROOT / "web" / "data" / "vtn" / "vtn-manifest.json",
         ROOT / "web" / "data" / "sisser" / "sisser-manifest.json",
+        ROOT / "web" / "data" / "cultivares" / "cultivares-manifest.json",
         ROOT / "web" / "sw.js",
         ROOT / "server.json",
         ROOT / "glama.json",

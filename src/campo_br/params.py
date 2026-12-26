@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import tomllib
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from functools import lru_cache
 from importlib.resources import files
 from typing import Annotated, Literal
@@ -15,6 +15,7 @@ from pydantic import BeforeValidator, Field, StrictInt, model_validator
 from campo_br.models._base import StrictOutputModel, UfBrasil
 
 _CANONICAL_DECIMAL_RE = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
+_PGPM_PGPAF_VERSION_RE = re.compile(r"pgpm-pgpaf-\d{4}-\d{2}")
 
 
 def _parse_strict_decimal(value: object) -> Decimal:
@@ -433,13 +434,110 @@ class StatutoryParams(StrictOutputModel):
     pnae_paa: PnaePaaParams
 
 
+class PgpaFMeta(StrictOutputModel):
+    """Metadados da portaria mensal vigente do PGPAF (SAF/MDA)."""
+
+    portaria: str = Field(min_length=1)
+    dou_publicacao: str = Field(min_length=1)
+    mes_referencia_precos: str = Field(min_length=1)
+    vigencia_inicio: date
+    vigencia_fim: date
+    revoga: str = Field(min_length=1)
+    base_legal: str = Field(min_length=1)
+    provisional: bool
+
+    @model_validator(mode="after")
+    def _validate_vigencia(self) -> PgpaFMeta:
+        if self.vigencia_inicio > self.vigencia_fim:
+            raise ValueError("vigencia_inicio PGPAF não pode ser posterior a vigencia_fim.")
+        return self
+
+
+class PgpaFEntry(StrictOutputModel):
+    """Linha oficial de desconto PGPAF por produto e UF."""
+
+    produto: str = Field(min_length=1)
+    uf: UfBrasil
+    unidade: str = Field(min_length=1)
+    preco_garantia: StrictDecimal | None = Field(default=None, gt=0)
+    preco_mercado: StrictDecimal | None = Field(default=None, ge=0)
+    bonus_pct: StrictDecimal = Field(ge=0, le=100)
+    nota: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_bonus_consistency(self) -> PgpaFEntry:
+        if (self.preco_garantia is None) != (self.preco_mercado is None):
+            raise ValueError(
+                f"PGPAF {self.produto}/{self.uf}: informe ambos preco_garantia e preco_mercado "
+                "ou nenhum (caso de cesta ponderada)."
+            )
+        if self.preco_garantia is not None and self.preco_mercado is not None:
+            calculado = (
+                (self.preco_garantia - self.preco_mercado) * Decimal("100") / self.preco_garantia
+            ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            if abs(calculado - self.bonus_pct) > Decimal("0.05"):
+                raise ValueError(
+                    f"Bônus PGPAF inconsistente para {self.produto}/{self.uf}: "
+                    f"calculado={calculado}%, declarado={self.bonus_pct}% (tolerância 0,05 p.p.)."
+                )
+        return self
+
+
+class PgpmEntry(StrictOutputModel):
+    """Linha oficial de preço mínimo da PGPM por produto e região/UFs."""
+
+    produto: str = Field(min_length=1)
+    regiao: str = Field(min_length=1)
+    especificacao: str = Field(min_length=1)
+    unidade: str = Field(min_length=1)
+    preco_anterior: StrictDecimal = Field(gt=0)
+    preco_minimo: StrictDecimal = Field(gt=0)
+    vigencia_inicio: date
+    vigencia_fim: date
+    portaria: str = Field(min_length=1)
+    ufs: list[UfBrasil] = Field(min_length=1)
+    nota: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_pgpm(self) -> PgpmEntry:
+        if self.vigencia_inicio > self.vigencia_fim:
+            raise ValueError(
+                f"PGPM {self.produto}/{self.regiao}: vigencia_inicio posterior a vigencia_fim."
+            )
+        if len(self.ufs) != len(set(self.ufs)):
+            raise ValueError(f"PGPM {self.produto}/{self.regiao}: UFs duplicadas na lista.")
+        return self
+
+
+class PgpmPgpafCatalog(StrictOutputModel):
+    """Catálogo imutável e validado das portarias oficiais PGPAF e PGPM."""
+
+    meta: MetaParams
+    pgpaf_meta: PgpaFMeta
+    pgpaf: list[PgpaFEntry] = Field(min_length=1)
+    pgpm: list[PgpmEntry] = Field(min_length=1)
+
+
+@lru_cache(maxsize=4)
+def load_pgpm_pgpaf_params(version: str = "pgpm-pgpaf-2026-12") -> PgpmPgpafCatalog:
+    """Carrega o catálogo oficial PGPM/PGPAF a partir de ``campo_br.data``."""
+    if not isinstance(version, str) or _PGPM_PGPAF_VERSION_RE.fullmatch(version) is None:
+        raise ValueError("Versão PGPM/PGPAF inválida.")
+    filename = f"{version}.toml"
+    entry = files("campo_br.data").joinpath(filename)
+    if not entry.is_file():
+        raise FileNotFoundError("Tabela PGPM/PGPAF não encontrada.")
+    raw = tomllib.loads(entry.read_text(encoding="utf-8"))
+    return PgpmPgpafCatalog.model_validate(raw)
+
+
 @lru_cache(maxsize=1)
 def load_all_parameter_versions() -> tuple[StatutoryParams, ...]:
     """Carrega todas as tabelas TOML de ``campo_br.data`` ordenadas por ``effective_from``."""
     data_pkg = files("campo_br.data")
     loaded: list[StatutoryParams] = []
     for entry in sorted(data_pkg.iterdir(), key=lambda p: p.name):
-        if entry.name.endswith(".toml"):
+        if entry.name.endswith(".toml") and not entry.name.startswith("pgpm-pgpaf-"):
             raw = tomllib.loads(entry.read_text(encoding="utf-8"))
             loaded.append(StatutoryParams.model_validate(raw))
     loaded.sort(key=lambda item: item.meta.effective_from)
@@ -511,6 +609,10 @@ __all__ = [
     "ItrFaixaAliquota",
     "ItrParams",
     "MetaParams",
+    "PgpaFEntry",
+    "PgpaFMeta",
+    "PgpmEntry",
+    "PgpmPgpafCatalog",
     "PlanoSafraLinha",
     "PlanoSafraParams",
     "PnaePaaParams",
@@ -524,4 +626,5 @@ __all__ = [
     "list_param_versions",
     "load_all_parameter_versions",
     "load_params",
+    "load_pgpm_pgpaf_params",
 ]

@@ -59,7 +59,7 @@ def test_toml_files_packaged_in_importlib_resources() -> None:
     entries = {
         entry.name for entry in files("campo_br.data").iterdir() if entry.name.endswith(".toml")
     }
-    assert {"2026-12.toml", "2027-01.toml"}.issubset(entries)
+    assert {"2026-12.toml", "2027-01.toml", "pgpm-pgpaf-2026-12.toml"}.issubset(entries)
 
 
 def test_list_and_load_versions_by_name_and_date() -> None:
@@ -489,6 +489,8 @@ def test_exported_params_json_is_deterministic_and_float_free(tmp_path: Path) ->
     assert [v["meta"]["version"] for v in parsed["versions"]] == ["2026-12", "2027-01"]
     assert parsed["versions"][1]["salario_minimo"]["valor"] == "1743.00"
     assert parsed["versions"][1]["funrural"]["pf_mar_dez"]["total"] == "1.76"
+    assert len(parsed["pgpm_pgpaf"]["pgpaf"]) == 62
+    assert len(parsed["pgpm_pgpaf"]["pgpm"]) == 39
     # Verifica ordenação de chaves canônica
     assert actual == json.dumps(parsed, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
 

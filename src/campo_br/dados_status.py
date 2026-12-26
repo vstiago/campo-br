@@ -8,6 +8,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
+from campo_br.catalog.cultivares import get_cultivares_manifest
 from campo_br.catalog.municipios import get_municipios_manifest
 from campo_br.catalog.pncp import get_pncp_manifest
 from campo_br.catalog.sisser import get_sisser_manifest
@@ -127,6 +128,7 @@ def collect_dados_status(
     pncp_manifest = get_pncp_manifest()
     vtn_manifest = get_vtn_manifest()
     sisser_manifest = get_sisser_manifest()
+    cultivares_manifest = get_cultivares_manifest()
 
     return {
         "municipios_agro": {
@@ -161,6 +163,16 @@ def collect_dados_status(
             "series_count": sisser_manifest.series_count,
             "size_bytes": sisser_manifest.size_bytes,
             "sha256": sisser_manifest.sha256,
+        },
+        "cultivares": {
+            "status": cultivares_manifest.status,
+            "gerado_em": cultivares_manifest.gerado_em,
+            "fonte": cultivares_manifest.fonte,
+            "ufs_count": cultivares_manifest.ufs_count,
+            "culturas_count": cultivares_manifest.culturas_count,
+            "cultivares_count": cultivares_manifest.cultivares_count,
+            "size_bytes": cultivares_manifest.size_bytes,
+            "sha256": cultivares_manifest.sha256,
         },
         "aviso_legal": AVISO_LEGAL_CAMPO,
     }
