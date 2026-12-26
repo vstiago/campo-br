@@ -37,6 +37,10 @@ Licença: MIT
 - Catálogo de cultivares SISZARC (MAPA CC-BY) com ETL limpo e manifesto honesto em aguardando_coleta.
 - Versões normativas: 2026-12 e 2027-01 (provisório onde pendente de ato).
 
+## Interfaces e agentes (v0.6.0)
+- PWA offline-first com **20 módulos / rotas SEO**, **21 imagens OG** e **22 tools WebMCP**.
+- Servidor MCP v2 read-only (`uvx campo-br serve`, `openWorldHint=false`): **26 tools MCP**, **7 prompts** e **5 resources** (`campo://parametros/vigentes`, `campo://zarc/manifesto`, `campo://sisser/manifesto`, `campo://vtn/manifesto`, `campo://glossario`).
+
 ## Detalhamento técnico e legal
 
 ### Raio-X do Produtor Rural 60s

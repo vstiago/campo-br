@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "campo-br"
-version = "0.5.0"
+version = "0.6.0"
 description = "Ferramentas determinísticas, 100% offline-first (PWA) e Zero-PII para o produtor rural brasileiro: Raio-X rural, ZARC 2026/27, FUNRURAL 2027, Reforma Tributária (LC 214), Plano Safra/PROAGRO/Garantia-Safra, Terra/ITR, IRPF/LCDPR, calendário .ics, Segurado Especial, Trabalho Rural e PNAE 45%/PAA."
 readme = "README.md"
 requires-python = ">=3.12"
