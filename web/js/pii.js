@@ -167,6 +167,8 @@ const ALLOWED_BOOLEAN_COMPOSITE_KEYS = new Set([
 
 const ALLOWED_OPTIONAL_BOOLEAN_COMPOSITE_KEYS = new Set(["imovel_em_poligono_secas"]);
 
+const ALLOWED_INTEGER_COMPOSITE_KEYS = new Map([["numero_agricultores_caf", [1, 10000]]]);
+
 const ALLOWED_COMPOSITE_KEYS = new Set([
   "centroid_lat",
   "centroid_lon",
@@ -176,6 +178,7 @@ const ALLOWED_COMPOSITE_KEYS = new Set([
   "centroide_lon",
   ...ALLOWED_BOOLEAN_COMPOSITE_KEYS,
   ...ALLOWED_OPTIONAL_BOOLEAN_COMPOSITE_KEYS,
+  ...ALLOWED_INTEGER_COMPOSITE_KEYS.keys(),
 ]);
 
 const UF_PATTERN =
@@ -348,6 +351,13 @@ export function containsRuralPii(value, seen = new Set()) {
     if (ALLOWED_OPTIONAL_BOOLEAN_COMPOSITE_KEYS.has(norm)) {
       if (item !== null && item !== undefined && typeof item !== "boolean") {
         return `Campo booleano '${key}' aceita apenas true, false ou null.`;
+      }
+      continue;
+    }
+    if (ALLOWED_INTEGER_COMPOSITE_KEYS.has(norm)) {
+      const [minV, maxV] = ALLOWED_INTEGER_COMPOSITE_KEYS.get(norm);
+      if (typeof item !== "number" || !Number.isInteger(item) || item < minV || item > maxV) {
+        return `Campo inteiro '${key}' aceita apenas contagem inteira entre ${minV} e ${maxV} (nunca código de documento).`;
       }
       continue;
     }

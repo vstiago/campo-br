@@ -229,6 +229,11 @@ _ALLOWED_OPTIONAL_BOOLEAN_COMPOSITE_KEYS: frozenset[str] = frozenset(
     }
 )
 
+_ALLOWED_INTEGER_COMPOSITE_KEYS: dict[str, tuple[int, int]] = {
+    # Contagem anônima de agricultores com CAF ativa no grupo PNAE (nunca código/número de CAF).
+    "numero_agricultores_caf": (1, 10000),
+}
+
 _ALLOWED_COMPOSITE_KEYS: frozenset[str] = frozenset(
     {
         "centroid_lat",
@@ -239,6 +244,7 @@ _ALLOWED_COMPOSITE_KEYS: frozenset[str] = frozenset(
         "centroide_lon",
         *_ALLOWED_BOOLEAN_COMPOSITE_KEYS,
         *_ALLOWED_OPTIONAL_BOOLEAN_COMPOSITE_KEYS,
+        *_ALLOWED_INTEGER_COMPOSITE_KEYS.keys(),
     }
 )
 
@@ -448,6 +454,19 @@ def _scan_value(value: Any) -> None:
                     raise ValueError(
                         f"Campo booleano rejeitado pela política Zero-PII: '{key}' "
                         "aceita exclusivamente True, False ou None."
+                    )
+                continue
+            if normalized_key in _ALLOWED_INTEGER_COMPOSITE_KEYS:
+                min_v, max_v = _ALLOWED_INTEGER_COMPOSITE_KEYS[normalized_key]
+                if (
+                    isinstance(item, bool)
+                    or not isinstance(item, int)
+                    or not (min_v <= item <= max_v)
+                ):
+                    raise ValueError(
+                        f"Campo inteiro rejeitado pela política Zero-PII: '{key}' "
+                        f"aceita exclusivamente inteiro entre {min_v} e {max_v} "
+                        "(nunca booleano ou número de documento)."
                     )
                 continue
             if _is_prohibited_key(key):
