@@ -20,11 +20,16 @@ from campo_br.core.zero_pii import (
     assert_no_pii_in_mapping,
     detect_pii_in_string,
 )
+from campo_br.models.calendario_campo import CalendarioCampoInput
 from campo_br.models.credito_safra import CreditoSafraInput
 from campo_br.models.funrural import FunruralInput
+from campo_br.models.irpf_lcdpr import IrpfLcdprInput
+from campo_br.models.pnae_paa import PnaePaaInput
 from campo_br.models.raio_x import RaioXProdutorInput
 from campo_br.models.reforma_rural import ReformaRuralInput
+from campo_br.models.segurado_especial import SeguradoEspecialInput
 from campo_br.models.terra_itr import TerraItrInput
+from campo_br.models.trabalho_rural import TrabalhoRuralInput
 from campo_br.models.zarc import ZarcInput
 from campo_br.rules.raio_x import _build_module_deeplink
 from campo_br.rules.zarc import _build_open_meteo_url, gerar_deeplink_atlas_risco
@@ -155,6 +160,10 @@ MAPPING_VECTORS: list[tuple[str, dict[str, Any], bool]] = [
         False,
     ),
     ("allowlist_secas_bool", {"imovel_em_poligono_secas": False}, False),
+    ("allowlist_int_caf_count_ok", {"numero_agricultores_caf": 5}, False),
+    ("allowlist_int_caf_count_bool_rejeitado", {"numero_agricultores_caf": True}, True),
+    ("allowlist_int_caf_count_str_rejeitado", {"numero_agricultores_caf": "12345"}, True),
+    ("allowlist_int_caf_count_zero_rejeitado", {"numero_agricultores_caf": 0}, True),
     (
         "centroide_publico_permitido",
         {"centroid_lat": "-12.54", "centroid_lon": "-55.72", "code_muni": "5107925"},
@@ -289,6 +298,45 @@ MODEL_BASE_PAYLOADS: list[tuple[str, type[Any], dict[str, Any]]] = [
             "receita_bruta_anual_brl": Decimal("300000"),
             "perfil_produtor": "pf_produtor",
         },
+    ),
+    (
+        "IrpfLcdprInput",
+        IrpfLcdprInput,
+        {
+            "receita_bruta_rural": Decimal("100000"),
+            "despesas_dedutiveis": Decimal("20000"),
+        },
+    ),
+    (
+        "CalendarioCampoInput",
+        CalendarioCampoInput,
+        {"ano_referencia": 2027, "uf": "MG"},
+    ),
+    (
+        "SeguradoEspecialInput",
+        SeguradoEspecialInput,
+        {
+            "codigo_ibge": "2311306",
+            "area_total_ha": Decimal("50"),
+            "pessoas_dia_eventual_ano": 60,
+            "dias_atividade_urbana_ano": 30,
+            "sexo": "F",
+            "idade_anos": 55,
+            "anos_atividade_rural": 15,
+        },
+    ),
+    (
+        "TrabalhoRuralInput",
+        TrabalhoRuralInput,
+        {
+            "tipo_atividade": "lavoura",
+            "salario_base_mensal": Decimal("2000"),
+        },
+    ),
+    (
+        "PnaePaaInput",
+        PnaePaaInput,
+        {"perfil_fornecedor": "individual", "uf": "MG"},
     ),
 ]
 
@@ -515,6 +563,9 @@ def test_static_manifests_and_configs_have_no_pii_secrets_or_local_paths() -> No
         ROOT / "web" / "data" / "params.json",
         ROOT / "web" / "data" / "municipios-manifest.json",
         ROOT / "web" / "data" / "zarc" / "zarc-manifest.json",
+        ROOT / "web" / "data" / "pncp" / "pncp-manifest.json",
+        ROOT / "web" / "data" / "vtn" / "vtn-manifest.json",
+        ROOT / "web" / "data" / "sisser" / "sisser-manifest.json",
         ROOT / "web" / "sw.js",
         ROOT / "server.json",
         ROOT / "glama.json",

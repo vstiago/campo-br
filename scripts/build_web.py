@@ -372,6 +372,38 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
             ),
         ),
     ),
+    RouteSpec(
+        slug="compras-publicas",
+        short_title="Compras Públicas (PNAE 45% & PAA)",
+        category="Mercado Rural",
+        title="PNAE 45% (Lei 15.226/25), PAA & Radar PNCP Rural — campo-br",
+        description=(
+            "Simule a nova cota mínima de 45% do PNAE, tetos por CAF e entidade executora, "
+            "acréscimo de até 30% para orgânicos, referência PAA CDS e editais abertos no PNCP."
+        ),
+        hero_title="Compras Públicas da Agricultura Familiar: PNAE 45%, PAA e PNCP",
+        hero_description=(
+            "Calcule a evolução legal da cota do PNAE de 30% para 45% (Lei nº 15.226/2025), "
+            "tetos de venda por perfil e consulte chamadas públicas anônimas do PNCP."
+        ),
+        pills=("Cota PNAE 45%", "Orgânicos +30%", "Radar PNCP Rural"),
+        legal_summary=(
+            "Lei nº 11.947/2009 (alterada pela Lei nº 15.226/2025), "
+            "Resoluções CD/FNDE nº 4/2026 e nº 17/2026 e Lei nº 14.628/2023 (PAA)."
+        ),
+        faqs=(
+            (
+                "A cota mínima do PNAE ainda é de 30%?",
+                "Não. A partir de 01/01/2026, a Lei nº 15.226/2025 elevou a cota mínima "
+                "obrigatória de compras da agricultura familiar de 30% para 45%.",
+            ),
+            (
+                "Frutas e hortaliças in natura precisam de registro sanitário?",
+                "Conforme a Lei nº 15.226/2025, frutas, hortaliças, raízes e tubérculos "
+                "in natura têm dispensa de registro sanitário, mantidas as boas práticas.",
+            ),
+        ),
+    ),
 )
 
 

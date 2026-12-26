@@ -362,3 +362,13 @@ desconto_max_alimentacao_pct = "25.00"
 fgts_pct = "8.00"
 provisional = false
 legal_basis = "Lei nº 5.889/1973 (arts. 7º, 9º e 14); Decreto nº 10.854/2021; CF/1988 (art. 7º, III); Lei nº 8.036/1990; CLT (art. 479)"
+
+[pnae_paa]
+pnae_cota_minima_pct = "45.00"
+pnae_cota_historica_pct = "30.00"
+pnae_teto_individual_anual = "40000.00"
+pnae_acrescimo_organicos_max_pct = "30.00"
+paa_teto_cds_individual_anual = "15000.00"
+provisional = false
+legal_basis = "Lei nº 11.947/2009 (alterada pela Lei nº 15.226/2025 — cota mínima elevada de 30% para 45% a partir de 01/01/2026); Resoluções CD/FNDE nº 4/2026 e nº 17/2026; Lei nº 14.628/2023 (PAA)"
+

@@ -20,6 +20,7 @@ from campo_br.models.credito_safra import CreditoSafraInput
 from campo_br.models.funrural import FunruralInput
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput
 from campo_br.models.municipio import MunicipioAgro
+from campo_br.models.pnae_paa import PnaePaaInput
 from campo_br.models.raio_x import RaioXProdutorInput
 from campo_br.models.reforma_rural import ReformaRuralInput
 from campo_br.models.segurado_especial import SeguradoEspecialInput
@@ -30,6 +31,7 @@ from campo_br.rules.calendario_campo import gerar_calendario_campo
 from campo_br.rules.credito_safra import calcular_credito_safra
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
+from campo_br.rules.pnae_paa import simular_pnae_paa
 from campo_br.rules.raio_x import calcular_raio_x
 from campo_br.rules.reforma_rural import calcular_reforma_rural
 from campo_br.rules.segurado_especial import avaliar_segurado_especial
@@ -1438,5 +1440,116 @@ def test_parity_trabalho_rural() -> None:
             py_s.total_estimado_rescisao_normal_brl,
             js_s["total_estimado_rescisao_normal_brl"],
             f"{name}.total_safra",
+        )
+        assert py_r.alertas == js_r["alertas"], f"{name}.alertas"
+
+
+# ---------------------------------------------------------------------------
+# 11. pnae-paa
+# ---------------------------------------------------------------------------
+def test_parity_pnae_paa() -> None:
+    cases: list[tuple[str, dict[str, Any], str]] = [
+        (
+            "individual_organico_2_entidades",
+            {
+                "perfil_fornecedor": "individual",
+                "numero_agricultores_caf": 3,
+                "num_entidades_executoras": 2,
+                "recurso_federal_entidade_anual": "200000.00",
+                "preco_convencional_kg": "10.00",
+                "producao_organica_agroecologica": True,
+                "uf": "MG",
+                "versao_normativa": "2027-01",
+            },
+            "2027-01",
+        ),
+        (
+            "grupo_informal_convencional",
+            {
+                "perfil_fornecedor": "grupo_informal",
+                "numero_agricultores_caf": 7,
+                "num_entidades_executoras": 3,
+                "recurso_federal_entidade_anual": "155555.55",
+                "preco_convencional_kg": "12.35",
+                "producao_organica_agroecologica": False,
+                "uf": "SP",
+                "versao_normativa": "2026-12",
+            },
+            "2026-12",
+        ),
+        (
+            "grupo_formal_organico_arredondamento",
+            {
+                "perfil_fornecedor": "grupo_formal",
+                "numero_agricultores_caf": 15,
+                "num_entidades_executoras": 2,
+                "recurso_federal_entidade_anual": "123456.78",
+                "preco_convencional_kg": "7.77",
+                "producao_organica_agroecologica": True,
+                "uf": "RS",
+                "versao_normativa": "2027-01",
+            },
+            "2027-01",
+        ),
+    ]
+
+    py_results = [
+        (name, simular_pnae_paa(PnaePaaInput.model_validate(raw), version_or_date=ver))
+        for name, raw, ver in cases
+    ]
+    js_code = """
+    import fs from "node:fs";
+    import { simularPnaePaa } from "./web/js/pnae-paa.js";
+
+    const { params, cases } = JSON.parse(fs.readFileSync(0, "utf8"));
+    console.log(JSON.stringify(cases.map((c) => ({
+      name: c.name,
+      res: simularPnaePaa(c.input, params, c.ver),
+    }))));
+    """
+    js_results = _run_node(
+        js_code,
+        {
+            "params": PARAMS_PAYLOAD,
+            "cases": [{"name": n, "input": r, "ver": v} for n, r, v in cases],
+        },
+    )
+
+    for (name, py_r), js_row in zip(py_results, js_results, strict=True):
+        js_r = js_row["res"]
+        assert py_r.numero_agricultores_considerado == js_r["numero_agricultores_considerado"]
+        assert py_r.cross_link_direitos_br == js_r["cross_link_direitos_br"]
+        _assert_same_dec(py_r.pnae_cota_minima_pct, js_r["pnae_cota_minima_pct"], f"{name}.pct")
+        _assert_same_dec(
+            py_r.pnae_cota_historica_pct,
+            js_r["pnae_cota_historica_pct"],
+            f"{name}.pct_hist",
+        )
+        _assert_same_dec(py_r.pnae_evolucao_pp, js_r["pnae_evolucao_pp"], f"{name}.ev_pp")
+        _assert_same_dec(py_r.pnae_cota_minima_brl, js_r["pnae_cota_minima_brl"], f"{name}.cota")
+        _assert_same_dec(
+            py_r.pnae_cota_historica_brl,
+            js_r["pnae_cota_historica_brl"],
+            f"{name}.cota_hist",
+        )
+        _assert_same_dec(
+            py_r.pnae_diferenca_evolucao_brl,
+            js_r["pnae_diferenca_evolucao_brl"],
+            f"{name}.dif_ev",
+        )
+        _assert_same_dec(
+            py_r.pnae_teto_venda_total_brl,
+            js_r["pnae_teto_venda_total_brl"],
+            f"{name}.teto",
+        )
+        _assert_same_dec(
+            py_r.preco_max_referencial_kg_brl,
+            js_r["preco_max_referencial_kg_brl"],
+            f"{name}.preco_max",
+        )
+        _assert_same_dec(
+            py_r.paa_teto_cds_individual_anual_brl,
+            js_r["paa_teto_cds_individual_anual_brl"],
+            f"{name}.paa_cds",
         )
         assert py_r.alertas == js_r["alertas"], f"{name}.alertas"

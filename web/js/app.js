@@ -10,6 +10,9 @@ import {
   isZarcUfCached,
   loadMunicipiosCatalog,
   loadParamsPayload,
+  loadPncpShardForUf,
+  loadSisserResumo,
+  loadVtnReferencia,
   loadZarcShardForUf,
   searchMunicipiosInMemory,
 } from "./catalogs.js";
@@ -24,6 +27,7 @@ import {
   rFormatBrl,
 } from "./money.js";
 import { detectRuralPiiInString } from "./pii.js";
+import { simularPnaePaa } from "./pnae-paa.js";
 import { calcularRaioX, parseSafeDeeplinkHash } from "./raio-x.js";
 import { calcularReformaRural } from "./reforma-rural.js";
 import { avaliarSeguradoEspecial } from "./segurado-especial.js";
@@ -50,6 +54,7 @@ const VALID_TABS = [
   "calendario-campo",
   "segurado-especial",
   "trabalho-rural",
+  "compras-publicas",
 ];
 const TAB_LABELS = {
   "raio-x": "Raio-X 60s",
@@ -62,6 +67,7 @@ const TAB_LABELS = {
   "calendario-campo": "Calendário Rural",
   "segurado-especial": "Segurado Especial",
   "trabalho-rural": "Trabalho Rural",
+  "compras-publicas": "PNAE & PAA",
 };
 const MESES_SIGLA = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
@@ -967,6 +973,37 @@ function buildPanelCredito() {
       if (alertsEl) resultBox.appendChild(alertsEl);
       const citEl = makeCitationsBlock(res.citacoes);
       if (citEl) resultBox.appendChild(citEl);
+      const sisserBox = el("div", { className: "details-block mt-sm" });
+      resultBox.appendChild(sisserBox);
+      void loadSisserResumo()
+        .then(({ manifest, data }) => {
+          const rows = data[String(muni.code_muni)] || [];
+          clear(sisserBox);
+          if (manifest.status !== "ok" || rows.length === 0) {
+            sisserBox.remove();
+            return;
+          }
+          sisserBox.appendChild(
+            el("p", {
+              className: "small-muted",
+              text: `Histórico agregado SISSER/PSR (${manifest.fonte}): ${rows.length} cultura(s) neste município.`,
+            }),
+          );
+          sisserBox.appendChild(
+            el(
+              "ul",
+              {},
+              rows.slice(0, 6).map((item) =>
+                el("li", {
+                  text: `${item.cultura}: ${item.apolices_count} apólices · prêmio médio ${item.premio_medio_ha_brl ? `${rFormatBrl(item.premio_medio_ha_brl)}/ha` : "n/d"} · subvenção ${item.subvencao_media_pct ? `${fmtPctBr(item.subvencao_media_pct)}%` : "n/d"}`,
+                }),
+              ),
+            ),
+          );
+        })
+        .catch(() => {
+          sisserBox.remove();
+        });
     } catch (err) {
       showPiiError(resultBox, err.message);
     }
@@ -1049,6 +1086,42 @@ function buildPanelTerra() {
       if (alertsEl) resultBox.appendChild(alertsEl);
       const citEl = makeCitationsBlock(res.citacoes);
       if (citEl) resultBox.appendChild(citEl);
+      const vtnBox = el("div", { className: "details-block mt-sm" });
+      resultBox.appendChild(vtnBox);
+      void loadVtnReferencia()
+        .then(({ manifest, data }) => {
+          const ref = data[String(muni.code_muni)];
+          clear(vtnBox);
+          if (manifest.status !== "ok" || !ref) {
+            vtnBox.remove();
+            return;
+          }
+          const apt = ref.aptidoes_brl_ha || {};
+          vtnBox.appendChild(
+            el("h4", {
+              text: `Referência fiscal VTN/ITR (RFB${ref.ano_referencia ? ` · ${ref.ano_referencia}` : ""})`,
+            }),
+          );
+          vtnBox.appendChild(
+            el("ul", {}, [
+              el("li", { text: `Lavoura aptidão boa: ${apt.lavoura_aptidao_boa ? `${rFormatBrl(apt.lavoura_aptidao_boa)}/ha` : "n/d"}` }),
+              el("li", { text: `Lavoura aptidão regular: ${apt.lavoura_aptidao_regular ? `${rFormatBrl(apt.lavoura_aptidao_regular)}/ha` : "n/d"}` }),
+              el("li", { text: `Lavoura aptidão restrita: ${apt.lavoura_aptidao_restrita ? `${rFormatBrl(apt.lavoura_aptidao_restrita)}/ha` : "n/d"}` }),
+              el("li", { text: `Pastagem plantada: ${apt.pastagem_plantada ? `${rFormatBrl(apt.pastagem_plantada)}/ha` : "n/d"}` }),
+              el("li", { text: `Silvicultura/pastagem natural: ${apt.silvicultura_pastagem_natural ? `${rFormatBrl(apt.silvicultura_pastagem_natural)}/ha` : "n/d"}` }),
+              el("li", { text: `Preservação fauna/flora: ${apt.preservacao_fauna_flora ? `${rFormatBrl(apt.preservacao_fauna_flora)}/ha` : "n/d"}` }),
+            ]),
+          );
+          vtnBox.appendChild(
+            el("p", {
+              className: "small-muted",
+              text: "Referência fiscal de VTN informada à Receita Federal para o ITR — não representa avaliação de mercado ou laudo agronômico.",
+            }),
+          );
+        })
+        .catch(() => {
+          vtnBox.remove();
+        });
     } catch (err) {
       showPiiError(resultBox, err.message);
     }
@@ -1641,6 +1714,186 @@ function buildPanelTrabalhoRural() {
   return el("section", { id: "panel-trabalho-rural" }, [form, resultBox]);
 }
 
+function buildPanelComprasPublicas() {
+  const UFS = [
+    "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT",
+    "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO",
+  ];
+  const form = el("form", { className: "panel" });
+  const resultBox = el("div", { id: "compras-publicas-result" });
+  const defaultUf = appState.selectedMuni?.uf || "MG";
+
+  form.appendChild(
+    el("div", { className: "panel-header" }, [
+      el("h3", { text: "Compras Públicas — PNAE (45%), PAA & Radar PNCP Rural" }),
+      el("span", { className: "badge", text: "Sem cadastro · Dados anônimos" }),
+    ]),
+  );
+  form.appendChild(
+    el("div", { className: "form-grid" }, [
+      el("div", { className: "field" }, [
+        el("label", { for: "pp-perfil", text: "Perfil do fornecedor familiar" }),
+        el("select", { id: "pp-perfil", name: "perfil_fornecedor" }, [
+          el("option", { value: "individual", text: "Agricultor individual (CAF ativa)", selected: true }),
+          el("option", { value: "grupo_informal", text: "Grupo informal" }),
+          el("option", { value: "grupo_formal", text: "Grupo formal (cooperativa/associação)" }),
+        ]),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "pp-agris", text: "Nº de agricultores com CAF ativa" }),
+        el("input", { id: "pp-agris", name: "numero_agricultores_caf", type: "number", min: "1", max: "10000", value: "1" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "pp-entidades", text: "Nº de entidades executoras (municípios/escolas)" }),
+        el("input", { id: "pp-entidades", name: "num_entidades_executoras", type: "number", min: "1", max: "100", value: "1" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "pp-recurso", text: "Recurso federal FNDE anual da entidade (R$)" }),
+        el("input", { id: "pp-recurso", name: "recurso_federal_entidade_anual", type: "text", inputmode: "decimal", value: "200000,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "pp-preco", text: "Preço convencional de referência (R$/kg)" }),
+        el("input", { id: "pp-preco", name: "preco_convencional_kg", type: "text", inputmode: "decimal", value: "10,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "pp-uf", text: "UF para consulta PNCP rural" }),
+        el(
+          "select",
+          { id: "pp-uf", name: "uf" },
+          UFS.map((u) => el("option", { value: u, text: u, selected: u === defaultUf })),
+        ),
+      ]),
+      el("label", { className: "checkbox-row" }, [
+        el("input", { type: "checkbox", name: "producao_organica_agroecologica" }),
+        "Produção orgânica ou agroecológica (até +30%)",
+      ]),
+    ]),
+  );
+  form.appendChild(
+    el("div", { className: "actions-row" }, [
+      el("button", { type: "submit", className: "btn-primary", text: "Simular PNAE, PAA e editais" }),
+    ]),
+  );
+
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const piiErr = guardFormTextInputs(form);
+    if (piiErr) return showPiiError(resultBox, piiErr);
+    const fd = new FormData(form);
+    const uf = String(fd.get("uf") || "MG").trim().toUpperCase();
+    try {
+      let pncpContext = { status: "aguardando_coleta", gerado_em: "", editais: [], total_uf: 0 };
+      try {
+        const loaded = await loadPncpShardForUf(uf);
+        pncpContext = {
+          status: loaded.manifest.status,
+          gerado_em: loaded.manifest.gerado_em,
+          editais: loaded.editais,
+          total_uf: loaded.total_uf,
+        };
+      } catch {
+        pncpContext = { status: "aguardando_coleta", gerado_em: "", editais: [], total_uf: 0 };
+      }
+
+      const res = simularPnaePaa(
+        {
+          perfil_fornecedor: String(fd.get("perfil_fornecedor") || "individual"),
+          numero_agricultores_caf: parseFormStrictInt(fd.get("numero_agricultores_caf"), "nº de agricultores CAF"),
+          num_entidades_executoras: parseFormStrictInt(fd.get("num_entidades_executoras"), "nº de entidades executoras"),
+          recurso_federal_entidade_anual: String(fd.get("recurso_federal_entidade_anual") || "0"),
+          preco_convencional_kg: String(fd.get("preco_convencional_kg") || "0"),
+          producao_organica_agroecologica: fd.get("producao_organica_agroecologica") === "on",
+          uf,
+          versao_normativa: appState.version,
+        },
+        appState.params,
+        appState.version,
+        pncpContext,
+      );
+      clear(resultBox);
+      resultBox.appendChild(
+        el("div", { className: "kpi-grid" }, [
+          makeKpi(
+            "Cota mínima PNAE (45%)",
+            rFormatBrl(res.pnae_cota_minima_brl),
+            `Antes (30%): ${rFormatBrl(res.pnae_cota_historica_brl)} (+${rFormatBrl(res.pnae_diferenca_evolucao_brl)})`,
+            true,
+          ),
+          makeKpi(
+            "Teto de venda PNAE",
+            rFormatBrl(res.pnae_teto_venda_total_brl),
+            `${res.numero_agricultores_considerado} CAF × ${res.num_entidades_executoras} entidade(s)`,
+          ),
+          makeKpi(
+            "Preço máx. ref. (kg)",
+            rFormatBrl(res.preco_max_referencial_kg_brl),
+            res.producao_organica_agroecologica
+              ? `Inclui até +${fmtPctBr(res.pnae_acrescimo_organicos_max_pct)}% orgânico`
+              : "Sem acréscimo orgânico",
+          ),
+          makeKpi(
+            "PAA CDS individual (ref.)",
+            rFormatBrl(res.paa_teto_cds_individual_anual_brl),
+            "Referência anual (Lei nº 14.628/2023)",
+          ),
+        ]),
+      );
+
+      resultBox.appendChild(
+        el("details", { className: "details-block mt-sm", open: true }, [
+          el("summary", { text: `Radar PNCP Rural — ${res.uf}` }),
+          el("p", { className: "small-muted mt-xs", text: res.pncp_status_mensagem }),
+          ...(res.editais_pncp.length > 0
+            ? [
+                el(
+                  "ul",
+                  { className: "mt-xs" },
+                  res.editais_pncp.slice(0, 15).map((ed) =>
+                    el("li", {}, [
+                      el("strong", { text: `[${ed.mun || ed.uf}] ${ed.mod_label} ` }),
+                      el("span", {
+                        text: `— ${ed.val ? rFormatBrl(ed.val) : "valor não informado"} · encerra ${formatDateBr(String(ed.fim || "").slice(0, 10))}: ${ed.obj} `,
+                      }),
+                      ...(String(ed.url || "").startsWith("https://")
+                        ? [el("a", { href: ed.url, rel: "noopener noreferrer", text: "Ver no PNCP" })]
+                        : []),
+                    ]),
+                  ),
+                ),
+              ]
+            : []),
+        ]),
+      );
+
+      resultBox.appendChild(
+        el("details", { className: "details-block mt-sm", open: false }, [
+          el("summary", { text: "Checklist documental PNAE/PAA (educativo)" }),
+          el("ul", {}, res.checklist_documental.map((c) => el("li", { text: c }))),
+        ]),
+      );
+
+      resultBox.appendChild(
+        el("p", { className: "small-muted mt-sm" }, [
+          "Para consultar outros direitos e benefícios sociais ligados ao PAA, acesse o ",
+          el("a", {
+            href: res.cross_link_direitos_br,
+            text: "portal direitos-br",
+          }),
+          ".",
+        ]),
+      );
+      const alertsEl = makeAlertsList(res.alertas);
+      if (alertsEl) resultBox.appendChild(alertsEl);
+      const citEl = makeCitationsBlock(res.citacoes);
+      if (citEl) resultBox.appendChild(citEl);
+    } catch (err) {
+      showPiiError(resultBox, err.message);
+    }
+  });
+
+  return el("section", { id: "panel-compras-publicas" }, [form, resultBox]);
+}
+
 function switchTab(tabId) {
   const target = VALID_TABS.includes(tabId) ? tabId : "raio-x";
   appState.activeTab = target;
@@ -1661,6 +1914,7 @@ function switchTab(tabId) {
   else if (target === "calendario-campo") host.appendChild(buildPanelCalendarioCampo());
   else if (target === "segurado-especial") host.appendChild(buildPanelSeguradoEspecial());
   else if (target === "trabalho-rural") host.appendChild(buildPanelTrabalhoRural());
+  else if (target === "compras-publicas") host.appendChild(buildPanelComprasPublicas());
 }
 
 function syncTrackButtons() {

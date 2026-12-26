@@ -10,6 +10,32 @@ from campo_br.catalog.municipios import (
     list_municipios_by_uf,
     search_municipios,
 )
+from campo_br.catalog.pncp import (
+    PNCP_MANIFEST_FILENAME,
+    PncpManifest,
+    PncpNotice,
+    PncpShardEntry,
+    get_pncp_manifest,
+    query_pncp_rural,
+)
+from campo_br.catalog.sisser import (
+    SISSER_DATA_FILENAME,
+    SISSER_MANIFEST_FILENAME,
+    SisserManifest,
+    SisserResumoCultura,
+    get_sisser_manifest,
+    get_sisser_municipio,
+)
+from campo_br.catalog.vtn import (
+    VTN_AVISO_PADRAO,
+    VTN_DATA_FILENAME,
+    VTN_MANIFEST_FILENAME,
+    ReferenciaVtnRfb,
+    VtnAptidoesBrlHa,
+    VtnManifest,
+    get_vtn_manifest,
+    get_vtn_municipio,
+)
 from campo_br.catalog.zarc import (
     ZARC_MANIFEST_FILENAME,
     ZarcCodeLabel,
@@ -26,8 +52,22 @@ from campo_br.catalog.zarc import (
 )
 
 __all__ = [
+    "PNCP_MANIFEST_FILENAME",
+    "SISSER_DATA_FILENAME",
+    "SISSER_MANIFEST_FILENAME",
+    "VTN_AVISO_PADRAO",
+    "VTN_DATA_FILENAME",
+    "VTN_MANIFEST_FILENAME",
     "ZARC_MANIFEST_FILENAME",
     "MunicipioAgro",
+    "PncpManifest",
+    "PncpNotice",
+    "PncpShardEntry",
+    "ReferenciaVtnRfb",
+    "SisserManifest",
+    "SisserResumoCultura",
+    "VtnAptidoesBrlHa",
+    "VtnManifest",
     "ZarcCodeLabel",
     "ZarcManifest",
     "ZarcRow",
@@ -38,10 +78,16 @@ __all__ = [
     "download_zarc_ufs",
     "get_municipio",
     "get_municipios_manifest",
+    "get_pncp_manifest",
+    "get_sisser_manifest",
+    "get_sisser_municipio",
+    "get_vtn_manifest",
+    "get_vtn_municipio",
     "get_zarc_manifest",
     "list_all_municipios",
     "list_municipios_by_uf",
     "load_zarc_uf",
+    "query_pncp_rural",
     "query_zarc",
     "search_municipios",
 ]

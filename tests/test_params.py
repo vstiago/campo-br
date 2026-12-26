@@ -18,6 +18,7 @@ from campo_br.params import (
     IrpfRuralParams,
     ItrFaixaAliquota,
     ItrParams,
+    PnaePaaParams,
     ReformaRuralParams,
     SalarioMinimoParams,
     SeguradoEspecialParams,
@@ -41,6 +42,7 @@ NORMATIVE_SECTIONS = (
     "calendario_rural",
     "segurado_especial",
     "trabalho_rural",
+    "pnae_paa",
 )
 
 OFFICIAL_ITR_MATRIX: tuple[tuple[str, str | None, str, str, str, str, str], ...] = (
@@ -118,6 +120,7 @@ def test_provisional_flags_per_version() -> None:
     assert p27.calendario_rural.provisional is True
     assert p27.segurado_especial.provisional is False
     assert p27.trabalho_rural.provisional is False
+    assert p27.pnae_paa.provisional is False
 
 
 def _funrural_tuple(aliq: FunruralAliquota) -> tuple[Decimal, Decimal, Decimal, Decimal]:
@@ -449,6 +452,18 @@ def test_strict_decimal_and_immutability() -> None:
     bad_tr_desc["desconto_max_moradia_pct"] = Decimal("100.01")
     with pytest.raises(ValidationError):
         TrabalhoRuralParams.model_validate(bad_tr_desc)
+
+    assert params.pnae_paa.pnae_cota_minima_pct == Decimal("45.00")
+    assert params.pnae_paa.pnae_cota_historica_pct == Decimal("30.00")
+    assert params.pnae_paa.pnae_teto_individual_anual == Decimal("40000.00")
+    assert params.pnae_paa.pnae_acrescimo_organicos_max_pct == Decimal("30.00")
+    assert params.pnae_paa.paa_teto_cds_individual_anual == Decimal("15000.00")
+    assert "15.226/2025" in params.pnae_paa.legal_basis
+
+    bad_pnae = params.pnae_paa.model_dump()
+    bad_pnae["pnae_cota_minima_pct"] = Decimal("25.00")
+    with pytest.raises(ValidationError, match="pnae_cota_minima_pct"):
+        PnaePaaParams.model_validate(bad_pnae)
 
 
 def _assert_no_floats(node: object) -> None:

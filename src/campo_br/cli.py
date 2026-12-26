@@ -15,11 +15,14 @@ import click
 from pydantic import ValidationError
 
 from campo_br import __version__
+from campo_br.catalog.sisser import get_sisser_municipio
+from campo_br.catalog.vtn import VTN_AVISO_PADRAO, get_vtn_manifest, get_vtn_municipio
 from campo_br.catalog.zarc import (
     _VALID_UFS,
     download_zarc_ufs,
     get_zarc_manifest,
 )
+from campo_br.core.citations import AVISO_LEGAL_CAMPO
 from campo_br.core.money import format_brl
 from campo_br.core.zero_pii import detect_pii_in_string
 from campo_br.dados_status import collect_dados_status
@@ -28,6 +31,7 @@ from campo_br.models.calendario_campo import CalendarioCampoInput, CalendarioCam
 from campo_br.models.credito_safra import CreditoSafraInput, CreditoSafraResult
 from campo_br.models.funrural import FunruralInput, FunruralResult
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput, IrpfLcdprResult
+from campo_br.models.pnae_paa import PnaePaaInput, PnaePaaResult
 from campo_br.models.raio_x import RaioXProdutorInput, RaioXResult
 from campo_br.models.reforma_rural import ReformaRuralInput, ReformaRuralResult
 from campo_br.models.segurado_especial import SeguradoEspecialInput, SeguradoEspecialResult
@@ -39,6 +43,7 @@ from campo_br.rules.calendario_campo import gerar_calendario_campo
 from campo_br.rules.credito_safra import calcular_credito_safra
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
+from campo_br.rules.pnae_paa import simular_pnae_paa
 from campo_br.rules.raio_x import calcular_raio_x
 from campo_br.rules.reforma_rural import calcular_reforma_rural
 from campo_br.rules.segurado_especial import avaliar_segurado_especial
@@ -216,6 +221,10 @@ def _render_terra_itr(res: TerraItrResult) -> None:
             f"Alíquota ITR estimada (por GU/área): {res.aliquota_itr_pct}% "
             "(informe --vtn-total para apurar valor em R$)."
         )
+    if res.referencia_vtn_rfb is not None:
+        vtn = res.referencia_vtn_rfb
+        ano_txt = f" ({vtn.ano_referencia})" if vtn.ano_referencia else ""
+        click.echo(f"Referência fiscal VTN/ITR RFB{ano_txt}: {vtn.aviso_legal}")
     for alerta in res.alertas:
         click.echo(f"  ! {alerta}")
     click.echo(f"\nAviso: {res.aviso_legal}")
@@ -572,6 +581,58 @@ def _render_raio_x(res: RaioXResult) -> None:
         for alerta in res.alertas_priorizados[:8]:
             prazo = f" [até {alerta.data_limite.isoformat()}]" if alerta.data_limite else ""
             click.echo(f"  [{alerta.severidade.upper()}] {alerta.modulo}: {alerta.titulo}{prazo}")
+    click.echo(f"\nAviso: {res.aviso_legal}")
+
+
+def _fmt_pct_br_cli(value: object) -> str:
+    return str(value).replace(".", ",")
+
+
+def _render_pnae_paa(res: PnaePaaResult) -> None:
+    click.echo(
+        f"Compras Públicas PNAE & PAA - Perfil: {res.perfil_fornecedor} | UF: {res.uf}"
+        + (f" (IBGE {res.codigo_ibge})" if res.codigo_ibge else "")
+    )
+    click.echo(
+        f"Parâmetros: {res.versao_parametros}{_format_provisional_tag(res.provisional)} | "
+        f"Cota mínima PNAE: {_fmt_pct_br_cli(res.pnae_cota_minima_pct)}% "
+        f"(histórica {_fmt_pct_br_cli(res.pnae_cota_historica_pct)}%, "
+        f"+{_fmt_pct_br_cli(res.pnae_evolucao_pp)} p.p.)"
+    )
+    if res.pnae_cota_minima_brl > 0:
+        click.echo(
+            f"Cota mínima da entidade: {format_brl(res.pnae_cota_minima_brl)} "
+            f"(antes: {format_brl(res.pnae_cota_historica_brl)} | "
+            f"expansão: +{format_brl(res.pnae_diferenca_evolucao_brl)})"
+        )
+    click.echo(
+        f"Teto venda PNAE ({res.numero_agricultores_considerado} CAF x "
+        f"{res.num_entidades_executoras} entidade(s)): {format_brl(res.pnae_teto_venda_total_brl)} "
+        f"(unitário {format_brl(res.pnae_teto_individual_por_entidade_brl)}/CAF/entidade)"
+    )
+    if res.preco_convencional_kg_brl > 0:
+        click.echo(
+            f"Preço máximo referencial kg: {format_brl(res.preco_max_referencial_kg_brl)} "
+            f"(convencional {format_brl(res.preco_convencional_kg_brl)}"
+            + (
+                f", até +{_fmt_pct_br_cli(res.pnae_acrescimo_organicos_max_pct)}% orgânico)"
+                if res.producao_organica_agroecologica
+                else ")"
+            )
+        )
+    click.echo(
+        f"PAA CDS individual anual (ref.): {format_brl(res.paa_teto_cds_individual_anual_brl)} "
+        f"| Mais detalhes: {res.cross_link_direitos_br}"
+    )
+    click.echo(f"Radar PNCP ({res.pncp_status}): {res.pncp_status_mensagem}")
+    for edital in res.editais_pncp[:10]:
+        val_txt = format_brl(edital.val) if edital.val else "não informado"
+        click.echo(
+            f"  - [{edital.uf}/{edital.mun}] {edital.mod_label} | {val_txt} | "
+            f"encerra {edital.fim[:10]} | {edital.obj}"
+        )
+    for alerta in res.alertas:
+        click.echo(f"  ! {alerta}")
     click.echo(f"\nAviso: {res.aviso_legal}")
 
 
@@ -1325,6 +1386,177 @@ def cmd_trabalho_rural(
     _run_safe(_exec)
 
 
+@main.command(
+    "pnae-paa",
+    help="Compras públicas PNAE (45% Lei nº 15.226/2025), PAA CDS e radar PNCP rural.",
+)
+@click.option(
+    "--perfil",
+    default="individual",
+    type=click.Choice(["individual", "grupo_informal", "grupo_formal"]),
+    show_default=True,
+)
+@click.option("--agricultores-caf", default=1, type=int, show_default=True)
+@click.option("--entidades-executoras", default=1, type=int, show_default=True)
+@click.option("--recurso-federal", default="0.00", type=str, show_default=True)
+@click.option("--preco-convencional-kg", default="0.00", type=str, show_default=True)
+@click.option("--organico", is_flag=True, help="Aplica teto de +30% para orgânicos/agroecológicos.")
+@click.option("--uf", default="MG", type=str, show_default=True)
+@click.option("--codigo-ibge", default=None, type=str, help="Filtro opcional IBGE (7 dígitos).")
+@click.option("--pncp-dir", default=None, type=click.Path(path_type=Path))
+@click.option(
+    "--versao-normativa",
+    default="2027-01",
+    type=click.Choice(["2026-12", "2027-01"]),
+    show_default=True,
+)
+@click.option("--json", "as_json", is_flag=True, help="Emite saída JSON exata.")
+def cmd_pnae_paa(
+    perfil: str,
+    agricultores_caf: int,
+    entidades_executoras: int,
+    recurso_federal: str,
+    preco_convencional_kg: str,
+    organico: bool,
+    uf: str,
+    codigo_ibge: str | None,
+    pncp_dir: Path | None,
+    versao_normativa: str,
+    as_json: bool,
+) -> None:
+    def _exec() -> None:
+        payload = PnaePaaInput.model_validate(
+            {
+                "perfil_fornecedor": perfil,
+                "numero_agricultores_caf": agricultores_caf,
+                "num_entidades_executoras": entidades_executoras,
+                "recurso_federal_entidade_anual": recurso_federal,
+                "preco_convencional_kg": preco_convencional_kg,
+                "producao_organica_agroecologica": organico,
+                "uf": uf.strip().upper(),
+                "codigo_ibge": codigo_ibge,
+                "versao_normativa": versao_normativa,
+            }
+        )
+        res = simular_pnae_paa(payload, pncp_local_dir=pncp_dir)
+        if as_json:
+            _emit_json(res)
+        else:
+            _render_pnae_paa(res)
+
+    _run_safe(_exec)
+
+
+@main.command("vtn", help="Consulta referência fiscal municipal VTN/ITR (Receita Federal).")
+@click.option("--codigo-ibge", required=True, type=str, help="Código IBGE municipal (7 dígitos).")
+@click.option("--vtn-dir", default=None, type=click.Path(path_type=Path))
+@click.option("--json", "as_json", is_flag=True, help="Emite saída JSON exata.")
+def cmd_vtn(codigo_ibge: str, vtn_dir: Path | None, as_json: bool) -> None:
+    def _exec() -> None:
+        manifest = get_vtn_manifest(local_dir=vtn_dir)
+        ref = get_vtn_municipio(codigo_ibge, local_dir=vtn_dir)
+        payload: dict[str, Any] = {
+            "status": "ok" if ref is not None else manifest.status,
+            "gerado_em": manifest.gerado_em,
+            "fonte": manifest.fonte,
+            "aviso_legal": VTN_AVISO_PADRAO,
+            "referencia": ref.model_dump(mode="json") if ref is not None else None,
+            "aviso_geral": AVISO_LEGAL_CAMPO,
+        }
+        if as_json:
+            _emit_json(payload)
+            return
+        if ref is None:
+            if manifest.status != "ok":
+                click.echo(
+                    "Base VTN/ITR aguardando coleta de tabela oficial da Receita Federal "
+                    f"(status={manifest.status})."
+                )
+            else:
+                click.echo(f"Sem referência VTN cadastrada para o município IBGE {codigo_ibge}.")
+            click.echo(f"\nAviso: {VTN_AVISO_PADRAO}")
+            return
+        click.echo(
+            f"Referência Fiscal VTN/ITR - {ref.municipio}/{ref.uf} "
+            f"(IBGE {ref.codigo_ibge}, ano {ref.ano_referencia or 'n/d'})"
+        )
+        apt = ref.aptidoes_brl_ha
+        for label, val in (
+            ("Lavoura aptidão boa", apt.lavoura_aptidao_boa),
+            ("Lavoura aptidão regular", apt.lavoura_aptidao_regular),
+            ("Lavoura aptidão restrita", apt.lavoura_aptidao_restrita),
+            ("Pastagem plantada", apt.pastagem_plantada),
+            ("Silvicultura/pastagem natural", apt.silvicultura_pastagem_natural),
+            ("Preservação fauna/flora", apt.preservacao_fauna_flora),
+        ):
+            val_txt = f"{format_brl(val)}/ha" if val is not None else "não informado"
+            click.echo(f"  - {label}: {val_txt}")
+        click.echo(f"\nAviso: {ref.aviso_legal}")
+
+    _run_safe(_exec)
+
+
+@main.command("sisser", help="Consulta resumo agregado SISSER/PSR (MAPA, Zero-PII).")
+@click.option("--codigo-ibge", required=True, type=str, help="Código IBGE municipal (7 dígitos).")
+@click.option("--cultura", default=None, type=str, help="Filtro opcional por cultura.")
+@click.option("--sisser-dir", default=None, type=click.Path(path_type=Path))
+@click.option("--json", "as_json", is_flag=True, help="Emite saída JSON exata.")
+def cmd_sisser(
+    codigo_ibge: str,
+    cultura: str | None,
+    sisser_dir: Path | None,
+    as_json: bool,
+) -> None:
+    def _exec() -> None:
+        _reject_control_chars(cultura, "cultura")
+        manifest, series = get_sisser_municipio(codigo_ibge, cultura=cultura, local_dir=sisser_dir)
+        payload: dict[str, Any] = {
+            "status": manifest.status,
+            "gerado_em": manifest.gerado_em,
+            "fonte": manifest.fonte,
+            "total": len(series),
+            "series": [item.model_dump(mode="json") for item in series],
+            "aviso_legal": AVISO_LEGAL_CAMPO,
+        }
+        if as_json:
+            _emit_json(payload)
+            return
+        if manifest.status != "ok":
+            click.echo(
+                "Resumo agregado SISSER/PSR aguardando coleta da API CKAN do MAPA "
+                f"(status={manifest.status})."
+            )
+            click.echo(f"\nAviso: {AVISO_LEGAL_CAMPO}")
+            return
+        if not series:
+            click.echo(f"Sem registros agregados SISSER/PSR para o município IBGE {codigo_ibge}.")
+            return
+        click.echo(f"SISSER/PSR Agregado - IBGE {codigo_ibge} ({manifest.fonte})")
+        for item in series:
+            premio_ha = (
+                f"{format_brl(item.premio_medio_ha_brl)}/ha"
+                if item.premio_medio_ha_brl is not None
+                else "n/d"
+            )
+            subv_pct = (
+                f"{_fmt_pct_br_cli(item.subvencao_media_pct)}%"
+                if item.subvencao_media_pct is not None
+                else "n/d"
+            )
+            sin_pct = (
+                f"{_fmt_pct_br_cli(item.sinistralidade_pct)}%"
+                if item.sinistralidade_pct is not None
+                else "n/d"
+            )
+            click.echo(
+                f"  - {item.cultura}: {item.apolices_count} apólices | "
+                f"prêmio médio {premio_ha} | subvenção {subv_pct} | sinistralidade {sin_pct}"
+            )
+        click.echo(f"\nAviso: {AVISO_LEGAL_CAMPO}")
+
+    _run_safe(_exec)
+
+
 @main.group("dados", help="Gestão e verificação SHA-256 dos dados locais e shards ZARC.")
 def grp_dados() -> None:
     """Subcomandos para status e download dos shards estaduais do ZARC."""
@@ -1374,6 +1606,22 @@ def cmd_dados_status(
                     f"  - {uf_info['uf']}: {uf_info['actual_size_bytes']} bytes "
                     f"({uf_info['origin']}, {sha_label})"
                 )
+        pncp = status["pncp"]
+        vtn = status["vtn"]
+        sisser = status["sisser"]
+        click.echo(
+            f"PNCP Rural: status={pncp['status']} | editais={pncp['total_editais']} "
+            f"em {pncp['ufs_count']} UFs"
+        )
+        click.echo(
+            f"VTN/ITR (RFB): status={vtn['status']} | municípios={vtn['municipios_count']} "
+            f"| {vtn['size_bytes']} bytes"
+        )
+        click.echo(
+            f"SISSER/PSR (MAPA): status={sisser['status']} | "
+            f"municípios={sisser['municipios_count']} | "
+            f"séries={sisser['series_count']} | {sisser['size_bytes']} bytes"
+        )
         click.echo(f"\nAviso: {status['aviso_legal']}")
 
     _run_safe(_exec)

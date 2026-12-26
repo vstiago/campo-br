@@ -506,7 +506,7 @@ def test_cli_zero_pii_and_error_hygiene() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Servidor MCP v2 (13 tools, 4 prompts, 3 resources)
+# Servidor MCP v2 (16 tools, 4 prompts, 3 resources)
 # ---------------------------------------------------------------------------
 
 
@@ -514,7 +514,7 @@ def test_mcp_annotations_prompts_and_resources_catalog() -> None:
     async def _run() -> None:
         server = create_mcp_server()
         tools = await server.list_tools()
-        assert len(tools) == 13
+        assert len(tools) == 16
         assert tuple(t.name for t in tools) == MCP_TOOL_NAMES
         for tool in tools:
             assert tool.annotations is not None
@@ -1006,6 +1006,9 @@ def test_mcp_top_level_extra_forbid_all_tools(tmp_path: Path) -> None:
                     "horas_noturnas_mes": "20",
                 }
             },
+            "simular_pnae_paa": {"entrada": {"perfil_fornecedor": "individual", "uf": "MG"}},
+            "consultar_vtn_municipio": {"entrada": {"code_muni": IBGE_SORRISO_MT}},
+            "consultar_sisser_municipio": {"entrada": {"code_muni": IBGE_SORRISO_MT}},
             "consultar_municipio_agro": {"entrada": {"code_muni": IBGE_SORRISO_MT}},
             "listar_culturas_zarc_municipio": {"entrada": {"code_muni": IBGE_SORRISO_MT}},
             "status_dados_campo": {},

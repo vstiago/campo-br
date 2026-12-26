@@ -394,6 +394,26 @@ class TrabalhoRuralParams(StrictOutputModel):
         return self
 
 
+class PnaePaaParams(StrictOutputModel):
+    """Parâmetros de compras públicas da agricultura familiar (PNAE e PAA)."""
+
+    pnae_cota_minima_pct: StrictDecimal = Field(gt=0, le=100)
+    pnae_cota_historica_pct: StrictDecimal = Field(gt=0, le=100)
+    pnae_teto_individual_anual: StrictDecimal = Field(gt=0)
+    pnae_acrescimo_organicos_max_pct: StrictDecimal = Field(ge=0, le=100)
+    paa_teto_cds_individual_anual: StrictDecimal = Field(gt=0)
+    provisional: bool
+    legal_basis: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _validate_pnae_quotas(self) -> PnaePaaParams:
+        if self.pnae_cota_minima_pct < self.pnae_cota_historica_pct:
+            raise ValueError(
+                "pnae_cota_minima_pct não deve ser inferior à cota histórica de referência."
+            )
+        return self
+
+
 class StatutoryParams(StrictOutputModel):
     """Conjunto completo e imutável de parâmetros normativos de uma versão."""
 
@@ -410,6 +430,7 @@ class StatutoryParams(StrictOutputModel):
     calendario_rural: CalendarioRuralParams
     segurado_especial: SeguradoEspecialParams
     trabalho_rural: TrabalhoRuralParams
+    pnae_paa: PnaePaaParams
 
 
 @lru_cache(maxsize=1)
@@ -492,6 +513,7 @@ __all__ = [
     "MetaParams",
     "PlanoSafraLinha",
     "PlanoSafraParams",
+    "PnaePaaParams",
     "ProagroParams",
     "ReformaRuralParams",
     "SalarioMinimoParams",

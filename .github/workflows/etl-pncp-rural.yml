@@ -1,0 +1,44 @@
+name: ETL PNCP Rural (PNAE/PAA)
+
+on:
+  schedule:
+    # A cada 6 horas no minuto 17 UTC
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv and Python 3.12
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen --group dev
+
+      - name: Run PNCP rural ETL (Zero-PII)
+        run: |
+          uv run python scripts/etl_pncp_rural.py \
+            --days-ahead 30 \
+            --max-pages 10 \
+            --budget-seconds 90 \
+            --timeout 15
+
+      - name: Upload PNCP rural snapshot artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pncp-rural-snapshot
+          path: |
+            web/data/pncp/pncp-manifest.json
+            web/data/pncp/pncp-*.json.gz
+          retention-days: 7

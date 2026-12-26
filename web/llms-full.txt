@@ -17,6 +17,7 @@ Licença: MIT
 - [Calendário Rural Offline (.ics)](https://vstiago.github.io/campo-br/calendario-campo/): Gere offline seu arquivo .ics compatível com Google/Apple/Outlook contendo FUNRURAL, CBS/CNPJ técnico (provisório), IRPF/LCDPR, Plano Safra, DITR e eSocial.
 - [Segurado Especial & Aposentadoria Rural](https://vstiago.github.io/campo-br/segurado-especial/): Verifique enquadramento exato até 4 módulos fiscais, limite de 120 pessoas-dia eventuais e 120 dias urbanos, riscos de descaracterização e aposentadoria rural.
 - [Trabalho Rural (Noturno & Safra)](https://vstiago.github.io/campo-br/trabalho-rural/): Calcule adicional noturno rural de 25% (hora cheia 60 min), tetos de moradia (20%) e alimentação (25%) sobre o salário mínimo e verbas de contrato de safra.
+- [Compras Públicas (PNAE 45% & PAA)](https://vstiago.github.io/campo-br/compras-publicas/): Simule a nova cota mínima de 45% do PNAE, tetos por CAF e entidade executora, acréscimo de até 30% para orgânicos, referência PAA CDS e editais abertos no PNCP.
 
 ## Dados públicos e integridade
 - Base municipal offline com 5.573 municípios IBGE (Módulos Fiscais INCRA, Biomas, Amazônia Legal, SUDENE/Semiárido, S2iD/DOU e AdaptaBrasil).
@@ -94,6 +95,13 @@ Descrição: Calcule adicional noturno rural de 25% (hora cheia 60 min), tetos d
 Base normativa: Lei nº 5.889/1973 (arts. 7º, 9º e 14), Decreto nº 10.854/2021, CF/1988 (art. 7º, III), Lei nº 8.036/1990 e CLT (art. 479).
 - **P:** Os descontos de moradia e alimentação incidem sobre o salário contratual? **R:** Não. Conforme o art. 9º da Lei nº 5.889/1973, os limites de 20% (moradia) e 25% (alimentação) incidem sempre sobre o salário mínimo vigente.
 - **P:** No término normal do contrato de safra há multa de 40% do FGTS? **R:** Não. A multa de 40% e o aviso prévio não se aplicam ao término normal da safra; rescisão antecipada sem justa causa segue o art. 479 da CLT.
+
+### Compras Públicas (PNAE 45% & PAA)
+Rota: https://vstiago.github.io/campo-br/compras-publicas/
+Descrição: Simule a nova cota mínima de 45% do PNAE, tetos por CAF e entidade executora, acréscimo de até 30% para orgânicos, referência PAA CDS e editais abertos no PNCP.
+Base normativa: Lei nº 11.947/2009 (alterada pela Lei nº 15.226/2025), Resoluções CD/FNDE nº 4/2026 e nº 17/2026 e Lei nº 14.628/2023 (PAA).
+- **P:** A cota mínima do PNAE ainda é de 30%? **R:** Não. A partir de 01/01/2026, a Lei nº 15.226/2025 elevou a cota mínima obrigatória de compras da agricultura familiar de 30% para 45%.
+- **P:** Frutas e hortaliças in natura precisam de registro sanitário? **R:** Conforme a Lei nº 15.226/2025, frutas, hortaliças, raízes e tubérculos in natura têm dispensa de registro sanitário, mantidas as boas práticas.
 
 ## Política de privacidade e aritmética exata
 - Nenhum dado pessoal ou fundiário (CPF, CNPJ, CAR, CCIR, NIRF/CIB, CAF/DAP, matrícula ou coordenadas privadas) é aceito ou transmitido.

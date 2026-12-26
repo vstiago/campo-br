@@ -19,6 +19,8 @@ from pydantic import ConfigDict, Field, ValidationError, create_model
 
 from campo_br import __version__
 from campo_br.catalog.municipios import get_municipio, search_municipios
+from campo_br.catalog.sisser import get_sisser_municipio
+from campo_br.catalog.vtn import VTN_AVISO_PADRAO, get_vtn_manifest, get_vtn_municipio
 from campo_br.catalog.zarc import get_zarc_manifest
 from campo_br.core.citations import AVISO_LEGAL_CAMPO
 from campo_br.core.zero_pii import assert_no_pii_in_mapping, detect_pii_in_string
@@ -28,6 +30,7 @@ from campo_br.models.calendario_campo import CalendarioCampoInput
 from campo_br.models.credito_safra import CreditoSafraInput
 from campo_br.models.funrural import FunruralInput
 from campo_br.models.irpf_lcdpr import IrpfLcdprInput
+from campo_br.models.pnae_paa import PnaePaaInput
 from campo_br.models.raio_x import RaioXProdutorInput
 from campo_br.models.reforma_rural import ReformaRuralInput
 from campo_br.models.segurado_especial import SeguradoEspecialInput
@@ -39,6 +42,7 @@ from campo_br.rules.calendario_campo import gerar_calendario_campo as _gerar_cal
 from campo_br.rules.credito_safra import calcular_credito_safra
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.irpf_lcdpr import calcular_irpf_lcdpr
+from campo_br.rules.pnae_paa import simular_pnae_paa as _simular_pnae_paa
 from campo_br.rules.raio_x import calcular_raio_x
 from campo_br.rules.reforma_rural import calcular_reforma_rural
 from campo_br.rules.segurado_especial import (
@@ -76,6 +80,9 @@ MCP_TOOL_NAMES: tuple[str, ...] = (
     "gerar_calendario_campo",
     "avaliar_segurado_especial",
     "calcular_trabalho_rural",
+    "simular_pnae_paa",
+    "consultar_vtn_municipio",
+    "consultar_sisser_municipio",
     "consultar_municipio_agro",
     "listar_culturas_zarc_municipio",
     "status_dados_campo",
@@ -100,7 +107,7 @@ _INSTRUCTIONS = (
     "monetários em string decimal exata, categorias e flags booleanas). NUNCA envie CPF, CNPJ, "
     "código CAR, CCIR, NIRF/CIB, número de CAF/DAP, matrícula, chave NF-e/NFP-e, dados bancários, "
     "nome ou coordenadas exatas de propriedade privada - entradas com PII são rejeitadas sem ecoar "
-    "o dado. Todas as 13 tools operam estritamente offline (`openWorldHint=false`) com saídas "
+    "o dado. Todas as 16 tools operam estritamente offline (`openWorldHint=false`) com saídas "
     "decimais exatas em string e citações legais. Resultados são informativos/educacionais e não "
     "substituem agrônomo, contador rural, EMATER/ATER ou instituição financeira."
 )
@@ -309,6 +316,28 @@ class CulturasZarcMunicipioInput(StrictInputModel):
     )
 
 
+class VtnConsultaInput(StrictInputModel):
+    """Entrada anônima (Zero-PII) para consulta de referência fiscal VTN/ITR (RFB)."""
+
+    code_muni: CodeMuniInput = Field(
+        description="Código IBGE municipal de 7 dígitos.",
+    )
+
+
+class SisserConsultaInput(StrictInputModel):
+    """Entrada anônima (Zero-PII) para consulta agregada SISSER/PSR (MAPA)."""
+
+    code_muni: CodeMuniInput = Field(
+        description="Código IBGE municipal de 7 dígitos.",
+    )
+    cultura: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=60,
+        description="Filtro opcional por cultura (ex.: 'soja', 'milho', 'cafe').",
+    )
+
+
 def _available_versions_text() -> str:
     return ", ".join(item.meta.version for item in load_all_parameter_versions())
 
@@ -460,7 +489,7 @@ def create_mcp_server(
     zarc_cache_dir: Path | None = None,
     zarc_local_dir: Path | None = None,
 ) -> MCPServer:
-    """Constrói e registra 13 tools read-only, 4 prompts e 3 resources no ``MCPServer`` v2."""
+    """Constrói e registra 16 tools read-only, 4 prompts e 3 resources no ``MCPServer`` v2."""
     server = _StrictMCPServer(
         name="campo-br",
         title="campo-br (Ferramentas Rurais BR - Zero-PII)",
@@ -705,6 +734,73 @@ def create_mcp_server(
             return _calcular_trabalho_rural(entrada, version_or_date=version_or_date).model_dump(
                 mode="json"
             )
+        except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
+            raise _safe_tool_error(exc) from exc
+
+    @server.tool(
+        name="simular_pnae_paa",
+        title="Simular Compras Públicas PNAE (45%) e PAA CDS",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def simular_pnae_paa(
+        entrada: PnaePaaInput,
+        data_referencia: str | None = None,
+    ) -> dict[str, Any]:
+        """Simula cota mínima PNAE (elevada de 30% para 45% pela Lei nº 15.226/2025),
+        tetos de venda por perfil/CAF/entidades executoras, acréscimo de até +30% para
+        orgânicos/agroecológicos, referência PAA CDS e consulta offline ao radar PNCP rural.
+        """
+        try:
+            version_or_date = _validate_version_or_date(data_referencia)
+            return _simular_pnae_paa(entrada, version_or_date=version_or_date).model_dump(
+                mode="json"
+            )
+        except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
+            raise _safe_tool_error(exc) from exc
+
+    @server.tool(
+        name="consultar_vtn_municipio",
+        title="Consultar Referência Fiscal VTN/ITR Municipal (RFB)",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def consultar_vtn_municipio(entrada: VtnConsultaInput) -> dict[str, Any]:
+        """Consulta offline os valores de referência fiscal de VTN (R$/ha) nas 6 aptidões
+        oficiais da Receita Federal para fins de ITR. Não representa laudo de mercado.
+        """
+        try:
+            manifest = get_vtn_manifest()
+            ref = get_vtn_municipio(entrada.code_muni)
+            return {
+                "status": "ok" if ref is not None else manifest.status,
+                "gerado_em": manifest.gerado_em,
+                "fonte": manifest.fonte,
+                "referencia": ref.model_dump(mode="json") if ref is not None else None,
+                "aviso_vtn": VTN_AVISO_PADRAO,
+                "aviso_legal": AVISO_LEGAL_CAMPO,
+            }
+        except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
+            raise _safe_tool_error(exc) from exc
+
+    @server.tool(
+        name="consultar_sisser_municipio",
+        title="Consultar Estatísticas Agregadas SISSER/PSR (MAPA)",
+        annotations=READ_ONLY_ANNOTATIONS,
+    )
+    def consultar_sisser_municipio(entrada: SisserConsultaInput) -> dict[str, Any]:
+        """Consulta offline séries agregadas anônimas do Seguro Rural (SISSER/PSR, CC-BY)
+        por código IBGE e cultura (Zero-PII: sem dados de segurado ou apólice).
+        """
+        try:
+            _reject_control_chars(entrada.cultura, "cultura")
+            manifest, series = get_sisser_municipio(entrada.code_muni, cultura=entrada.cultura)
+            return {
+                "status": manifest.status,
+                "gerado_em": manifest.gerado_em,
+                "fonte": manifest.fonte,
+                "total": len(series),
+                "series": [item.model_dump(mode="json") for item in series],
+                "aviso_legal": AVISO_LEGAL_CAMPO,
+            }
         except (ToolError, ValidationError, ValueError, KeyError, OSError, RuntimeError) as exc:
             raise _safe_tool_error(exc) from exc
 
@@ -1032,6 +1128,8 @@ __all__ = [
     "READ_ONLY_ANNOTATIONS",
     "CulturasZarcMunicipioInput",
     "MunicipioConsultaInput",
+    "SisserConsultaInput",
+    "VtnConsultaInput",
     "create_mcp_server",
     "run_stdio",
     "run_stdio_cli",
