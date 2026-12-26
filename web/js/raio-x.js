@@ -213,14 +213,44 @@ function selecionarTrilha(input, credito) {
  * Executa o diagnóstico completo Raio-X do Produtor Rural (5 módulos + alertas rankeados).
  */
 export function calcularRaioX(input, muni, paramsPayload, zarcShard = null, options = {}) {
-  assertNoRuralPii(
-    {
-      code_muni: input.code_muni,
-      cultura_principal: input.cultura_principal || "",
-      solo: input.solo || "",
-    },
-    "Entrada Raio-X bloqueada",
-  );
+  const numericFields = new Set([
+    "code_muni",
+    "area_total_ha",
+    "area_app_ha",
+    "area_reserva_legal_ha",
+    "area_utilizada_ha",
+    "receita_bruta_anual_brl",
+    "folha_salarial_anual_brl",
+    "renda_familiar_anual_brl",
+    "pct_venda_b2b_cooperativa",
+    "pct_receita_jan_fev",
+    "ano_referencia",
+    "cota_parte_parceria_pct",
+    "despesas_dedutiveis_anual_brl",
+    "saldo_devedor_rural_brl",
+    "taxa_contratual_anual_pct",
+    "area_pastagem_ha",
+    "cabecas_bovinas_equivalentes",
+    "vacas_adultas",
+    "bois_terminacao",
+    "potencia_irrigacao_cv",
+    "horas_irrigacao_dia",
+  ]);
+  const piiPayload = {};
+  if (input && typeof input === "object") {
+    for (const [key, val] of Object.entries(input)) {
+      if (
+        numericFields.has(key) &&
+        (typeof val === "number" ||
+          (typeof val === "string" && /^\s*\d+(?:[.,]\d+)?\s*$/.test(val)))
+      ) {
+        piiPayload[key] = "";
+      } else {
+        piiPayload[key] = val;
+      }
+    }
+  }
+  assertNoRuralPii(piiPayload, "Entrada Raio-X bloqueada");
 
   const params = selectParamsVersion(paramsPayload, options.versionOrDate || input.params_version || null);
   const perfilProdutor = input.perfil_produtor || "pf_produtor";
@@ -823,7 +853,7 @@ function buildV2Opportunities({
       severidade: sevC,
       titulo: titC,
       resumo: resumoC,
-      provisional: false,
+      provisional: Boolean(contratoRes.provisional),
     });
   }
 
@@ -857,7 +887,7 @@ function buildV2Opportunities({
       resumo: `Menor carga tributária estimada: '${melhor}' (diferença de ${rFormatBrl(econ)}/ano frente ao 2º colocado; não inclui custos contábeis/societários). Confirme com contador rural.`,
       economiaEstimadaBrl: econ,
       regimeSugerido: melhor,
-      provisional: false,
+      provisional: Boolean(pfPjRes.provisional),
     });
   } else if (rCmp(rbaRat, PF_VS_PJ_ALERTA_MIN_RBA_BRL) >= 0) {
     add({
@@ -865,7 +895,7 @@ function buildV2Opportunities({
       severidade: "info",
       titulo: "Avaliar comparativo PF vs. PJ Rural 2027",
       resumo: `RBA estimada de ${rFormatBrl(rbaRat)} justifica comparar PF Rural vs. PJ (Lucro Presumido e Real) considerando a transição CBS/IBS, LC nº 224/2025 e Lei nº 15.270/2025. Informe despesas dedutíveis ou acesse o módulo PF vs. PJ Rural.`,
-      provisional: false,
+      provisional: Boolean(params.reforma_rural?.provisional || params.pj_rural?.provisional),
     });
   }
 
@@ -954,7 +984,7 @@ function buildV2Opportunities({
         severidade: "alto",
         titulo: "Pecuária: risco de queda de GU no ITR",
         resumo: `Lotação estimada de ${fmtPctBr(pecRes.ua_por_ha)} UA/ha (${fmtPctBr(pecRes.lotacao_itr_cab_ha)} cab. ajust./ha) abaixo do índice referencial (${fmtPctBr(lot.indice_lotacao_minimo_cab_ha)} cab./ha). Excedente não aceito estimado: ${fmtPctBr(lot.excedente_pastagem_nao_aceita_ha)} ha.`,
-        provisional: false,
+        provisional: Boolean(pecRes.provisional),
       });
     } else {
       const statusDisp = lot.dispensado_indice_lotacao
@@ -965,7 +995,7 @@ function buildV2Opportunities({
         severidade: "info",
         titulo: "Pecuária: lotação zootécnica dentro da referência",
         resumo: `Lotação estimada de ${fmtPctBr(pecRes.ua_por_ha)} UA/ha em ${fmtPctBr(String(input.area_pastagem_ha))} ha de pastagem (${statusDisp}).`,
-        provisional: false,
+        provisional: Boolean(pecRes.provisional),
       });
     }
   }
@@ -993,7 +1023,7 @@ function buildV2Opportunities({
           severidade: "info",
           titulo: `Bônus PGPAF disponível para ${prodMatch} (${muni.uf})`,
           resumo: `A Portaria SAF/MDA vigente indica desconto de ${fmtPctBr(pgRes.pgpaf.bonus_pct_tabela)}% para ${prodMatch} em ${muni.uf} (teto custeio ${rFormatBrl(pgRes.pgpaf.teto_anual_brl)}/ano). Simule o abatimento real na parcela.`,
-          provisional: false,
+          provisional: Boolean(pgRes.provisional),
         });
       }
     }
@@ -1019,7 +1049,7 @@ function buildV2Opportunities({
       titulo: "Energia rural: economia estimada na irrigação (8h30/dia)",
       resumo: `Desconto de ${fmtPctBr(engRes.desconto_pct)}% (${engRes.regiao_nome}): economia estimada de ${rFormatBrl(engRes.economia_mensal_brl)}/mês (${rFormatBrl(engRes.economia_anual_brl)}/ano) pela REN ANEEL nº 1.000/2021 e Portaria MME nº 137/2026 (tarifa ilustrativa editável).`,
       economiaEstimadaBrl: engRes.economia_anual_brl,
-      provisional: false,
+      provisional: Boolean(engRes.provisional),
     });
   }
 

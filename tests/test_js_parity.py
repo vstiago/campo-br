@@ -1063,6 +1063,53 @@ def test_parity_raio_x_v2_legacy_and_full() -> None:
                 "pgpm-pgpaf",
                 "energia-irrigacao",
             } == set(py_by_mod)
+            assert py_by_mod["contratos-agrarios"].provisional is True
+            assert py_by_mod["pf-vs-pj-rural"].provisional is True
+            assert py_by_mod["pecuaria"].provisional is True
+
+    pii_script = r"""
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { calcularRaioX } from "./web/js/raio-x.js";
+const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+const muni = {
+  code_muni: 5107925, name: "Sorriso", uf: "MT", mf_ha: 80, bioma: "cerrado",
+  amazonia_legal: true, is_semiarido: false, centroid_lat: -12.6681, centroid_lon: -55.7229,
+  s2id_seca_count: 0, s2id_chuva_count: 0,
+};
+const base = { code_muni: 5107925, area_total_ha: "100", receita_bruta_anual_brl: "500000.00" };
+for (const extra of [
+  { cota_parte_proprietario_pct: "20" },
+  { receituario_agronomico: "x" },
+  { cpf: "12345678901" },
+]) {
+  assert.throws(() => calcularRaioX({ ...base, ...extra }, muni, params, null));
+}
+// Não deve dar falso positivo em RBA numérica com >= 11 dígitos inteiros
+const bigRba = calcularRaioX(
+  { ...base, receita_bruta_anual_brl: "10000000000.00", params_version: "2027-01" },
+  muni, params, null, { versionOrDate: "2027-01" },
+);
+assert.ok(
+  bigRba.modulos_complementares_v2.some(
+    (op) => op.modulo === "pf-vs-pj-rural" && op.provisional === true,
+  ),
+);
+"""
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    node = shutil.which("node")
+    assert node is not None
+    proc = subprocess.run(
+        [node, "--input-type=module", "-e", pii_script],
+        cwd=Path(__file__).resolve().parent.parent,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"stderr:\n{proc.stderr}\nstdout:\n{proc.stdout}"
 
 
 # ---------------------------------------------------------------------------

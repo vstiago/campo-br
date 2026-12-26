@@ -1101,7 +1101,7 @@ def _build_v2_opportunities(
             severidade=sev_c,
             titulo=tit_c,
             resumo=resumo_c,
-            provisional=False,
+            provisional=contrato_res.provisional,
         )
 
     # 2) PF vs. PJ Rural 2027 (opcional completo ou alerta educativo >= R$ 1M)
@@ -1146,7 +1146,7 @@ def _build_v2_opportunities(
             resumo=resumo_pj,
             economia_estimada_brl=econ,
             regime_sugerido=melhor,
-            provisional=False,
+            provisional=pf_pj_res.provisional,
         )
     elif payload.receita_bruta_anual_brl >= _PF_VS_PJ_ALERTA_MIN_RBA_BRL:
         _add(
@@ -1159,7 +1159,7 @@ def _build_v2_opportunities(
                 "CBS/IBS, LC nº 224/2025 e Lei nº 15.270/2025. Informe despesas dedutíveis "
                 "ou acesse o módulo PF vs. PJ Rural."
             ),
-            provisional=False,
+            provisional=bool(params.reforma_rural.provisional or params.pj_rural.provisional),
         )
 
     # 3) Renegociação MCR 2-6-4 / S2iD (opcional ou oportunidade climática municipal)
@@ -1270,7 +1270,7 @@ def _build_v2_opportunities(
             severidade=sev_pec,
             titulo=tit_pec,
             resumo=resumo_pec,
-            provisional=False,
+            provisional=pec_res.provisional,
         )
 
     # 5) Bônus PGPAF no PRONAF (quando elegível e cultura está no catálogo da UF)
@@ -1301,7 +1301,7 @@ def _build_v2_opportunities(
                         f"{muni.uf} (teto custeio {format_brl(pg_res.pgpaf.teto_anual_brl)}/ano). "
                         "Simule o abatimento real na parcela."
                     ),
-                    provisional=False,
+                    provisional=pg_res.provisional,
                 )
 
     # 6) Energia Elétrica / Irrigação (opcional)
@@ -1328,7 +1328,7 @@ def _build_v2_opportunities(
                 "e Portaria MME nº 137/2026 (tarifa ilustrativa editável)."
             ),
             economia_estimada_brl=eng_res.economia_anual_brl,
-            provisional=False,
+            provisional=eng_res.provisional,
         )
 
     return oportunidades, alertas_v2, links_v2
