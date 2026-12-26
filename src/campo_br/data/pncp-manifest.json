@@ -7,14 +7,6 @@
   ],
   "schema_version": "campo-br-pncp-v1",
   "shards": {
-    "BA": {
-      "count": 2,
-      "filename": "pncp-BA.json.gz",
-      "sha256": "7e39f180ff1b2b8785a20be6614f23cdff5c7e0d10bc91372e91a37bcef1e143",
-      "size_bytes": 749,
-      "uf": "BA",
-      "uncompressed_size_bytes": 1263
-    },
     "CE": {
       "count": 1,
       "filename": "pncp-CE.json.gz",
@@ -105,6 +97,6 @@
     }
   },
   "status": "ok",
-  "total_editais": 37,
-  "ufs_count": 12
+  "total_editais": 35,
+  "ufs_count": 11
 }

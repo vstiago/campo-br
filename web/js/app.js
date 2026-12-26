@@ -1749,11 +1749,11 @@ function buildPanelComprasPublicas() {
       ]),
       el("div", { className: "field" }, [
         el("label", { for: "pp-recurso", text: "Recurso federal FNDE anual da entidade (R$)" }),
-        el("input", { id: "pp-recurso", name: "recurso_federal_entidade_anual", type: "text", value: "200000,00" }),
+        el("input", { id: "pp-recurso", name: "recurso_federal_entidade_anual", type: "text", inputmode: "decimal", value: "200000,00" }),
       ]),
       el("div", { className: "field" }, [
         el("label", { for: "pp-preco", text: "Preço convencional de referência (R$/kg)" }),
-        el("input", { id: "pp-preco", name: "preco_convencional_kg", type: "text", value: "10,00" }),
+        el("input", { id: "pp-preco", name: "preco_convencional_kg", type: "text", inputmode: "decimal", value: "10,00" }),
       ]),
       el("div", { className: "field" }, [
         el("label", { for: "pp-uf", text: "UF para consulta PNCP rural" }),
@@ -1855,7 +1855,7 @@ function buildPanelComprasPublicas() {
                         text: `— ${ed.val ? rFormatBrl(ed.val) : "valor não informado"} · encerra ${formatDateBr(String(ed.fim || "").slice(0, 10))}: ${ed.obj} `,
                       }),
                       ...(String(ed.url || "").startsWith("https://")
-                        ? [el("a", { href: ed.url, text: "Ver no PNCP" })]
+                        ? [el("a", { href: ed.url, rel: "noopener noreferrer", text: "Ver no PNCP" })]
                         : []),
                     ]),
                   ),

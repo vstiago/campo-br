@@ -20,7 +20,9 @@ import gzip
 import hashlib
 import io
 import json
+import os
 import re
+import stat
 import sys
 import unicodedata
 import urllib.error
@@ -157,6 +159,56 @@ def _parse_decimal_br_or_en(raw: str | None) -> Decimal:
 
 def _q2(value: Decimal) -> Decimal:
     return value.quantize(_CENTAVOS, rounding=ROUND_HALF_UP)
+
+
+def _read_bytes_nofollow(path: Path, max_bytes: int = MAX_DOWNLOAD_BYTES) -> bytes:
+    if path.is_symlink():
+        raise ValueError(f"Symlink recusado por segurança: '{path}'.")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(str(path), flags)
+    except OSError as exc:
+        raise ValueError(f"Falha ao abrir arquivo com O_NOFOLLOW '{path}': {exc}") from exc
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise ValueError(f"Destino não é arquivo regular: '{path}'.")
+        if st.st_size > max_bytes:
+            raise ValueError(f"Arquivo excede limite seguro ({max_bytes} bytes): '{path}'.")
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise ValueError(f"Leitura excedeu limite seguro ({max_bytes} bytes): '{path}'.")
+            chunks.append(chunk)
+        return b"".join(chunks)
+    finally:
+        os.close(fd)
+
+
+def _write_bytes_nofollow(path: Path, data: bytes) -> None:
+    if path.is_symlink():
+        raise ValueError(f"Symlink recusado para escrita por segurança: '{path}'.")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(str(path), flags, 0o644)
+    except OSError as exc:
+        raise ValueError(f"Falha ao gravar arquivo com O_NOFOLLOW '{path}': {exc}") from exc
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise ValueError(f"Destino de escrita não é arquivo regular: '{path}'.")
+        view = memoryview(data)
+        written = 0
+        while written < len(view):
+            written += os.write(fd, view[written:])
+    finally:
+        os.close(fd)
 
 
 def _build_muni_lookups() -> tuple[dict[str, tuple[str, str]], dict[tuple[str, str], str]]:
@@ -346,18 +398,24 @@ def write_sisser_artifacts(
     sha256 = hashlib.sha256(compressed).hexdigest().lower()
 
     web_out_dir.mkdir(parents=True, exist_ok=True)
-    (web_out_dir / SISSER_FILENAME).write_bytes(compressed)
+    web_root = web_out_dir.resolve()
+    web_data_path = web_out_dir / SISSER_FILENAME
+    if not web_data_path.resolve().is_relative_to(web_root):
+        raise ValueError(f"Caminho SISSER inválido: '{web_data_path}'.")
+    _write_bytes_nofollow(web_data_path, compressed)
 
     embedded_in_wheel = False
     if pkg_data_dir is not None:
         pkg_data_dir.mkdir(parents=True, exist_ok=True)
+        pkg_root = pkg_data_dir.resolve()
+        pkg_data_path = pkg_data_dir / SISSER_FILENAME
+        if not pkg_data_path.resolve().is_relative_to(pkg_root):
+            raise ValueError(f"Caminho SISSER de pacote inválido: '{pkg_data_path}'.")
         if len(compressed) <= MAX_WHEEL_DATA_BYTES:
-            (pkg_data_dir / SISSER_FILENAME).write_bytes(compressed)
+            _write_bytes_nofollow(pkg_data_path, compressed)
             embedded_in_wheel = True
-        else:
-            existing = pkg_data_dir / SISSER_FILENAME
-            if existing.exists():
-                existing.unlink()
+        elif pkg_data_path.exists() and not pkg_data_path.is_symlink():
+            pkg_data_path.unlink()
 
     series_count = sum(len(rows) for rows in sorted_resumo.values())
     manifest: dict[str, Any] = {
@@ -379,10 +437,12 @@ def write_sisser_artifacts(
             "de apólice são descartados imediatamente na leitura do CSV."
         ],
     }
-    manifest_text = json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
-    (web_out_dir / SISSER_MANIFEST_FILENAME).write_text(manifest_text, encoding="utf-8")
+    manifest_bytes = (
+        json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    ).encode("utf-8")
+    _write_bytes_nofollow(web_out_dir / SISSER_MANIFEST_FILENAME, manifest_bytes)
     if pkg_data_dir is not None:
-        (pkg_data_dir / SISSER_MANIFEST_FILENAME).write_text(manifest_text, encoding="utf-8")
+        _write_bytes_nofollow(pkg_data_dir / SISSER_MANIFEST_FILENAME, manifest_bytes)
     return manifest
 
 
@@ -407,7 +467,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         if args.csv is not None:
-            raw_bytes = args.csv.read_bytes()
+            raw_bytes = _read_bytes_nofollow(args.csv)
             try:
                 text = raw_bytes.decode("utf-8-sig")
             except UnicodeDecodeError:

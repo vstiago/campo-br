@@ -19,7 +19,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any, cast
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from campo_br.models._base import StrictOutputModel, UfBrasil
 
@@ -100,6 +100,21 @@ class PncpManifest(StrictOutputModel):
     shards: dict[str, PncpShardEntry] = Field(default_factory=dict)
     notas: tuple[str, ...] = ()
 
+    @model_validator(mode="after")
+    def _validate_shard_entries(self) -> PncpManifest:
+        for key, entry in self.shards.items():
+            if key != entry.uf:
+                raise ValueError(
+                    f"Chave UF divergente no manifesto PNCP: chave={key!r}, entry.uf={entry.uf!r}."
+                )
+            expected_name = f"pncp-{key}.json.gz"
+            if entry.filename != expected_name:
+                raise ValueError(
+                    f"Nome de arquivo divergente no manifesto PNCP para {key}: "
+                    f"esperado {expected_name!r}, obtido {entry.filename!r}."
+                )
+        return self
+
 
 class PncpNotice(StrictOutputModel):
     """Edital público institucional anonimizado para compras rurais (PNAE/PAA)."""
@@ -174,7 +189,7 @@ def get_pncp_manifest(*, local_dir: Path | None = None) -> PncpManifest:
     resolved = _resolve_local_dir(local_dir)
     if resolved is not None:
         manifest_path = resolved / PNCP_MANIFEST_FILENAME
-        if manifest_path.exists():
+        if manifest_path.exists() or manifest_path.is_symlink():
             raw = _read_regular_file_nofollow(manifest_path, 1024 * 1024).decode("utf-8")
             return PncpManifest.model_validate_json(raw)
     raw = files("campo_br.data").joinpath(PNCP_MANIFEST_FILENAME).read_text(encoding="utf-8")
@@ -210,7 +225,7 @@ def _verify_and_gunzip(
 def query_pncp_rural(
     uf: str,
     *,
-    codigo_ibge: str | None = None,
+    codigo_ibge: str | int | None = None,
     local_dir: Path | None = None,
 ) -> tuple[PncpManifest, list[PncpNotice]]:
     """Retorna manifesto e editais rurais offline para a UF (e opcional município IBGE)."""
@@ -237,8 +252,17 @@ def query_pncp_rural(
         label=entry.filename,
     )
     items_raw = payload.get("items", [])
+    if not isinstance(items_raw, list):
+        raise ValueError(f"Lista 'items' inválida no shard PNCP {uf_code}.")
     notices: list[PncpNotice] = []
-    ibge_filter = codigo_ibge.strip() if codigo_ibge else None
+    ibge_filter: str | None = None
+    if codigo_ibge is not None:
+        if isinstance(codigo_ibge, bool):
+            raise ValueError("Código IBGE inválido: booleano não permitido.")
+        cleaned_ibge = str(codigo_ibge).strip()
+        if not (cleaned_ibge.isascii() and cleaned_ibge.isdigit() and len(cleaned_ibge) == 7):
+            raise ValueError(f"Código IBGE inválido: {codigo_ibge!r}. Informe 7 dígitos ASCII.")
+        ibge_filter = cleaned_ibge
     for row in items_raw:
         notice = PncpNotice.model_validate(row)
         if ibge_filter is not None and notice.codigo_ibge != ibge_filter:

@@ -17,7 +17,9 @@ import argparse
 import gzip
 import hashlib
 import json
+import os
 import re
+import stat
 import sys
 import time
 import unicodedata
@@ -25,7 +27,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -84,7 +86,6 @@ _RURAL_KEYWORDS_RE = re.compile(
     r"\b("
     r"generos?\s+alimenticios?|"
     r"agricultura\s+familiar|"
-    r"chamada\s+publica|"
     r"pnae|paa|"
     r"merenda\s+escolar|"
     r"alimentacao\s+escolar|"
@@ -95,6 +96,17 @@ _RURAL_KEYWORDS_RE = re.compile(
     r"agricultores?\s+familiares?|"
     r"cesta\s+de\s+alimentos|"
     r"polpa\s+de\s+frutas?|verduras?|legumes?|tuberculos?"
+    r")\b"
+)
+
+_EXCLUSION_KEYWORDS_RE = re.compile(
+    r"\b("
+    r"funerari\w*|translado|sepultamento|urna\w*\s+funerari\w*|"
+    r"obras?|asfalt\w*|pavimentac\w*|"
+    r"veicul\w*|combustiv\w*|"
+    r"terceirizacao\s+de\s+preparo|"
+    r"manuseio\s+e\s+distribuicao|"
+    r"preparo\s+em\s+todas\s+as\s+fases"
     r")\b"
 )
 
@@ -182,11 +194,61 @@ def _parse_decimal_str(raw: Any) -> Decimal | None:
         return None
     try:
         dec = Decimal(str(raw).strip())
+        if not dec.is_finite() or dec <= Decimal("0"):
+            return None
+        return dec.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     except InvalidOperation:
         return None
-    if not dec.is_finite() or dec <= Decimal("0"):
-        return None
-    return dec.quantize(Decimal("0.01"))
+
+
+def _read_bytes_nofollow(path: Path, max_bytes: int = MAX_DOWNLOAD_BYTES) -> bytes:
+    if path.is_symlink():
+        raise ValueError(f"Symlink recusado por segurança: '{path}'.")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(str(path), flags)
+    except OSError as exc:
+        raise ValueError(f"Falha ao abrir arquivo com O_NOFOLLOW '{path}': {exc}") from exc
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise ValueError(f"Destino não é arquivo regular: '{path}'.")
+        if st.st_size > max_bytes:
+            raise ValueError(f"Arquivo excede limite seguro ({max_bytes} bytes): '{path}'.")
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise ValueError(f"Leitura excedeu limite seguro ({max_bytes} bytes): '{path}'.")
+            chunks.append(chunk)
+        return b"".join(chunks)
+    finally:
+        os.close(fd)
+
+
+def _write_bytes_nofollow(path: Path, data: bytes) -> None:
+    if path.is_symlink():
+        raise ValueError(f"Symlink recusado para escrita por segurança: '{path}'.")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(str(path), flags, 0o644)
+    except OSError as exc:
+        raise ValueError(f"Falha ao gravar arquivo com O_NOFOLLOW '{path}': {exc}") from exc
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise ValueError(f"Destino de escrita não é arquivo regular: '{path}'.")
+        view = memoryview(data)
+        written = 0
+        while written < len(view):
+            written += os.write(fd, view[written:])
+    finally:
+        os.close(fd)
 
 
 def _validate_official_url(url: str) -> str:
@@ -234,7 +296,9 @@ def classify_rural_notice(
 
     objeto_raw = str(raw.get("objetoCompra") or "").strip()
     norm_obj = _normalize_text(objeto_raw)
-    if require_keyword_match and not _RURAL_KEYWORDS_RE.search(norm_obj):
+    if require_keyword_match and (
+        not _RURAL_KEYWORDS_RE.search(norm_obj) or _EXCLUSION_KEYWORDS_RE.search(norm_obj)
+    ):
         return None
 
     fim_dt = _parse_iso_dt(raw.get("dataEncerramentoProposta"))
@@ -486,18 +550,24 @@ def write_pncp_snapshot(
 ) -> dict[str, Any]:
     """Grava shards ``pncp-UF.json.gz`` e manifesto com SHA-256."""
     web_out_dir.mkdir(parents=True, exist_ok=True)
+    out_root = web_out_dir.resolve()
     for stale in web_out_dir.glob("pncp-*.json.gz"):
         uf_part = stale.name.removeprefix("pncp-").removesuffix(".json.gz")
-        if uf_part in VALID_UFS and uf_part not in by_uf:
+        if uf_part in VALID_UFS and uf_part not in by_uf and not stale.is_symlink():
             stale.unlink()
 
     shards: dict[str, dict[str, Any]] = {}
     total_editais = 0
     for uf in sorted(by_uf):
+        if uf not in VALID_UFS:
+            raise ValueError(f"UF inválida rejeitada em write_pncp_snapshot: {uf!r}.")
         rows = by_uf[uf]
         if not rows:
             continue
         filename = f"pncp-{uf}.json.gz"
+        target_path = web_out_dir / filename
+        if target_path.is_symlink() or not target_path.resolve().is_relative_to(out_root):
+            raise ValueError(f"Caminho de shard PNCP inválido/inseguro: '{target_path}'.")
         raw_obj = {
             "schema_version": PNCP_SCHEMA_VERSION,
             "uf": uf,
@@ -510,7 +580,7 @@ def write_pncp_snapshot(
             "utf-8"
         )
         compressed = _gzip_deterministic(uncompressed)
-        (web_out_dir / filename).write_bytes(compressed)
+        _write_bytes_nofollow(target_path, compressed)
         shards[uf] = {
             "uf": uf,
             "filename": filename,
@@ -535,11 +605,12 @@ def write_pncp_snapshot(
             "sem e-mail, sem telefone e sem nome de servidor público."
         ],
     }
-    manifest_text = json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
-    (web_out_dir / "pncp-manifest.json").write_text(manifest_text, encoding="utf-8")
+    manifest_bytes = (
+        json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    ).encode("utf-8")
+    _write_bytes_nofollow(web_out_dir / "pncp-manifest.json", manifest_bytes)
     if pkg_manifest_path is not None:
-        pkg_manifest_path.parent.mkdir(parents=True, exist_ok=True)
-        pkg_manifest_path.write_text(manifest_text, encoding="utf-8")
+        _write_bytes_nofollow(pkg_manifest_path, manifest_bytes)
     return manifest
 
 
@@ -565,7 +636,7 @@ def main(argv: list[str] | None = None) -> int:
     gerado_em = now_utc.astimezone(BRT_TZ).isoformat(timespec="seconds")
 
     if args.input_json is not None:
-        raw_payload = json.loads(args.input_json.read_text(encoding="utf-8"))
+        raw_payload = json.loads(_read_bytes_nofollow(args.input_json).decode("utf-8"))
         items = (
             raw_payload.get("data", raw_payload) if isinstance(raw_payload, dict) else raw_payload
         )

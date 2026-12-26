@@ -4,19 +4,31 @@ from __future__ import annotations
 
 import gzip
 import json
+import shutil
+import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 from scripts.etl_pncp_rural import (
+    _EXCLUSION_KEYWORDS_RE,
     classify_rural_notice,
     sanitize_text_pii,
     write_pncp_snapshot,
 )
-from scripts.etl_sisser import aggregate_sisser_csv, write_sisser_artifacts
-from scripts.etl_vtn import parse_vtn_text, write_vtn_artifacts
+from scripts.etl_pncp_rural import _read_bytes_nofollow as pncp_read_nofollow
+from scripts.etl_sisser import _read_bytes_nofollow as sisser_read_nofollow
+from scripts.etl_sisser import (
+    aggregate_sisser_csv,
+    write_sisser_artifacts,
+)
+from scripts.etl_vtn import _read_bytes_nofollow as vtn_read_nofollow
+from scripts.etl_vtn import (
+    parse_vtn_text,
+    write_vtn_artifacts,
+)
 
-from campo_br.catalog.pncp import get_pncp_manifest, query_pncp_rural
+from campo_br.catalog.pncp import PncpManifest, get_pncp_manifest, query_pncp_rural
 from campo_br.catalog.sisser import get_sisser_municipio
 from campo_br.catalog.vtn import get_vtn_municipio
 from campo_br.core.zero_pii import detect_pii_in_string
@@ -96,26 +108,79 @@ def test_etl_pncp_rural_filtra_e_sanitiza_pii(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="SHA-256"):
         query_pncp_rural("MG", local_dir=out_dir)
 
-    # Symlink deve ser recusado via O_NOFOLLOW
-    sym_dir = tmp_path / "pncp_sym"
-    sym_dir.mkdir()
-    real_man = out_dir / "pncp-manifest.json"
-    (sym_dir / "pncp-manifest.json").symlink_to(real_man)
+    # Regressão: chamada pública isolada (funerária) e terceirização de preparo devem ser rejeitadas
+    raw_funerario = {
+        **raw_ok,
+        "objetoCompra": (
+            "EDITAL DE CHAMADA PÚBLICA - CREDENCIAMENTO DE EMPRESA PARA PRESTAÇÃO DE "
+            "SERVIÇOS FUNERÁRIOS COM FORNECIMENTO DE KIT FUNERÁRIO E TRANSLADO"
+        ),
+    }
+    raw_terceirizacao = {
+        **raw_ok,
+        "objetoCompra": (
+            "Contratação de empresa para fornecimento de alimentação escolar, responsável "
+            "pelo preparo em todas as fases, manuseio e distribuição"
+        ),
+    }
+    assert classify_rural_notice(raw_funerario, now) is None
+    assert classify_rural_notice(raw_terceirizacao, now) is None
+
+    # Symlink quebrado (dangling symlink) deve ser recusado via O_NOFOLLOW
+    dangling_dir = tmp_path / "pncp_dangling"
+    dangling_dir.mkdir()
+    (dangling_dir / "pncp-manifest.json").symlink_to(tmp_path / "nao_existe.json")
     with pytest.raises(ValueError, match="Acesso seguro recusado"):
-        get_pncp_manifest(local_dir=sym_dir)
+        get_pncp_manifest(local_dir=dangling_dir)
+
+    # Path traversal / UF inválida deve falhar em write_pncp_snapshot
+    with pytest.raises(ValueError, match="UF inválida"):
+        write_pncp_snapshot(
+            out_dir,
+            None,
+            {"../evil": [notice]},
+            gerado_em="2026-12-25T12:00:00-03:00",
+            status="ok",
+        )
+
+    # Rejeição de symlink na leitura CLI dos 3 ETLs
+    real_man = out_dir / "pncp-manifest.json"
+    sym_input = tmp_path / "sym_input.txt"
+    sym_input.symlink_to(real_man)
+    for reader in (pncp_read_nofollow, vtn_read_nofollow, sisser_read_nofollow):
+        with pytest.raises(ValueError, match="Symlink recusado"):
+            reader(sym_input)
+
+    # PncpManifest valida consistência entre chave UF e entry.uf/filename
+    bad_man = json.loads(real_man.read_text(encoding="utf-8"))
+    bad_man["shards"]["SP"] = bad_man["shards"].pop("MG")
+    with pytest.raises(ValueError, match="Chave UF divergente"):
+        PncpManifest.model_validate(bad_man)
 
 
 def test_real_pncp_snapshot_on_disk_has_no_pii() -> None:
     pncp_dir = ROOT / "web" / "data" / "pncp"
     manifest = get_pncp_manifest(local_dir=pncp_dir)
+    assert manifest.total_editais == 35
+    assert manifest.ufs_count == 11
+    seen_ids: set[str] = set()
     for uf, entry in manifest.shards.items():
         _, notices = query_pncp_rural(uf, local_dir=pncp_dir)
         assert len(notices) == entry.count
         for n in notices:
+            seen_ids.add(n.id)
             assert n.url.startswith("https://pncp.gov.br/")
             assert "joao@" not in n.obj
+            assert _EXCLUSION_KEYWORDS_RE.search(n.obj.lower()) is None
             assert detect_pii_in_string(n.obj) is None
             assert detect_pii_in_string(n.org) is None
+    assert "BA-2024-000158" not in seen_ids
+    assert "BA-2026-000113" not in seen_ids
+    # Rejeita codigo_ibge inválido / bool em query_pncp_rural
+    with pytest.raises(ValueError, match="booleano"):
+        query_pncp_rural("MG", codigo_ibge=True, local_dir=pncp_dir)
+    with pytest.raises(ValueError, match="7 dígitos"):
+        query_pncp_rural("MG", codigo_ibge="123", local_dir=pncp_dir)
 
 
 def test_etl_vtn_parser_e_loader_sha256_symlink(tmp_path: Path) -> None:
@@ -227,6 +292,17 @@ def test_etl_sisser_descarta_pii_e_agrega_decimal_exato(tmp_path: Path) -> None:
     assert fake_cpf not in gz_text
     assert fake_nome not in gz_text
 
+    # Symlink deve ser recusado via O_NOFOLLOW em sisser
+    sym_dir = tmp_path / "sisser_sym"
+    sym_dir.mkdir()
+    (sym_dir / "sisser-manifest.json").write_text(
+        (sisser_dir / "sisser-manifest.json").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    (sym_dir / "sisser-resumo.json.gz").symlink_to(sisser_dir / "sisser-resumo.json.gz")
+    with pytest.raises(ValueError, match="Acesso seguro recusado"):
+        get_sisser_municipio("5107925", local_dir=sym_dir)
+
     # Rejeita SHA-256 inválido
     gz = sisser_dir / "sisser-resumo.json.gz"
     raw = bytearray(gz.read_bytes())
@@ -241,3 +317,76 @@ def test_sanitize_text_pii_helper() -> None:
     assert "98888-7777" not in cleaned
     assert "a@b.com" not in cleaned
     assert "12.345.678/0001-95" not in cleaned
+
+
+def test_vtn_contextual_year_ignores_unrelated_number() -> None:
+    text = "Protocolo 2099 sem relação.\nTabela VTN — Exercício 2026\n"
+    _, year, _ = parse_vtn_text(text)
+    assert year == 2026
+
+
+def test_js_catalog_retries_network_no_store_on_corrupted_cache() -> None:
+    node = shutil.which("node")
+    assert node is not None
+    pncp_dir = ROOT / "web" / "data" / "pncp"
+    man = json.loads((pncp_dir / "pncp-manifest.json").read_text(encoding="utf-8"))
+    mg_bytes = (pncp_dir / "pncp-MG.json.gz").read_bytes()
+    js_code = """
+    import fs from "node:fs";
+    import { loadPncpShardForUf, PNCP_CACHE_NAME } from "./web/js/catalogs.js";
+
+    const { manifest, validBytes } = JSON.parse(fs.readFileSync(0, "utf8"));
+    const goodArr = new Uint8Array(validBytes);
+    const badArr = new Uint8Array(goodArr);
+    badArr[badArr.length - 1] ^= 0xff;
+
+    let cachePutCount = 0;
+    const fetchCalls = [];
+    const store = new Map();
+
+    globalThis.caches = {
+      async open(name) {
+        return {
+          async match(url) {
+            if (name === PNCP_CACHE_NAME && url.endsWith("pncp-MG.json.gz")) {
+              return new Response(store.get(url) ?? badArr, { status: 200 });
+            }
+            return undefined;
+          },
+          async put(url, resp) {
+            cachePutCount += 1;
+            store.set(url, new Uint8Array(await resp.arrayBuffer()));
+          },
+        };
+      },
+    };
+
+    globalThis.fetch = async (url, init) => {
+      const u = String(url);
+      fetchCalls.push({ url: u, cache: init?.cache ?? null });
+      if (u.endsWith("pncp-manifest.json")) {
+        return new Response(JSON.stringify(manifest), { status: 200 });
+      }
+      if (u.endsWith("pncp-MG.json.gz")) {
+        return new Response(goodArr, { status: 200 });
+      }
+      return new Response("", { status: 404 });
+    };
+
+    const res = await loadPncpShardForUf("MG");
+    console.log(JSON.stringify({ count: res.editais.length, fetchCalls, cachePutCount }));
+    """
+    proc = subprocess.run(
+        [node, "--input-type=module", "-e", js_code],
+        input=json.dumps({"manifest": man, "validBytes": list(mg_bytes)}),
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=ROOT,
+    )
+    out = json.loads(proc.stdout)
+    assert out["count"] == man["shards"]["MG"]["count"]
+    assert out["cachePutCount"] == 1
+    mg_calls = [c for c in out["fetchCalls"] if c["url"].endswith("pncp-MG.json.gz")]
+    assert len(mg_calls) == 1
+    assert mg_calls[0]["cache"] == "no-store"

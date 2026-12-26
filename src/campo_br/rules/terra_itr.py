@@ -466,7 +466,7 @@ def calcular_terra_itr(
     referencia_vtn_rfb: ReferenciaVtnRfb | None = None
     try:
         referencia_vtn_rfb = get_vtn_municipio(payload.code_muni, local_dir=vtn_local_dir)
-    except (FileNotFoundError, ValueError, OSError):
+    except FileNotFoundError:
         referencia_vtn_rfb = None
     if referencia_vtn_rfb is not None:
         alertas.append(VTN_AVISO_PADRAO)

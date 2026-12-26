@@ -37,7 +37,8 @@ def _fmt_pct_br(value: Decimal) -> str:
     return text.replace(".", ",")
 
 
-def _build_checklist_documental() -> list[str]:
+def _build_checklist_documental(acrescimo_org_pct: Decimal) -> list[str]:
+    acrescimo_txt = _fmt_pct_br(acrescimo_org_pct)
     return [
         "Cadastro Nacional da Agricultura Familiar (CAF) ativa ou DAP válida (emitida via "
         "EMATER/ATER ou entidade habilitada — nunca informe o número neste aplicativo).",
@@ -47,8 +48,8 @@ def _build_checklist_documental() -> list[str]:
         "(Lei nº 15.226/2025), mantendo boas práticas de higiene e rastreabilidade.",
         "Para produtos processados ou de origem animal/bebidas, apresentar o registro sanitário "
         "aplicável (SIM, SIE, SIF ou SISBI) exigido no edital.",
-        "Para produção orgânica ou agroecológica (acréscimo de até +30%), manter certificação "
-        "oficial ou controle social em Organização de Controle Social (OCS).",
+        f"Para produção orgânica ou agroecológica (acréscimo de até +{acrescimo_txt}%), manter "
+        "certificação oficial ou controle social em Organização de Controle Social (OCS).",
         "Declaração de que os gêneros alimentícios são produzidos pelo próprio agricultor ou "
         "pelo grupo/organização fornecedora.",
     ]
@@ -212,7 +213,7 @@ def simular_pnae_paa(
         preco_max_referencial_kg_brl=preco_max_kg,
         paa_teto_cds_individual_anual_brl=paa_teto_cds,
         cross_link_direitos_br=CROSS_LINK_DIREITOS_BR_PAA,
-        checklist_documental=_build_checklist_documental(),
+        checklist_documental=_build_checklist_documental(p.pnae_acrescimo_organicos_max_pct),
         pncp_status=manifest.status,
         pncp_gerado_em=manifest.gerado_em,
         pncp_status_mensagem=pncp_msg,

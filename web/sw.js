@@ -1,10 +1,22 @@
 importScripts("./vendor/ecobr/sw-runtime.js");
 
-const CACHE_NAME = "campo-br-v0.1.1-4";
+const CACHE_NAME = "campo-br-v0.1.1-5";
 const ZARC_CACHE_NAME = "campo-br-zarc-runtime";
 const PNCP_CACHE_NAME = "campo-br-pncp-runtime";
 const VTN_CACHE_NAME = "campo-br-vtn-runtime";
 const SISSER_CACHE_NAME = "campo-br-sisser-runtime";
+
+const VALID_UFS = [
+  "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT",
+  "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO",
+];
+
+// Impede o SW de gravar shards PNCP/VTN/SISSER antes da verificação SHA-256 em catalogs.js.
+const VERIFIED_DATA_BYPASS_PATHS = [
+  ...VALID_UFS.map((uf) => `./data/pncp/pncp-${uf}.json.gz`),
+  "./data/vtn/vtn-referencia.json.gz",
+  "./data/sisser/sisser-resumo.json.gz",
+];
 
 const PRECACHE_URLS = [
   "./",
@@ -60,29 +72,13 @@ function isZarcShardRequest(pathname) {
   return pathname.includes("/data/zarc/zarc-") && pathname.endsWith(".json.gz");
 }
 
-function isPncpShardRequest(pathname) {
-  return pathname.includes("/data/pncp/pncp-") && pathname.endsWith(".json.gz");
-}
-
-function isVtnShardRequest(pathname) {
-  return pathname.endsWith("/data/vtn/vtn-referencia.json.gz");
-}
-
-function isSisserShardRequest(pathname) {
-  return pathname.endsWith("/data/sisser/sisser-resumo.json.gz");
-}
-
 self.EcoBrSw.registerServiceWorker(self, {
   cachePrefix: "campo-br-",
   cacheName: CACHE_NAME,
   extraKeepCaches: [ZARC_CACHE_NAME, PNCP_CACHE_NAME, VTN_CACHE_NAME, SISSER_CACHE_NAME],
+  bypassPathPrefixes: VERIFIED_DATA_BYPASS_PATHS,
   precacheUrls: PRECACHE_URLS,
-  runtimeCaches: [
-    { cacheName: ZARC_CACHE_NAME, match: isZarcShardRequest },
-    { cacheName: PNCP_CACHE_NAME, match: isPncpShardRequest },
-    { cacheName: VTN_CACHE_NAME, match: isVtnShardRequest },
-    { cacheName: SISSER_CACHE_NAME, match: isSisserShardRequest },
-  ],
+  runtimeCaches: [{ cacheName: ZARC_CACHE_NAME, match: isZarcShardRequest }],
   offlineRedirectSingleSlug: true,
   networkFirstMatcher: (url) => {
     const p = url.pathname;

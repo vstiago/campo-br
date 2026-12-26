@@ -119,8 +119,8 @@ async function writeVerifiedCacheBytes(url, cacheName, rawBytes) {
   }
 }
 
-async function fetchBytes(url) {
-  const resp = await fetch(url);
+async function fetchBytes(url, fetchInit = undefined) {
+  const resp = fetchInit ? await fetch(url, fetchInit) : await fetch(url);
   if (!resp.ok) {
     throw new Error(`Falha ao baixar ${url} (HTTP ${resp.status}).`);
   }
@@ -131,6 +131,26 @@ async function fetchBytesWithOptionalCache(url, cacheName = null) {
   const cached = await readCachedBytes(url, cacheName);
   if (cached) return { buf: cached, fromCache: true };
   return { buf: await fetchBytes(url), fromCache: false };
+}
+
+async function fetchVerifyAndCacheGz(url, cacheName, verifyOpts, validator = null) {
+  const { buf, fromCache } = await fetchBytesWithOptionalCache(url, cacheName);
+  try {
+    const parsed = await verifyAndGunzipJson(buf, verifyOpts);
+    if (validator) validator(parsed);
+    if (!fromCache) {
+      await writeVerifiedCacheBytes(url, cacheName, buf);
+    }
+    return parsed;
+  } catch (err) {
+    if (!fromCache) throw err;
+    // Cache local corrompido/obsoleto: refaz 1 fetch na rede sem cache HTTP e revalida antes de gravar.
+    const freshBuf = await fetchBytes(url, { cache: "no-store" });
+    const parsed = await verifyAndGunzipJson(freshBuf, verifyOpts);
+    if (validator) validator(parsed);
+    await writeVerifiedCacheBytes(url, cacheName, freshBuf);
+    return parsed;
+  }
 }
 
 export async function loadParamsPayload() {
@@ -392,18 +412,20 @@ export async function loadPncpShardForUf(uf) {
     throw new Error(`Nome de shard PNCP inválido no manifesto: '${entry.filename}'.`);
   }
   const url = resolveDataUrl(`data/pncp/${entry.filename}`);
-  const { buf: gzBuf, fromCache } = await fetchBytesWithOptionalCache(url, PNCP_CACHE_NAME);
-  const shard = await verifyAndGunzipJson(gzBuf, {
-    expectedSha256: entry.sha256,
-    expectedSizeBytes: entry.size_bytes,
-    label: entry.filename,
-  });
-  if (shard.uf !== code) {
-    throw new Error(`Metadados divergentes no shard PNCP ${code}.`);
-  }
-  if (!fromCache) {
-    await writeVerifiedCacheBytes(url, PNCP_CACHE_NAME, gzBuf);
-  }
+  const shard = await fetchVerifyAndCacheGz(
+    url,
+    PNCP_CACHE_NAME,
+    {
+      expectedSha256: entry.sha256,
+      expectedSizeBytes: entry.size_bytes,
+      label: entry.filename,
+    },
+    (parsed) => {
+      if (parsed.uf !== code) {
+        throw new Error(`Metadados divergentes no shard PNCP ${code}.`);
+      }
+    },
+  );
   memCache.pncpShards.set(code, shard);
   return { manifest, editais: shard.items || [], total_uf: Number(entry.count || 0) };
 }
@@ -426,15 +448,11 @@ export async function loadVtnReferencia() {
     throw new Error(`Nome de arquivo VTN inválido: '${manifest.filename}'.`);
   }
   const url = resolveDataUrl(`data/vtn/${manifest.filename}`);
-  const { buf: gzBuf, fromCache } = await fetchBytesWithOptionalCache(url, VTN_CACHE_NAME);
-  const payload = await verifyAndGunzipJson(gzBuf, {
+  const payload = await fetchVerifyAndCacheGz(url, VTN_CACHE_NAME, {
     expectedSha256: manifest.sha256,
     expectedSizeBytes: manifest.size_bytes,
     label: manifest.filename,
   });
-  if (!fromCache) {
-    await writeVerifiedCacheBytes(url, VTN_CACHE_NAME, gzBuf);
-  }
   memCache.vtnData = payload;
   return { manifest, data: payload };
 }
@@ -457,15 +475,11 @@ export async function loadSisserResumo() {
     throw new Error(`Nome de arquivo SISSER inválido: '${manifest.filename}'.`);
   }
   const url = resolveDataUrl(`data/sisser/${manifest.filename}`);
-  const { buf: gzBuf, fromCache } = await fetchBytesWithOptionalCache(url, SISSER_CACHE_NAME);
-  const payload = await verifyAndGunzipJson(gzBuf, {
+  const payload = await fetchVerifyAndCacheGz(url, SISSER_CACHE_NAME, {
     expectedSha256: manifest.sha256,
     expectedSizeBytes: manifest.size_bytes,
     label: manifest.filename,
   });
-  if (!fromCache) {
-    await writeVerifiedCacheBytes(url, SISSER_CACHE_NAME, gzBuf);
-  }
   memCache.sisserData = payload;
   return { manifest, data: payload };
 }

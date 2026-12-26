@@ -22,14 +22,16 @@ import argparse
 import gzip
 import hashlib
 import json
+import os
 import re
+import stat
 import sys
 import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -67,7 +69,10 @@ _MONEY_TOKEN_RE = re.compile(r"\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2}|-")
 _ROW_LINE_RE = re.compile(
     r"^(?P<muni>[A-Za-zÀ-ÖØ-öø-ÿ0-9'\u2019.\-\s]+?)\s*(?:[/-]\s*|\s+)(?P<uf>[A-Z]{2})\s+(?P<vals>.+)$"
 )
-_YEAR_RE = re.compile(r"\b(20\d{2})\b")
+_YEAR_RE = re.compile(
+    r"(?:vtn|exerc[ií]cio|ano(?:\s+base|\s+de\s+refer[eê]ncia)?)\D{0,20}\b(20\d{2})\b",
+    re.IGNORECASE,
+)
 
 VALID_UFS: frozenset[str] = frozenset(
     {
@@ -136,11 +141,61 @@ def _parse_br_money(token: str) -> str | None:
     normalized = cleaned.replace(".", "").replace(",", ".")
     try:
         dec = Decimal(normalized)
+        if not dec.is_finite() or dec < Decimal("0"):
+            return None
+        return format(dec.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), "f")
     except InvalidOperation:
         return None
-    if not dec.is_finite() or dec < Decimal("0"):
-        return None
-    return format(dec.quantize(Decimal("0.01")), "f")
+
+
+def _read_bytes_nofollow(path: Path, max_bytes: int = MAX_PDF_BYTES) -> bytes:
+    if path.is_symlink():
+        raise ValueError(f"Symlink recusado por segurança: '{path}'.")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(str(path), flags)
+    except OSError as exc:
+        raise ValueError(f"Falha ao abrir arquivo com O_NOFOLLOW '{path}': {exc}") from exc
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise ValueError(f"Destino não é arquivo regular: '{path}'.")
+        if st.st_size > max_bytes:
+            raise ValueError(f"Arquivo excede limite seguro ({max_bytes} bytes): '{path}'.")
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise ValueError(f"Leitura excedeu limite seguro ({max_bytes} bytes): '{path}'.")
+            chunks.append(chunk)
+        return b"".join(chunks)
+    finally:
+        os.close(fd)
+
+
+def _write_bytes_nofollow(path: Path, data: bytes) -> None:
+    if path.is_symlink():
+        raise ValueError(f"Symlink recusado para escrita por segurança: '{path}'.")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(str(path), flags, 0o644)
+    except OSError as exc:
+        raise ValueError(f"Falha ao gravar arquivo com O_NOFOLLOW '{path}': {exc}") from exc
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise ValueError(f"Destino de escrita não é arquivo regular: '{path}'.")
+        view = memoryview(data)
+        written = 0
+        while written < len(view):
+            written += os.write(fd, view[written:])
+    finally:
+        os.close(fd)
 
 
 def _build_muni_lookup() -> dict[tuple[str, str], str]:
@@ -234,11 +289,12 @@ def extract_text_from_pdf(pdf_bytes_or_path: bytes | Path) -> str:
             "Dependência opcional 'pypdf' ausente. Instale com: uv sync --extra etl"
         ) from exc
 
-    reader = (
-        PdfReader(io.BytesIO(pdf_bytes_or_path))
+    pdf_bytes = (
+        pdf_bytes_or_path
         if isinstance(pdf_bytes_or_path, bytes)
-        else PdfReader(str(pdf_bytes_or_path))
+        else _read_bytes_nofollow(pdf_bytes_or_path)
     )
+    reader = PdfReader(io.BytesIO(pdf_bytes))
     pages_text: list[str] = []
     for page in reader.pages:
         pages_text.append(page.extract_text() or "")
@@ -289,18 +345,24 @@ def write_vtn_artifacts(
     sha256 = hashlib.sha256(compressed).hexdigest().lower()
 
     web_out_dir.mkdir(parents=True, exist_ok=True)
-    (web_out_dir / VTN_FILENAME).write_bytes(compressed)
+    web_root = web_out_dir.resolve()
+    web_data_path = web_out_dir / VTN_FILENAME
+    if not web_data_path.resolve().is_relative_to(web_root):
+        raise ValueError(f"Caminho VTN inválido: '{web_data_path}'.")
+    _write_bytes_nofollow(web_data_path, compressed)
 
     embedded_in_wheel = False
     if pkg_data_dir is not None:
         pkg_data_dir.mkdir(parents=True, exist_ok=True)
+        pkg_root = pkg_data_dir.resolve()
+        pkg_data_path = pkg_data_dir / VTN_FILENAME
+        if not pkg_data_path.resolve().is_relative_to(pkg_root):
+            raise ValueError(f"Caminho VTN de pacote inválido: '{pkg_data_path}'.")
         if len(compressed) <= MAX_WHEEL_DATA_BYTES:
-            (pkg_data_dir / VTN_FILENAME).write_bytes(compressed)
+            _write_bytes_nofollow(pkg_data_path, compressed)
             embedded_in_wheel = True
-        else:
-            existing = pkg_data_dir / VTN_FILENAME
-            if existing.exists():
-                existing.unlink()
+        elif pkg_data_path.exists() and not pkg_data_path.is_symlink():
+            pkg_data_path.unlink()
 
     manifest: dict[str, Any] = {
         "schema_version": VTN_SCHEMA_VERSION,
@@ -317,10 +379,12 @@ def write_vtn_artifacts(
         "embedded_in_wheel": embedded_in_wheel,
         "aptidoes": list(APTIDOES_KEYS),
     }
-    manifest_text = json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
-    (web_out_dir / VTN_MANIFEST_FILENAME).write_text(manifest_text, encoding="utf-8")
+    manifest_bytes = (
+        json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    ).encode("utf-8")
+    _write_bytes_nofollow(web_out_dir / VTN_MANIFEST_FILENAME, manifest_bytes)
     if pkg_data_dir is not None:
-        (pkg_data_dir / VTN_MANIFEST_FILENAME).write_text(manifest_text, encoding="utf-8")
+        _write_bytes_nofollow(pkg_data_dir / VTN_MANIFEST_FILENAME, manifest_bytes)
     return manifest
 
 
@@ -355,7 +419,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         if args.text_file is not None:
-            raw_text = args.text_file.read_text(encoding="utf-8")
+            raw_text = _read_bytes_nofollow(args.text_file).decode("utf-8")
             records, detected_year, _ = parse_vtn_text(
                 raw_text, ano_referencia=args.ano, default_uf=args.default_uf
             )

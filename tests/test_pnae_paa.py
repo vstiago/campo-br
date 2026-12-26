@@ -202,6 +202,16 @@ def test_terra_itr_integracao_vtn_opcional(tmp_path: Path) -> None:
     assert res.referencia_vtn_rfb.aptidoes_brl_ha.lavoura_aptidao_boa == Decimal("25000.00")
     assert any("não representa avaliação de mercado" in a for a in res.alertas)
 
+    # Fail-closed: SHA-256 corrompido não pode ser engolido silenciosamente
+    raw_gz = bytearray(gz_path.read_bytes())
+    raw_gz[-1] ^= 0xFF
+    gz_path.write_bytes(bytes(raw_gz))
+    with pytest.raises(ValueError, match="SHA-256"):
+        calcular_terra_itr(
+            TerraItrInput(code_muni=5107925, area_total_ha=Decimal("500")),
+            vtn_local_dir=vtn_dir,
+        )
+
 
 def test_cli_pnae_paa_vtn_sisser_e_dados_status() -> None:
     runner = CliRunner()
