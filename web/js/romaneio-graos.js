@@ -371,11 +371,11 @@ export function conferirRomaneioGraos(entrada, paramsPayload, versionOrDate = nu
       : "Umidade dentro da base contratual/MAPA (sem desconto).";
   const obsImpureza =
     rCmp(taxaImpureza, R_ZERO) > 0
-      ? `Excesso de ${fmtPtBrRat(excessoImpurezaPct)} p.p. acima de ${fmtInputPtBr(impurezaBaseRaw, impurezaBase)}%.`
+      ? `Excesso de ${fmtPtBrFixed(excessoImpurezaPct, 2)} p.p. acima de ${fmtInputPtBr(impurezaBaseRaw, impurezaBase)}%.`
       : "Impureza dentro da tolerância base (sem desconto).";
   const obsAvariados =
     rCmp(taxaAvariados, R_ZERO) > 0
-      ? `Excesso de ${fmtPtBrRat(excessoAvariadosPct)} p.p. acima de ${fmtInputPtBr(avariadosBaseRaw, avariadosBase)}%.`
+      ? `Excesso de ${fmtPtBrFixed(excessoAvariadosPct, 2)} p.p. acima de ${fmtInputPtBr(avariadosBaseRaw, avariadosBase)}%.`
       : "Avariados dentro da tolerância base (sem desconto).";
 
   const ordemEtapas =

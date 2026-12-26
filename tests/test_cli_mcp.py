@@ -516,7 +516,7 @@ def test_mcp_annotations_prompts_and_resources_catalog() -> None:
     async def _run() -> None:
         server = create_mcp_server()
         tools = await server.list_tools()
-        assert len(tools) == 21
+        assert len(tools) == 22
         assert tuple(t.name for t in tools) == MCP_TOOL_NAMES
         for tool in tools:
             assert tool.annotations is not None
@@ -1039,6 +1039,14 @@ def test_mcp_top_level_extra_forbid_all_tools(tmp_path: Path) -> None:
                     "code_muni": IBGE_QUIXADA_CE,
                     "saldo_devedor_brl": "200000.00",
                     "taxa_contratual_anual_pct": "8.00",
+                }
+            },
+            "conferir_romaneio_graos": {
+                "entrada": {
+                    "cultura": "soja",
+                    "peso_bruto_kg": "42000.00",
+                    "tara_kg": "12000.00",
+                    "umidade_pct": "18.50",
                 }
             },
             "consultar_vtn_municipio": {"entrada": {"code_muni": IBGE_SORRISO_MT}},
@@ -1581,7 +1589,7 @@ def test_cli_mcp_webmcp_pgpm_pgpaf() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 17
+    assert info["count"] == 18
     assert info["bonus"] == "3332.70"
 
 
@@ -1701,7 +1709,7 @@ def test_cli_mcp_webmcp_contratos_agrarios(tmp_path: Path) -> None:
         check=True,
     )
     info2 = json.loads(proc.stdout)
-    assert info2["count"] == 17
+    assert info2["count"] == 18
     assert info2["excede"] is True
     assert info2["risco"] == "medio"
 
@@ -1799,7 +1807,7 @@ def test_cli_mcp_webmcp_pf_vs_pj_rural() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 17
+    assert info["count"] == 18
     assert info["baseIrpj"] == "488000.00"
     assert info["excedente"] == "1000000.00"
 
@@ -1925,6 +1933,125 @@ def test_cli_mcp_webmcp_renegociacao_credito() -> None:
         check=True,
     )
     info = json.loads(proc.stdout)
-    assert info["count"] == 17
+    assert info["count"] == 18
     assert info["status"] == "elegivel_com_requisitos"
     assert info["economia"] == "9000.00"
+
+
+def test_cli_mcp_webmcp_romaneio_graos() -> None:
+    runner = CliRunner()
+    res_json = runner.invoke(
+        cli_main,
+        [
+            "romaneio-graos",
+            "--cultura",
+            "soja",
+            "--peso-bruto",
+            "42000.00",
+            "--tara",
+            "12000.00",
+            "--umidade",
+            "18.50",
+            "--impureza",
+            "2.20",
+            "--avariados",
+            "9.00",
+            "--preco-saca",
+            "130.00",
+            "--peso-romaneio",
+            "27650.00",
+            "--competencia",
+            "2026-12",
+            "--json",
+        ],
+    )
+    assert res_json.exit_code == 0, res_json.output
+    data = json.loads(res_json.output)
+    assert data["peso_liquido_kg"] == "27808.18"
+    assert data["conferencia"]["status_conferencia"] == "desconto_maior_no_romaneio"
+
+    res_txt = runner.invoke(
+        cli_main,
+        [
+            "romaneio-graos",
+            "--cultura",
+            "soja",
+            "--peso-bruto",
+            "42000.00",
+            "--tara",
+            "12000.00",
+            "--umidade",
+            "18.50",
+        ],
+    )
+    assert res_txt.exit_code == 0, res_txt.output
+    assert "28430,23" in res_txt.output
+    assert "9.972/2000" in res_txt.output
+
+    async def _run_mcp() -> None:
+        server = create_mcp_server()
+        res = await server.call_tool(
+            "conferir_romaneio_graos",
+            {
+                "entrada": {
+                    "cultura": "soja",
+                    "peso_bruto_kg": "42000.00",
+                    "tara_kg": "12000.00",
+                    "umidade_pct": "18.50",
+                    "impureza_pct": "2.20",
+                    "avariados_pct": "9.00",
+                    "preco_saca_brl": "130.00",
+                    "peso_liquido_romaneio_kg": "27650.00",
+                }
+            },
+        )
+        payload = _parse_mcp_tool_json(res)
+        assert payload["peso_liquido_kg"] == "27808.18"
+        assert payload["conferencia"]["status_conferencia"] == "desconto_maior_no_romaneio"
+
+    asyncio.run(_run_mcp())
+
+    node = shutil.which("node")
+    assert node is not None
+    root = Path(__file__).resolve().parent.parent
+    js_check = """
+    import fs from "node:fs";
+    import { registerCampoWebMcpTools } from "./web/js/webmcp.js";
+
+    const registered = new Map();
+    Object.defineProperty(globalThis, "navigator", {
+      value: { modelContext: { registerTool: async (t) => registered.set(t.name, t) } },
+      configurable: true,
+    });
+    const params = JSON.parse(fs.readFileSync("./web/data/params.json", "utf8"));
+    await registerCampoWebMcpTools(params, { byCode: new Map() });
+    const tool = registered.get("conferir_romaneio_graos");
+    if (!tool) throw new Error("conferir_romaneio_graos não registrada no WebMCP");
+    const out = await tool.execute({
+      cultura: "soja",
+      peso_bruto_kg: "42000.00",
+      tara_kg: "12000.00",
+      umidade_pct: "18.50",
+      impureza_pct: "2.20",
+      avariados_pct: "9.00",
+      preco_saca_brl: "130.00",
+      peso_liquido_romaneio_kg: "27650.00",
+    });
+    if (!out?.ok) throw new Error("WebMCP retornou ok=false");
+    console.log(JSON.stringify({
+      count: registered.size,
+      peso_liquido_kg: out.resultado.peso_liquido_kg,
+      status: out.resultado.conferencia.status_conferencia,
+    }));
+    """
+    proc = subprocess.run(
+        [node, "--input-type=module", "-e", js_check],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    info = json.loads(proc.stdout)
+    assert info["count"] == 18
+    assert info["peso_liquido_kg"] == "27808.18"
+    assert info["status"] == "desconto_maior_no_romaneio"

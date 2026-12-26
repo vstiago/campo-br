@@ -32,6 +32,7 @@ from campo_br.models.pnae_paa import PnaePaaInput
 from campo_br.models.raio_x import RaioXProdutorInput
 from campo_br.models.reforma_rural import ReformaRuralInput
 from campo_br.models.renegociacao_credito import RenegociacaoCreditoInput
+from campo_br.models.romaneio_graos import RomaneioGraosInput
 from campo_br.models.segurado_especial import SeguradoEspecialInput
 from campo_br.models.terra_itr import TerraItrInput
 from campo_br.models.trabalho_rural import TrabalhoRuralInput
@@ -667,6 +668,7 @@ def test_pf_vs_pj_rural_html_citizen_language() -> None:
         "web/index.html",
         "web/pf-vs-pj-rural/index.html",
         "web/renegociacao-credito/index.html",
+        "web/romaneio-graos/index.html",
     ):
         html = (root / rel).read_text(encoding="utf-8")
         assert "Zero-PII" not in html, f"Jargão técnico 'Zero-PII' visível em {rel}"
@@ -690,3 +692,25 @@ def test_renegociacao_credito_zero_pii_model_guard() -> None:
     ):
         with pytest.raises(ValidationError):
             RenegociacaoCreditoInput.model_validate({**base, bad_key: bad_val})
+
+
+def test_romaneio_graos_zero_pii_model_guard() -> None:
+    base = {
+        "cultura": "soja",
+        "peso_bruto_kg": "42000.00",
+        "tara_kg": "12000.00",
+        "umidade_pct": "18.50",
+    }
+    for bad_key, bad_val in (
+        ("placa", "ABC1D23"),
+        ("motorista", "Motorista Teste"),
+        ("cerealista", "Cerealista X"),
+        ("armazem_cnpj", "12.345.678/0001-95"),
+        ("romaneio_numero", "ROM-2026-99"),
+        ("nfe", "123456"),
+        ("chave_nfe", "1" * 44),
+        ("fazenda", "Fazenda Modelo"),
+        ("cpf", "123.456.789-01"),
+    ):
+        with pytest.raises(ValidationError):
+            RomaneioGraosInput.model_validate({**base, bad_key: bad_val})
