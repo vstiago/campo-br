@@ -8,6 +8,9 @@
 import { normalizeText } from "./money.js";
 
 export const ZARC_CACHE_NAME = "campo-br-zarc-runtime";
+export const PNCP_CACHE_NAME = "campo-br-pncp-runtime";
+export const VTN_CACHE_NAME = "campo-br-vtn-runtime";
+export const SISSER_CACHE_NAME = "campo-br-sisser-runtime";
 export const APP_ROOT_URL = new URL("../", import.meta.url);
 
 const VALID_UFS = new Set([
@@ -22,6 +25,12 @@ const memCache = {
   byCode: null,
   zarcManifest: null,
   zarcShards: new Map(),
+  pncpManifest: null,
+  pncpShards: new Map(),
+  vtnManifest: null,
+  vtnData: null,
+  sisserManifest: null,
+  sisserData: null,
 };
 
 function resolveDataUrl(relPath) {
@@ -350,4 +359,113 @@ export async function fetchOpenMeteoCentroid72h(muni) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function loadPncpManifest() {
+  if (memCache.pncpManifest) return memCache.pncpManifest;
+  const resp = await fetch(resolveDataUrl("data/pncp/pncp-manifest.json"));
+  if (!resp.ok) {
+    throw new Error(`Não foi possível carregar pncp-manifest.json (HTTP ${resp.status}).`);
+  }
+  memCache.pncpManifest = await resp.json();
+  return memCache.pncpManifest;
+}
+
+export async function loadPncpShardForUf(uf) {
+  const code = String(uf || "").trim().toUpperCase();
+  if (!VALID_UFS.has(code)) {
+    throw new Error(`UF inválida para shard PNCP: '${uf}'.`);
+  }
+  const manifest = await loadPncpManifest();
+  if (manifest.status !== "ok") {
+    return { manifest, editais: [], total_uf: 0 };
+  }
+  const entry = manifest.shards?.[code];
+  if (!entry) {
+    return { manifest, editais: [], total_uf: 0 };
+  }
+  if (memCache.pncpShards.has(code)) {
+    const cachedShard = memCache.pncpShards.get(code);
+    return { manifest, editais: cachedShard.items || [], total_uf: Number(entry.count || 0) };
+  }
+  if (!/^pncp-[A-Z]{2}\.json\.gz$/.test(String(entry.filename || ""))) {
+    throw new Error(`Nome de shard PNCP inválido no manifesto: '${entry.filename}'.`);
+  }
+  const url = resolveDataUrl(`data/pncp/${entry.filename}`);
+  const { buf: gzBuf, fromCache } = await fetchBytesWithOptionalCache(url, PNCP_CACHE_NAME);
+  const shard = await verifyAndGunzipJson(gzBuf, {
+    expectedSha256: entry.sha256,
+    expectedSizeBytes: entry.size_bytes,
+    label: entry.filename,
+  });
+  if (shard.uf !== code) {
+    throw new Error(`Metadados divergentes no shard PNCP ${code}.`);
+  }
+  if (!fromCache) {
+    await writeVerifiedCacheBytes(url, PNCP_CACHE_NAME, gzBuf);
+  }
+  memCache.pncpShards.set(code, shard);
+  return { manifest, editais: shard.items || [], total_uf: Number(entry.count || 0) };
+}
+
+export async function loadVtnReferencia() {
+  if (memCache.vtnData && memCache.vtnManifest) {
+    return { manifest: memCache.vtnManifest, data: memCache.vtnData };
+  }
+  const resp = await fetch(resolveDataUrl("data/vtn/vtn-manifest.json"));
+  if (!resp.ok) {
+    throw new Error(`Não foi possível carregar vtn-manifest.json (HTTP ${resp.status}).`);
+  }
+  const manifest = await resp.json();
+  memCache.vtnManifest = manifest;
+  if (manifest.status !== "ok") {
+    memCache.vtnData = {};
+    return { manifest, data: memCache.vtnData };
+  }
+  if (String(manifest.filename || "") !== "vtn-referencia.json.gz") {
+    throw new Error(`Nome de arquivo VTN inválido: '${manifest.filename}'.`);
+  }
+  const url = resolveDataUrl(`data/vtn/${manifest.filename}`);
+  const { buf: gzBuf, fromCache } = await fetchBytesWithOptionalCache(url, VTN_CACHE_NAME);
+  const payload = await verifyAndGunzipJson(gzBuf, {
+    expectedSha256: manifest.sha256,
+    expectedSizeBytes: manifest.size_bytes,
+    label: manifest.filename,
+  });
+  if (!fromCache) {
+    await writeVerifiedCacheBytes(url, VTN_CACHE_NAME, gzBuf);
+  }
+  memCache.vtnData = payload;
+  return { manifest, data: payload };
+}
+
+export async function loadSisserResumo() {
+  if (memCache.sisserData && memCache.sisserManifest) {
+    return { manifest: memCache.sisserManifest, data: memCache.sisserData };
+  }
+  const resp = await fetch(resolveDataUrl("data/sisser/sisser-manifest.json"));
+  if (!resp.ok) {
+    throw new Error(`Não foi possível carregar sisser-manifest.json (HTTP ${resp.status}).`);
+  }
+  const manifest = await resp.json();
+  memCache.sisserManifest = manifest;
+  if (manifest.status !== "ok") {
+    memCache.sisserData = {};
+    return { manifest, data: memCache.sisserData };
+  }
+  if (String(manifest.filename || "") !== "sisser-resumo.json.gz") {
+    throw new Error(`Nome de arquivo SISSER inválido: '${manifest.filename}'.`);
+  }
+  const url = resolveDataUrl(`data/sisser/${manifest.filename}`);
+  const { buf: gzBuf, fromCache } = await fetchBytesWithOptionalCache(url, SISSER_CACHE_NAME);
+  const payload = await verifyAndGunzipJson(gzBuf, {
+    expectedSha256: manifest.sha256,
+    expectedSizeBytes: manifest.size_bytes,
+    label: manifest.filename,
+  });
+  if (!fromCache) {
+    await writeVerifiedCacheBytes(url, SISSER_CACHE_NAME, gzBuf);
+  }
+  memCache.sisserData = payload;
+  return { manifest, data: payload };
 }

@@ -4,12 +4,18 @@
  */
 
 import { registerWebMcpToolsBatchAsync } from "../vendor/ecobr/webmcp-core.js";
-import { loadZarcShardForUf } from "./catalogs.js";
+import {
+  loadPncpShardForUf,
+  loadSisserResumo,
+  loadVtnReferencia,
+  loadZarcShardForUf,
+} from "./catalogs.js";
 import { gerarCalendarioCampo } from "./calendario-campo.js";
 import { calcularCreditoSafra } from "./credito-safra.js";
 import { calcularFunrural } from "./funrural.js";
 import { calcularIrpfLcdpr } from "./irpf-lcdpr.js";
 import { assertNoRuralPii } from "./pii.js";
+import { simularPnaePaa } from "./pnae-paa.js";
 import { calcularRaioX } from "./raio-x.js";
 import { calcularReformaRural } from "./reforma-rural.js";
 import { avaliarSeguradoEspecial } from "./segurado-especial.js";
@@ -294,6 +300,104 @@ export async function registerCampoWebMcpTools(paramsPayload, muniCatalog) {
       execute: async (args) => {
         guardRuralPii(args);
         return calcularTrabalhoRural(args, paramsPayload, args.versao_normativa || null);
+      },
+    },
+    {
+      name: "simular_pnae_paa",
+      description:
+        "Simula cota mínima PNAE (45% pela Lei nº 15.226/2025), teto de venda por CAF/entidades executoras, acréscimo de +30% para orgânicos, referência PAA CDS e radar PNCP rural offline.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          perfil_fornecedor: { type: "string", enum: ["individual", "grupo_informal", "grupo_formal"] },
+          numero_agricultores_caf: { type: "integer", minimum: 1, maximum: 10000 },
+          num_entidades_executoras: { type: "integer", minimum: 1, maximum: 100 },
+          recurso_federal_entidade_anual: { type: "string" },
+          preco_convencional_kg: { type: "string" },
+          producao_organica_agroecologica: { type: "boolean" },
+          uf: { type: "string" },
+          codigo_ibge: { type: "string" },
+          versao_normativa: { type: "string", enum: ["2026-12", "2027-01"] },
+        },
+        required: [],
+        additionalProperties: false,
+      },
+      execute: async (args) => {
+        guardRuralPii(args);
+        const uf = String(args.uf || "MG").trim().toUpperCase();
+        let pncpCtx = null;
+        try {
+          const loaded = await loadPncpShardForUf(uf);
+          pncpCtx = {
+            status: loaded.manifest.status,
+            gerado_em: loaded.manifest.gerado_em,
+            editais: args.codigo_ibge
+              ? loaded.editais.filter((e) => e.codigo_ibge === String(args.codigo_ibge))
+              : loaded.editais,
+            total_uf: loaded.total_uf,
+          };
+        } catch {
+          pncpCtx = null;
+        }
+        return simularPnaePaa(args, paramsPayload, args.versao_normativa || null, pncpCtx);
+      },
+    },
+    {
+      name: "consultar_vtn_municipio",
+      description:
+        "Consulta offline a referência fiscal de VTN/ITR (R$/ha nas 6 aptidões da Receita Federal) para um município IBGE. Não representa laudo de mercado.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          code_muni: { type: "integer", minimum: 1000000, maximum: 9999999 },
+        },
+        required: ["code_muni"],
+        additionalProperties: false,
+      },
+      execute: async (args) => {
+        guardRuralPii(args);
+        const muni = getMuniOrThrow(byCode, args.code_muni);
+        const { manifest, data } = await loadVtnReferencia();
+        const ref = data[String(muni.code_muni)] || null;
+        return {
+          status: ref ? "ok" : manifest.status,
+          gerado_em: manifest.gerado_em,
+          fonte: manifest.fonte,
+          referencia: ref,
+          aviso_vtn:
+            "Referência fiscal de VTN informada à Receita Federal para o ITR — não representa avaliação de mercado ou laudo agronômico.",
+        };
+      },
+    },
+    {
+      name: "consultar_sisser_municipio",
+      description:
+        "Consulta offline séries agregadas anônimas do Seguro Rural (SISSER/PSR, CC-BY) por município IBGE e cultura opcional.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          code_muni: { type: "integer", minimum: 1000000, maximum: 9999999 },
+          cultura: { type: "string" },
+        },
+        required: ["code_muni"],
+        additionalProperties: false,
+      },
+      execute: async (args) => {
+        guardRuralPii(args);
+        const muni = getMuniOrThrow(byCode, args.code_muni);
+        const { manifest, data } = await loadSisserResumo();
+        const allRows = Array.isArray(data[String(muni.code_muni)]) ? data[String(muni.code_muni)] : [];
+        const cultFilter = args.cultura ? String(args.cultura).trim().toLowerCase() : "";
+        const rows = cultFilter
+          ? allRows.filter((r) => String(r.cultura || "").toLowerCase().includes(cultFilter))
+          : allRows;
+        return {
+          status: manifest.status,
+          gerado_em: manifest.gerado_em,
+          fonte: manifest.fonte,
+          total: rows.length,
+          series: rows,
+        };
       },
     },
   ];
