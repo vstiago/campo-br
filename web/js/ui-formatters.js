@@ -57,6 +57,7 @@ export const CALENDAR_PRIORITY_LABELS = Object.freeze({
   alta: "Alta",
   media: "Média",
   baixa: "Baixa",
+  info: "Informativa",
   informativa: "Informativa",
 });
 
@@ -129,12 +130,15 @@ const FIELD_HUMAN_LABELS = Object.freeze({
   saldo_devedor_brl: "Saldo devedor (R$)",
   valor_financiado_brl: "Valor financiado (R$)",
   prazo_total_meses: "Prazo total (meses)",
+  prazo_anos: "Prazo (anos)",
+  carencia_anos: "Carência (anos)",
+  rendimento_carcaca_pct: "Rendimento de carcaça (%)",
   temperatura_c: "Temperatura (°C)",
   umidade_relativa_pct: "Umidade relativa (%)",
 });
 
 const PII_ERROR_RE =
-  /privacidade|não é permitido|nao e permitido|detectad[oa]s?|CPF|CNPJ|CAR|CCIR|NIRF|CIB|CAF|DAP|coordenadas|defensivo|receitu[aá]rio|SISBOV|GTA|placa/i;
+  /privacidade|não é permitido|nao e permitido|detectad[oa]s? no texto|inscrição estadual|\b(?:CPF|CNPJ|CAR|CCIR|NIRF|CIB|CAF|DAP|SISBOV|GTA|brinco|placa|defensivos?|agrot[oó]xicos?|receitu[aá]rios?|herbicidas?|inseticidas?|fungicidas?|coordenadas|unidade_consumidora|numero_uc|codigo_uc|instalacao|medidor|fatura_pdf|conta_luz_pdf|principio_ativo|ingrediente_ativo)\b/i;
 
 /**
  * Converte um identificador interno (slug) para rótulo legível e acentuado em pt-BR.

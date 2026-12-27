@@ -48,6 +48,7 @@ assert.equal(
   "Produtor PF (Contribuinte Individual)",
 );
 assert.equal(humanizeSlug("calendar_priority", "critica"), "Crítica");
+assert.equal(humanizeSlug("calendar_priority", "info"), "Informativa");
 assert.equal(humanizeSlug("pgpm_status", "abaixo_do_minimo"), "Abaixo do preço mínimo");
 assert.equal(humanizeSlug("contract_risk", "medio"), "Médio");
 assert.equal(humanizeSlug("module", "renegociacao-credito"), "Renegociação Rural (MCR 2-6-4)");
@@ -58,6 +59,9 @@ const piiErr = classifyUiError(new Error("O campo contém CPF detectado no texto
 assert.equal(piiErr.kind, "pii");
 assert.match(piiErr.prefix, /privacidade/i);
 
+const carPiiErr = classifyUiError(new Error("Código CAR não permitido."));
+assert.equal(carPiiErr.kind, "pii");
+
 const valErr = classifyUiError(new Error("peso_bruto_kg deve ser estritamente maior que tara_kg."));
 assert.equal(valErr.kind, "validation");
 assert.match(valErr.prefix, /Verifique os dados/i);
@@ -66,6 +70,22 @@ assert.equal(
   "Peso bruto (kg) deve ser estritamente maior que Tara do caminhão (kg).",
 );
 assert.equal(humanizeErrorFields("umidade_pct fora da faixa"), "Umidade (%) fora da faixa");
+
+// Falsos positivos evitados com word boundaries (CAR em carencia/carregar/carcaca)
+const fpCarencia = classifyUiError(
+  new Error("carencia_anos deve ser estritamente menor que prazo_anos."),
+);
+assert.equal(fpCarencia.kind, "validation");
+assert.equal(fpCarencia.message, "Carência (anos) deve ser estritamente menor que Prazo (anos).");
+
+const fpCarregar = classifyUiError(
+  new Error("Não foi possível carregar zarc-manifest.json (HTTP 503)."),
+);
+assert.equal(fpCarregar.kind, "validation");
+
+const fpCarcaca = classifyUiError(new Error("rendimento_carcaca_pct fora da faixa"));
+assert.equal(fpCarcaca.kind, "validation");
+assert.equal(fpCarcaca.message, "Rendimento de carcaça (%) fora da faixa");
 
 // 3) DOM mínimo para testar createKpiElement + report-core.js e createResponsiveTable
 function makeMockNode(tagName) {
@@ -191,16 +211,26 @@ def test_wbs121_p0_regressions_in_app_and_footer() -> None:
     assert "formatDecBr" in app_src.split('from "./money.js"')[0]
     # P0 #2: picker.element inexistente removido de renegociacao-credito
     assert "picker.element" not in app_src
-    # Classes CSS quebradas removidas
+    # Classes CSS quebradas ou indefinidas removidas
     broken_classes = (
         '"panel-card"',
         '"card form-card"',
         '"alerts-box',
         '"check-row"',
         "is-warning",
+        "result-card",
+        "result-header",
+        "result-region",
+        "btn-row",
+        "form-actions",
     )
     for broken_cls in broken_classes:
         assert broken_cls not in app_src, f"Classe CSS quebrada encontrada: {broken_cls}"
+    # Nenhum município faltante ou boot deve passar por showPiiError
+    assert 'showPiiError(resultBox, "Selecione' not in app_src
+    assert "showPiiError(panelsHost," not in app_src
+    # PF vs. PJ usa makeKpi (não <strong className="kpi-value"> manual)
+    assert 'el("strong", { className: "kpi-value"' not in app_src
     # Footer inclui /delta-t-clima/
     assert "./delta-t-clima/" in index_html
     # Todos os 20 painéis de formulário usam guardFormTextInputs
