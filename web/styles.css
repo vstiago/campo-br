@@ -545,7 +545,8 @@ main {
 }
 
 .alert-box.is-critico,
-.alert-box.is-error {
+.alert-box.is-error,
+.alert-box.is-danger {
   background: var(--civic-red-soft);
   border-color: var(--civic-red-border);
   color: var(--ink-primary);
@@ -553,7 +554,8 @@ main {
 
 .alert-box.is-alto,
 .alert-box.is-medio,
-.alert-box.is-warn {
+.alert-box.is-warn,
+.alert-box.is-warning {
   background: var(--civic-amber-soft);
   border-color: var(--civic-amber-border);
   color: var(--ink-primary);
@@ -570,7 +572,20 @@ main {
   margin-bottom: 0.15rem;
 }
 
+.alerts-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
 /* Results Grid */
+.result-area,
+#app-panels > section,
+.details-block {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .result-area {
   margin-top: 1.2rem;
 }
@@ -587,6 +602,7 @@ main {
   border-radius: var(--radius-md);
   border: 1px solid var(--border-hairline);
   background: var(--bg-subtle);
+  min-width: 0;
 }
 
 .kpi-card.is-highlight {
@@ -608,6 +624,7 @@ main {
   font-size: 1.32rem;
   font-weight: 700;
   color: var(--ink-primary);
+  overflow-wrap: anywhere;
 }
 
 .kpi-sub {
@@ -618,7 +635,12 @@ main {
 
 /* Tables */
 .table-wrap {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   margin-top: 0.85rem;
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-md);

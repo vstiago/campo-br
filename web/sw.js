@@ -69,6 +69,7 @@ const PRECACHE_URLS = [
   "./js/energia-irrigacao.js",
   "./js/delta-t-clima.js",
   "./js/catalogs.js",
+  "./js/ui-formatters.js",
   "./js/webmcp.js",
   "./js/app.js",
   "./data/params.json",
