@@ -514,3 +514,212 @@ export function buildCommandPaletteItems(tools = HUB_TOOLS, categories = HUB_CAT
     keywords: `${tool.shortTitle} ${tool.keywords} ${tool.slug}`,
   }));
 }
+
+/**
+ * @typedef {{
+ *   portal: "mei-br" | "direitos-br" | "estudante-br" | "atlas-risco-br",
+ *   title: string,
+ *   subtitle: string,
+ *   url: string,
+ *   supportsMuniHash?: boolean,
+ * }} EcosystemCompanionLink
+ */
+
+/** @type {Readonly<Record<string, readonly EcosystemCompanionLink[]>>} */
+export const ECOSYSTEM_COMPANION_BY_TOOL = Object.freeze({
+  "pf-vs-pj-rural": Object.freeze([
+    Object.freeze({
+      portal: "mei-br",
+      title: "Exportação de Produtos — Exporta Fácil / DU-E (mei-br)",
+      subtitle: "Simule IOF 0%, imunidades constitucionais, Drawback e 5 regimes ao exportar produção agro",
+      url: "https://vstiago.github.io/mei-br/exportacao-produtos/",
+    }),
+    Object.freeze({
+      portal: "mei-br",
+      title: "Simples Nacional vs. Lucro Presumido (mei-br)",
+      subtitle: "Compare o Simples Nacional com Lucro Presumido para agroindústria ou prestação de serviços",
+      url: "https://vstiago.github.io/mei-br/simples-vs-presumido/",
+    }),
+  ]),
+  "reforma-rural": Object.freeze([
+    Object.freeze({
+      portal: "mei-br",
+      title: "Exportação de Produtos — IBS/CBS Alíquota Zero (mei-br)",
+      subtitle: "Simule exportação de bens agroalimentares, créditos de insumos e transição 2027–2033",
+      url: "https://vstiago.github.io/mei-br/exportacao-produtos/",
+    }),
+    Object.freeze({
+      portal: "mei-br",
+      title: "Reforma Tributária na ME / Simples (mei-br)",
+      subtitle: "Compare o regime híbrido IBS/CBS da Microempresa com o produtor rural não contribuinte",
+      url: "https://vstiago.github.io/mei-br/reforma-tributaria-me/",
+    }),
+    Object.freeze({
+      portal: "direitos-br",
+      title: "Cashback da Reforma Tributária (direitos-br)",
+      subtitle: "Devolução de CBS/IBS na conta de luz, gás e cesta básica para famílias no CadÚnico",
+      url: "https://vstiago.github.io/direitos-br/cashback-reforma/",
+    }),
+  ]),
+  funrural: Object.freeze([
+    Object.freeze({
+      portal: "mei-br",
+      title: "Exportação de Produtos — Imunidade na Saída (mei-br)",
+      subtitle: "Simule DU-E, Exporta Fácil e carga tributária efetiva em exportações agroalimentares",
+      url: "https://vstiago.github.io/mei-br/exportacao-produtos/",
+    }),
+  ]),
+  "compras-publicas": Object.freeze([
+    Object.freeze({
+      portal: "direitos-br",
+      title: "PAA — Guia Social da Agricultura Familiar (direitos-br)",
+      subtitle: "Requisitos de acesso, CadÚnico e modalidades do Programa de Aquisição de Alimentos",
+      url: "https://vstiago.github.io/direitos-br/paa/",
+    }),
+    Object.freeze({
+      portal: "mei-br",
+      title: "Vender para o Governo — Licitações PNCP (mei-br)",
+      subtitle: "Editais exclusivos ME/EPP e Contrata+Brasil para agroindústrias e fornecedores com CNPJ",
+      url: "https://vstiago.github.io/mei-br/vender-governo/",
+    }),
+    Object.freeze({
+      portal: "estudante-br",
+      title: "Merenda Escolar (PNAE), Creche & PNATE (estudante-br)",
+      subtitle: "Acompanhe a cota de 45% de alimentos da agricultura familiar sob a ótica da escola e família",
+      url: "https://vstiago.github.io/estudante-br/creche-transporte/",
+    }),
+  ]),
+  "renegociacao-credito": Object.freeze([
+    Object.freeze({
+      portal: "atlas-risco-br",
+      title: "Histórico de Decretos S2iD/DOU & Alertas (atlas-risco-br)",
+      subtitle: "Consulte reconhecimentos federais de estiagem/enchente no município para instruir o MCR 2-6-4",
+      url: "https://vstiago.github.io/atlas-risco-br/",
+      supportsMuniHash: true,
+    }),
+    Object.freeze({
+      portal: "direitos-br",
+      title: "Renegociação de Dívidas — Superendividamento (direitos-br)",
+      subtitle: "Regras da Lei nº 14.181/2021 para dívidas civis e de consumo fora do crédito rural",
+      url: "https://vstiago.github.io/direitos-br/superendividamento/",
+    }),
+  ]),
+  "garantia-safra": Object.freeze([
+    Object.freeze({
+      portal: "atlas-risco-br",
+      title: "Alertas Climáticos & Histórico S2iD/DOU (atlas-risco-br)",
+      subtitle: "Confira estiagens, secas e decretos federais registrados no seu município",
+      url: "https://vstiago.github.io/atlas-risco-br/",
+      supportsMuniHash: true,
+    }),
+  ]),
+  "delta-t-clima": Object.freeze([
+    Object.freeze({
+      portal: "atlas-risco-br",
+      title: "Mapa de Chuvas, Calor & Alertas INMET/CEMADEN (atlas-risco-br)",
+      subtitle: "Acompanhe avisos severos de chuva e ondas de calor em tempo real no município",
+      url: "https://vstiago.github.io/atlas-risco-br/",
+      supportsMuniHash: true,
+    }),
+  ]),
+  zarc: Object.freeze([
+    Object.freeze({
+      portal: "atlas-risco-br",
+      title: "Mapa de Risco Climático & Desastres (atlas-risco-br)",
+      subtitle: "Consulte áreas de risco, pluviômetros CEMADEN e histórico S2iD/DOU do município",
+      url: "https://vstiago.github.io/atlas-risco-br/",
+      supportsMuniHash: true,
+    }),
+  ]),
+  "segurado-especial": Object.freeze([
+    Object.freeze({
+      portal: "direitos-br",
+      title: "Simulador Geral de Aposentadoria INSS (direitos-br)",
+      subtitle: "Regras de transição, aposentadoria híbrida e demais benefícios previdenciários urbanos",
+      url: "https://vstiago.github.io/direitos-br/inss/",
+    }),
+    Object.freeze({
+      portal: "mei-br",
+      title: "Conflitos MEI × Benefícios & INSS (mei-br)",
+      subtitle: "Verifique o impacto de abrir CNPJ MEI na condição de Segurado Especial rural",
+      url: "https://vstiago.github.io/mei-br/conflitos-mei/",
+    }),
+  ]),
+  "irpf-lcdpr": Object.freeze([
+    Object.freeze({
+      portal: "direitos-br",
+      title: "IRPF Anual — Simplificado × Completo (direitos-br)",
+      subtitle: "Calcule o IRPF geral da pessoa física somando rendimentos tributáveis e redutor Lei 15.270",
+      url: "https://vstiago.github.io/direitos-br/irpf-anual/",
+    }),
+    Object.freeze({
+      portal: "mei-br",
+      title: "Imposto de Renda do MEI — Parcela Isenta (mei-br)",
+      subtitle: "Separe rendimentos do MEI e da atividade rural na mesma declaração anual do IRPF",
+      url: "https://vstiago.github.io/mei-br/mei-irpf/",
+    }),
+  ]),
+  "trabalho-rural": Object.freeze([
+    Object.freeze({
+      portal: "direitos-br",
+      title: "Adicionais CLT Urbanos — Hora Extra e Noturno (direitos-br)",
+      subtitle: "Compare o adicional noturno urbano (20%, 22h–5h) com o rural (25%, Lei 5.889/73)",
+      url: "https://vstiago.github.io/direitos-br/adicionais-clt/",
+    }),
+    Object.freeze({
+      portal: "mei-br",
+      title: "Contratar 1 ou 2 Funcionários no MEI (mei-br)",
+      subtitle: "Custo total de folha, FGTS e INSS patronal para contratação sob regime MEI",
+      url: "https://vstiago.github.io/mei-br/funcionario-mei/",
+    }),
+  ]),
+  "energia-irrigacao": Object.freeze([
+    Object.freeze({
+      portal: "direitos-br",
+      title: "Conta de Luz & Tarifa Social ANEEL (direitos-br)",
+      subtitle: "Direitos do consumidor residencial, ressarcimento de danos elétricos e Tarifa Social",
+      url: "https://vstiago.github.io/direitos-br/aneel/",
+    }),
+  ]),
+  "contratos-agrarios": Object.freeze([
+    Object.freeze({
+      portal: "direitos-br",
+      title: "Inquilinato e Aluguel Urbano (direitos-br)",
+      subtitle: "Regras da Lei do Inquilinato (Lei 8.245/91) para imóveis residenciais e comerciais urbanos",
+      url: "https://vstiago.github.io/direitos-br/inquilinato/",
+    }),
+  ]),
+  "credito-safra": Object.freeze([
+    Object.freeze({
+      portal: "direitos-br",
+      title: "PRONAF Rural — Guia Rápido (direitos-br)",
+      subtitle: "Visão resumida de acesso familiar, CadÚnico e linhas sociais rurais",
+      url: "https://vstiago.github.io/direitos-br/pronaf/",
+    }),
+    Object.freeze({
+      portal: "mei-br",
+      title: "Crédito MEI e ME — ProCred 360 & Pronampe (mei-br)",
+      subtitle: "Simule financiamento urbano para CNPJ MEI/ME e compare taxas com o Plano Safra",
+      url: "https://vstiago.github.io/mei-br/credito-mei/",
+    }),
+  ]),
+});
+
+/**
+ * Retorna links contextuais dos portais irmãos para uma ferramenta do campo-br.
+ * Quando `muniCode` (7 dígitos IBGE, Zero-PII) é informado, anexa `#muni=` ao Atlas Risco.
+ * @param {string} slug
+ * @param {{ muniCode?: string | number | null }} [opts]
+ * @returns {Array<{ portal: string, title: string, subtitle: string, url: string }>}
+ */
+export function getCompanionEcosystemLinks(slug, { muniCode = null } = {}) {
+  const raw = ECOSYSTEM_COMPANION_BY_TOOL[slug] || [];
+  const cleanMuni = String(muniCode ?? "").replace(/\D/g, "");
+  const hasValidMuni = /^\d{7}$/.test(cleanMuni);
+  return raw.map((item) => ({
+    portal: item.portal,
+    title: item.title,
+    subtitle: item.subtitle,
+    url: item.supportsMuniHash && hasValidMuni ? `${item.url}#muni=${cleanMuni}` : item.url,
+  }));
+}

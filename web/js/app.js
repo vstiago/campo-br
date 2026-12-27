@@ -16,6 +16,7 @@ import {
   HUB_TRIAGE_SHORTCUTS,
   buildCommandPaletteItems,
   filterHubTools,
+  getCompanionEcosystemLinks,
   resolveLegacyHash,
 } from "./catalog-ui.js";
 import {
@@ -3538,6 +3539,20 @@ function buildPanelPfVsPjRural() {
           ),
         ]),
       );
+      if (input.aliquota_zero_pis_cofins || input.regime_produto_reforma === "aliquota_zero") {
+        resultBox.appendChild(
+          el("div", { className: "alert-box info mt-sm no-print" }, [
+            el("strong", { text: "Operação de exportação / alíquota zero: " }),
+            el("span", {
+              text: "Se você exporta produção agroalimentar (Exporta Fácil ou DU-E), simule IOF 0%, imunidades, Drawback e 5 regimes no ",
+            }),
+            el("a", {
+              href: "https://vstiago.github.io/mei-br/exportacao-produtos/",
+              text: "Simulador de Exportação de Produtos (mei-br) →",
+            }),
+          ]),
+        );
+      }
 
       const tbl = el("table", { className: "data-table mt-sm" }, [
         el("thead", {}, [
@@ -6045,6 +6060,42 @@ function buildToolPanelBySlug(slug) {
   return buildPanelRaioX();
 }
 
+/**
+ * Renderiza bloco discreto de portais irmãos contextuais abaixo da calculadora ativa.
+ * @param {string} slug
+ * @returns {HTMLElement | null}
+ */
+function renderCompanionLinksBlock(slug) {
+  const muniCode = appState.selectedMuni?.code_muni ?? null;
+  const links = getCompanionEcosystemLinks(slug, { muniCode });
+  if (!links.length) return null;
+  const portals = [...new Set(links.map((l) => l.portal))];
+  const heading =
+    portals.length > 1
+      ? `Ferramentas complementares nos portais irmãos (${portals.join(", ")})`
+      : `Ferramentas complementares no portal irmão (${portals[0]})`;
+  return el(
+    "aside",
+    {
+      className: "card mt-md no-print",
+      "aria-label": "Ferramentas complementares do Ecossistema Aberto BR",
+    },
+    [
+      el("h3", { className: "section-subhead", text: heading }),
+      el(
+        "ul",
+        { className: "compact-list mt-xs" },
+        links.map((item) =>
+          el("li", {}, [
+            el("a", { href: item.url, text: `${item.title} →` }),
+            el("span", { className: "small-muted", text: ` — ${item.subtitle}` }),
+          ]),
+        ),
+      ),
+    ],
+  );
+}
+
 function switchTab(tabId, { mode = "", updateUrl = true } = {}) {
   const isHub = tabId === "hub";
   const toolSpec = isHub ? null : HUB_TOOLS.find((t) => t.slug === tabId) || null;
@@ -6107,6 +6158,8 @@ function switchTab(tabId, { mode = "", updateUrl = true } = {}) {
   if (panelsHost) {
     clear(panelsHost);
     panelsHost.appendChild(buildToolPanelBySlug(resolvedSlug));
+    const companionBlock = renderCompanionLinksBlock(resolvedSlug);
+    if (companionBlock) panelsHost.appendChild(companionBlock);
   }
 
   if (updateUrl && window.history?.pushState && VALID_TABS.includes(resolvedSlug)) {

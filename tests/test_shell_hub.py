@@ -233,3 +233,67 @@ def test_eco_footer_grouped_directory_and_sibling_portals() -> None:
     assert '<a href="../" aria-current="page">Campo</a>' in sub_html
     assert 'href="../calagem/" data-tool="calagem"' in sub_html
     assert 'href="../llms-full.txt"' in sub_html
+
+
+def test_contextual_ecosystem_companion_links() -> None:
+    node = _require_node()
+    script = r"""
+import assert from "node:assert/strict";
+import {
+  ECOSYSTEM_COMPANION_BY_TOOL,
+  getCompanionEcosystemLinks,
+} from "./web/js/catalog-ui.js";
+
+const expectedTools = [
+  "pf-vs-pj-rural",
+  "reforma-rural",
+  "funrural",
+  "compras-publicas",
+  "renegociacao-credito",
+  "garantia-safra",
+  "delta-t-clima",
+  "zarc",
+  "segurado-especial",
+  "irpf-lcdpr",
+  "trabalho-rural",
+  "energia-irrigacao",
+  "contratos-agrarios",
+  "credito-safra",
+];
+
+for (const slug of expectedTools) {
+  assert.ok(ECOSYSTEM_COMPANION_BY_TOOL[slug]?.length >= 1, `Missing companion links for ${slug}`);
+  const links = getCompanionEcosystemLinks(slug);
+  for (const item of links) {
+    assert.ok(item.url.startsWith("https://vstiago.github.io/"), `Invalid URL ${item.url}`);
+    assert.ok(item.title.length > 0 && item.subtitle.length > 0);
+  }
+}
+
+// Export intersection with mei-br
+const pvp = getCompanionEcosystemLinks("pf-vs-pj-rural");
+assert.ok(pvp.some((l) => l.url === "https://vstiago.github.io/mei-br/exportacao-produtos/"));
+assert.ok(pvp.some((l) => l.url === "https://vstiago.github.io/mei-br/simples-vs-presumido/"));
+
+// PNAE/PAA intersection with direitos-br, mei-br, and estudante-br
+const cp = getCompanionEcosystemLinks("compras-publicas");
+assert.ok(cp.some((l) => l.url === "https://vstiago.github.io/direitos-br/paa/"));
+assert.ok(cp.some((l) => l.url === "https://vstiago.github.io/mei-br/vender-governo/"));
+assert.ok(cp.some((l) => l.url === "https://vstiago.github.io/estudante-br/creche-transporte/"));
+
+// Zero-PII IBGE municipality hash appended to atlas-risco-br when valid 7-digit code is provided
+const renegWithMuni = getCompanionEcosystemLinks("renegociacao-credito", { muniCode: "5107925" });
+assert.ok(renegWithMuni.some((l) => l.url === "https://vstiago.github.io/atlas-risco-br/#muni=5107925"));
+const renegBadMuni = getCompanionEcosystemLinks("renegociacao-credito", { muniCode: "123" });
+assert.ok(renegBadMuni.some((l) => l.url === "https://vstiago.github.io/atlas-risco-br/"));
+
+console.log("OK");
+"""
+    proc = subprocess.run(
+        [node, "--input-type=module", "-e", script],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert proc.stdout.strip() == "OK"
