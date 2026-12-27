@@ -315,7 +315,7 @@ campo-br
 ### Release 8 — `M8: v0.7.0 — Modernização UI/UX do Ecossistema (26 Ferramentas Reativas)`
 
 - `[x]` **12.1 Correções P0, Helpers Puros & Sanitização de Copy** *(Issue `#62` / PR `#72`)*
-  - `[x]` `12.1.1` Extração de helpers puros de sanitização, deep-links legados e formatação (`web/js/ux-helpers.js`), testes unitários diretos e remoção de rótulos internos/técnicos voltados ao cidadão.
+  - `[x]` `12.1.1` Extração de helpers puros de sanitização, deep-links legados e formatação (`web/js/ui-formatters.js`), testes unitários diretos e remoção de rótulos internos/técnicos voltados ao cidadão.
 - `[x]` **12.2 Shell Ecossistema, Hub 26 Ferramentas & Motor Reativo** *(Issue `#63` / PR `#73`)*
   - `[x]` `12.2.1` Alinhamento do shell ao padrão `ecobr-kit` (`direitos-br`/`saude-br`): Hub com 5 categorias balanceadas (`5/5/5/6/5`), atalhos de triagem, `panel-enhancer.js`, `.split-grid`, `report-core` toolbar e alvos de toque `≥36px`.
 - `[x]` **12.3 Migração Reativa Cat 1 & Cat 2 (10 Módulos)** *(Issue `#64` / PR `#74`)*
