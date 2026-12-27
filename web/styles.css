@@ -670,6 +670,22 @@ tr:last-child td {
   border-bottom: 0;
 }
 
+@media (max-width: 640px) {
+  .result-sheet th {
+    white-space: normal;
+  }
+
+  .result-sheet th,
+  .result-sheet td {
+    padding: 0.45rem 0.5rem;
+    font-size: 0.82rem;
+  }
+
+  .result-sheet .data-table td:last-child {
+    white-space: nowrap;
+  }
+}
+
 /* ZARC 36 Decendios Grid */
 .zarc-card {
   margin-top: 0.8rem;
