@@ -6,7 +6,7 @@
 
 ## Decisões Arquiteturais Aprovadas
 
-1. **Nome, Licença & Gestão:** Repositório público [`vstiago/campo-br`](https://github.com/vstiago/campo-br) sob licença **MIT** (nome livre no PyPI, sem colisão com `agrobr`/`agrobr-mcp`), rastreado nesta WBS e mapeado 1:1 às Milestones `M1`–`M7` e Issues `#1`–`#19` e `#38`–`#48`.
+1. **Nome, Licença & Gestão:** Repositório público [`vstiago/campo-br`](https://github.com/vstiago/campo-br) sob licença **MIT** (nome livre no PyPI, sem colisão com `agrobr`/`agrobr-mcp`), rastreado nesta WBS e mapeado 1:1 às Milestones `M1`–`M9` e Issues `#1`–`#19`, `#38`–`#48` e `#62`–`#71`.
 2. **Identidade Visual (`ecobr-kit`):** Paleta terra/âmbar quente (`#8a5a12` light / `#f0b857` dark), `navLabel: "Campo"`, mantendo contraste WCAG AA e distinção visual dos portais irmãos.
 3. **Empacotamento Offline do ZARC (Shards `.json.gz` por UF, sem DuckDB-Wasm):**
    - `municipios-agro.json.gz` (`~150–180 KB`) no precache do PWA e no wheel Python cobrindo todos os **5.573 municípios IBGE**.
@@ -35,10 +35,12 @@ flowchart TD
     M1["M1: v0.1.0 — MVP Virada 2027 & Safra 2026/27 (Concluído)"]
     M2["M2: Normativa 2027-01 / 2027-03"]
     M3["M3: v0.2.0 — IRPF, Previdência, PNAE/PAA & VTN/SISSER (Concluído)"]
-    M4["M4: v0.3.0 — SISZARC, PGPM/PGPAF & Dados Oficiais"]
-    M5["M5: v0.4.0 — Direito Agrário, PF vs. PJ 2027 & MCR 2-6-4"]
-    M6["M6: v0.5.0 — Romaneio, Pecuária & Canivete Agronômico"]
-    M7["M7: v0.6.0 — Energia/Irrigação, Delta-T 72h & Raio-X v2"]
+    M4["M4: v0.3.0 — SISZARC, PGPM/PGPAF & Dados Oficiais (Concluído)"]
+    M5["M5: v0.4.0 — Direito Agrário, PF vs. PJ 2027 & MCR 2-6-4 (Concluído)"]
+    M6["M6: v0.5.0 — Romaneio, Pecuária & Canivete Agronômico (Concluído)"]
+    M7["M7: v0.6.0 — Energia/Irrigação, Delta-T 72h & Raio-X v2 (Concluído)"]
+    M8["M8: v0.7.0 — Modernização UI/UX Ecossistema (26 Ferramentas)"]
+    M9["M9: v0.7.1 — Polimento & Acompanhamento UX"]
 
     W0 --> M1
     W0 --> M2
@@ -47,6 +49,8 @@ flowchart TD
     W0 --> M5
     W0 --> M6
     W0 --> M7
+    W0 --> M8
+    M8 --> M9
 
     M1 --> F["1.0 Fundação & TOML (#1, #2)"]
     M1 --> E["2.0 ETL Municipal & ZARC (#3, #4)"]
@@ -62,15 +66,18 @@ flowchart TD
     M5 --> V4["9.1–9.3 Contratos, PF vs. PJ & MCR 2-6-4 (#40–#42)"]
     M6 --> V5["10.1–10.3 Romaneio, Pecuária & Campo Util (#43–#45)"]
     M7 --> V6["11.1–11.3 Irrigação, Delta-T 72h & Raio-X v2 (#46–#48)"]
+    M8 --> V7["12.1–12.7 Shell Reativo, Splits & Build 26 Rotas (#62–#68)"]
+    M9 --> V71["13.1–13.3 Polimento UX & Ecossistema (#69–#71)"]
     V4 --> V6
     V5 --> V6
+    V6 --> V7
 ```
 
 ---
 
 ## Árvore Hierárquica WBS
 
-> Legenda: `✅` Concluído (PRs #20–#37) | `📋` Planejado | `⏳` Janela normativa 2027
+> Legenda: `✅` Concluído | `📋` Planejado | `⏳` Janela normativa 2027
 
 ```text
 campo-br
@@ -106,10 +113,10 @@ campo-br
 │   ├── 7.2 Previdência (Segurado Especial INSS) & Trabalho Rural (Lei 5.889/1973) .... [#17 ✅ PR #35]
 │   └── 7.3 Radar PNAE 45%/PAA (35 editais PNCP/11 UFs) + VTN (RFB) & SISSER (MAPA) ... [#18 ✅ PR #36]
 │
-├── 8. Inteligência Agronômica, Preços Mínimos & Dados Oficiais [M4: v0.3.0]
-│   ├── 8.1 Cultivares SISZARC, PGPM/PGPAF via DOU & Avaliação AGROFIT ................ [#19 📋]
-│   ├── 8.2 Simulador de Bônus PGPAF no PRONAF & Preços Mínimos PGPM (DOU) ............ [#38 📋]
-│   └── 8.3 Dados Reais VTN/SISSER, Hardening SW ZARC & Sync Ecossistema .............. [#39 📋]
+├── 8. Inteligência Agronômica, Preços Mínimos & Dados Oficiais [M4: v0.3.0 — Concluído]
+│   ├── 8.1 Cultivares SISZARC, PGPM/PGPAF via DOU & Avaliação AGROFIT ................ [#19 ✅]
+│   ├── 8.2 Simulador de Bônus PGPAF no PRONAF & Preços Mínimos PGPM (DOU) ............ [#38 ✅]
+│   └── 8.3 Dados Reais VTN/SISSER, Hardening SW ZARC & Sync Ecossistema .............. [#39 ✅]
 │
 ├── 9. Direito Agrário, PF vs. PJ 2027 & Renegociação Rural [M5: v0.4.0 — Concluído]
 │   ├── 9.1 Contratos Agrários: Arrendamento vs. Parceria Rural (Estatuto da Terra) ... [#40 ✅]
@@ -121,10 +128,24 @@ campo-br
 │   ├── 10.2 Pecuária (Corte & Leite) + Taxa de Lotação Mínima do ITR (UA/ha) ......... [#44 ✅]
 │   └── 10.3 Canivete Agronômico Offline (Calagem, Semeadura, Calibração & Medidas) ... [#45 ✅]
 │
-└── 11. Energia Rural, Clima Operacional & Raio-X v2 [M7: v0.6.0]
-    ├── 11.1 Energia Elétrica Rural & Irrigação Noturna (ANEEL REN 1.000/2021) ........ [#46 📋]
-    ├── 11.2 Janela Meteorológica de Pulverização 72h (Delta-T Centróide IBGE) ........ [#47 📋]
-    └── 11.3 Raio-X v2 (Orquestração Ampliada) & Sincronização do Ecossistema ......... [#48 📋]
+├── 11. Energia Rural, Clima Operacional & Raio-X v2 [M7: v0.6.0 — Concluído]
+│   ├── 11.1 Energia Elétrica Rural & Irrigação Noturna (ANEEL REN 1.000/2021) ........ [#46 ✅]
+│   ├── 11.2 Janela Meteorológica de Pulverização 72h (Delta-T Centróide IBGE) ........ [#47 ✅]
+│   └── 11.3 Raio-X v2 (Orquestração Ampliada) & Sincronização do Ecossistema ......... [#48 ✅]
+│
+├── 12. Modernização UI/UX do Ecossistema (26 Ferramentas Reativas) [M8: v0.7.0]
+│   ├── 12.1 Correções P0, Helpers Puros & Sanitização de Copy ........................ [#62 ✅ PR #72]
+│   ├── 12.2 Shell Ecossistema, Hub 26 Ferramentas & Motor Reativo .................... [#63 ✅ PR #73]
+│   ├── 12.3 Migração Reativa Cat 1 & Cat 2 (10 módulos) .............................. [#64 ✅ PR #74]
+│   ├── 12.4 Split Garantia-Safra & Migração Reativa Cat 3 (5 módulos) ................ [#65 ✅ PR #75]
+│   ├── 12.5 Split Canivete Agronômico (4 módulos) & Migração Cat 4 (6 módulos) ....... [#66 ✅ PR #76]
+│   ├── 12.6 Split Pecuária (Corte/Leite) & Migração Cat 5 (5 módulos) ................ [#67 ✅ PR #77]
+│   └── 12.7 Build Estático 26 Rotas + Compat /campo-util/, OG Cards & Bump v0.7.0 .... [#68 ✅ PR #78]
+│
+└── 13. Polimento UX Pós-v0.7.0 & Sincronização Ecossistema [M9: v0.7.1]
+    ├── 13.1 Tabelas Responsivas, Classes Utilitárias & A11y Fina ..................... [#69 📋]
+    ├── 13.2 Paridade Fina de Formatação PT-BR, Validações & WebMCP ................... [#70 📋]
+    └── 13.3 Sincronização ecobr-kit (v0.2.11), Hub Central & Cross-links ............. [#71 📋]
 ```
 
 ---
@@ -290,4 +311,28 @@ campo-br
   - `[x]` `11.3.1` Evoluir `raio-x` com alertas progressivos opcionais (falsa parceria, PF vs. PJ 2027, MCR 2-6-4, lotação ITR, PGPAF, irrigação noturna) mantendo retrocompatibilidade `#s=`.
   - `[x]` `11.3.2` Expandir `prompts`/`resources` MCP preservando `readOnlyHint=True` e `openWorldHint=False` (26 tools, 7 prompts, 5 resources).
   - `[x]` `11.3.3` Bump `v0.6.0`, atualizar `README.md`, `llms*.txt`, OG cards (sincronização `ecobr-kit`, `vstiago.github.io` e `vstiago/README.md` pós-merge/release).
+
+### Release 8 — `M8: v0.7.0 — Modernização UI/UX do Ecossistema (26 Ferramentas Reativas)`
+
+- `[x]` **12.1 Correções P0, Helpers Puros & Sanitização de Copy** *(Issue `#62` / PR `#72`)*
+  - `[x]` `12.1.1` Extração de helpers puros de sanitização, deep-links legados e formatação (`web/js/ux-helpers.js`), testes unitários diretos e remoção de rótulos internos/técnicos voltados ao cidadão.
+- `[x]` **12.2 Shell Ecossistema, Hub 26 Ferramentas & Motor Reativo** *(Issue `#63` / PR `#73`)*
+  - `[x]` `12.2.1` Alinhamento do shell ao padrão `ecobr-kit` (`direitos-br`/`saude-br`): Hub com 5 categorias balanceadas (`5/5/5/6/5`), atalhos de triagem, `panel-enhancer.js`, `.split-grid`, `report-core` toolbar e alvos de toque `≥36px`.
+- `[x]` **12.3 Migração Reativa Cat 1 & Cat 2 (10 Módulos)** *(Issue `#64` / PR `#74`)*
+  - `[x]` `12.3.1` Migração de `raio-x`, `terra-itr`, `zarc`, `delta-t-clima`, `calendario-campo`, `funrural`, `reforma-rural`, `irpf-lcdpr`, `pf-vs-pj-rural` e `contratos-agrarios` com resultados ao vivo e preservação `#s=`.
+- `[x]` **12.4 Split Garantia-Safra & Migração Reativa Cat 3 (5 Módulos)** *(Issue `#65` / PR `#75`)*
+  - `[x]` `12.4.1` Extração de `/garantia-safra/` com handoff de `/credito-safra/` e migração de `renegociacao-credito`, `pgpm-pgpaf` e `compras-publicas`.
+- `[x]` **12.5 Split Canivete Agronômico (4 Módulos) & Migração Cat 4 (6 Módulos)** *(Issue `#66` / PR `#76`)*
+  - `[x]` `12.5.1` Split de `/campo-util/` em 4 ferramentas focadas (`calagem`, `semeadura`, `calibracao-pulverizador`, `medidas-agrarias`) mantendo `/campo-util/` como página de compatibilidade, além de `romaneio-graos` e `energia-irrigacao`.
+- `[x]` **12.6 Split Pecuária (Corte/Leite) & Migração Cat 5 (5 Módulos)** *(Issue `#67` / PR `#77`)*
+  - `[x]` `12.6.1` Split de `/pecuaria/` em Lotação & ITR + `boi-gordo` + `pecuaria-leite`, além de `segurado-especial` (`tel:135`) e `trabalho-rural`.
+- `[x]` **12.7 Build Estático 26 Rotas + Compat `/campo-util/`, OG Cards & Bump `v0.7.0`** *(Issue `#68` / PR `#78`)*
+  - `[x]` `12.7.1` Remoção de `fallbackPanel`, ativação das 26 rotas SEO + rota compatível `/campo-util/` (`noindex, follow`), 27 OG cards `1200×630`, `sitemap.xml`, `404.html`, `sw.js`, `llms*.txt`, `README.md` e bump `v0.7.0`.
+
+### Release 9 — `M9: v0.7.1 — Polimento UX Pós-v0.7.0 & Sincronização Ecossistema`
+
+- `[ ]` **13.1 Tabelas Responsivas, Classes Utilitárias & A11y Fina** *(Issue `#69`)*
+- `[ ]` **13.2 Paridade Fina de Formatação PT-BR, Validações & WebMCP** *(Issue `#70`)*
+- `[ ]` **13.3 Sincronização `ecobr-kit` (`v0.2.11`), Hub Central & Cross-links** *(Issue `#71`)*
+
 

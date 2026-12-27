@@ -2,7 +2,7 @@
   "id": "/campo-br/",
   "name": "campo-br — Calculadoras Gratuitas para o Produtor Rural",
   "short_name": "campo-br",
-  "description": "Hub gratuito, 100% offline e sem cadastro para o produtor rural brasileiro: Raio-X 60s, ZARC 2026/27, FUNRURAL 2027, Reforma Tributária (LC 214), Plano Safra/PROAGRO/Garantia-Safra e Terra/ITR.",
+  "description": "Hub gratuito com 26 ferramentas offline e sem cadastro para o produtor rural brasileiro: Raio-X 60s, ZARC 2026/27, FUNRURAL 2027, Reforma Tributária (LC 214), Plano Safra, Garantia-Safra, Terra/ITR, Pecuária, Manejo e Delta-T 72h.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

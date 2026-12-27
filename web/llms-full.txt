@@ -11,7 +11,8 @@ Licença: MIT
 - [ZARC 2026/27 & Risco Climático](https://vstiago.github.io/campo-br/zarc/): Consulte offline os 36 decêndios do ZARC 2026/27 por município, cultura e solo (AD1-AD6), histórico S2iD/DOU de estiagem e projeções AdaptaBrasil 2030/2050.
 - [FUNRURAL 2027 (Comercialização x Folha)](https://vstiago.github.io/campo-br/funrural/): Compare comercialização e folha no ano híbrido 2027 (LC 224 jan-fev e LC 239 mar-dez provisório), manutenção do SENAR e prazo irretratável até 19/02/2027.
 - [Reforma Tributária Rural (LC 214/2025)](https://vstiago.github.io/campo-br/reforma-rural/): Simule o corte de R$ 3,6 milhões/ano, dispensa de CNPJ técnico PF até 2028, adiamento STF 2027 e crédito presumido CP = VO x C / (1 + C).
-- [Plano Safra 2026/27, PROAGRO & Garantia-Safra](https://vstiago.github.io/campo-br/credito-safra/): Enquadramento PRONAF/PRONAMP/Empresarial, descontos sustentáveis, simulador SAC e Price com carência, checklist PROAGRO e Garantia-Safra (gatilho 40%).
+- [Plano Safra 2026/27 & PROAGRO](https://vstiago.github.io/campo-br/credito-safra/): Enquadramento PRONAF/PRONAMP/Empresarial, descontos sustentáveis, simulador SAC e Price com carência, histórico SISSER/PSR e checklist PROAGRO.
+- [Garantia-Safra (Gatilho 40%)](https://vstiago.github.io/campo-br/garantia-safra/): Verifique elegibilidade no Semiárido/SUDENE e Amazonas (AM), área plantada (0,6 a 5,0 ha), teto de 1,5 salário mínimo sem aposentadoria rural e gatilho de 40%.
 - [Terra, ITR, Módulos Fiscais & Reserva Legal](https://vstiago.github.io/campo-br/terra-itr/): Converta hectares em módulos fiscais nos 5.573 municípios IBGE, verifique imunidade de pequena gleba (30/50/100 ha), Reserva Legal e matriz 6x5 do ITR.
 - [IRPF Rural (Real x 20%) & LCDPR](https://vstiago.github.io/campo-br/irpf-lcdpr/): Compare Resultado Real (sem trava de 30% no prejuízo) e Arbitramento de 20%, simule a redução anual da Lei nº 15.270/2025 e verifique o limite de R$ 4,8M do LCDPR.
 - [Calendário Rural Offline (.ics)](https://vstiago.github.io/campo-br/calendario-campo/): Gere offline seu arquivo .ics compatível com Google/Apple/Outlook contendo FUNRURAL, CBS/CNPJ técnico (provisório), IRPF/LCDPR, Plano Safra, DITR e eSocial.
@@ -23,8 +24,13 @@ Licença: MIT
 - [PF vs. PJ Rural 2027](https://vstiago.github.io/campo-br/pf-vs-pj-rural/): Compare a carga tributária total anual entre PF Rural (IRPF, FUNRURAL e IBS/CBS), PJ Lucro Presumido (LC nº 224/2025 acima de R$ 5M) e PJ Lucro Real, incluindo pró-labore/INSS e dividendos da Lei nº 15.270/2025.
 - [Renegociação Rural (MCR 2-6-4)](https://vstiago.github.io/campo-br/renegociacao-credito/): Validador dos requisitos do MCR 2-6-4 e Súmula 298 do STJ com cruzamento offline S2iD/DOU, simulador SAC/Price de cronograma alongado, comparativo com encargos de inadimplência e checklist documental pré-vencimento.
 - [Conferência de Romaneio & Desconto de Grãos](https://vstiago.github.io/campo-br/romaneio-graos/): Confira na fila da balança os descontos de umidade, impureza, avariados e quebra técnica mensal em soja, milho, arroz, feijão e trigo, comparando cascata vs. soma linear e o peso líquido em kg, sacas de 60 kg e R$.
-- [Pecuária (Corte & Leite) + Lotação ITR](https://vstiago.github.io/campo-br/pecuaria/): Calcule lotação em UA/ha (Embrapa, 450 kg PV) vs. cabeças ajustadas do ITR (IN SRF nº 256/2002), verifique dispensa regional (1.000/500/200 ha), impacto no GU/alíquota do ITR, arrobas de boi gordo e margem mensal do leite.
-- [Canivete Agronômico Offline](https://vstiago.github.io/campo-br/campo-util/): Calcule necessidade de calagem (IAC e 5ª Aproximação), densidade e gasto de sementes (VC%, kg/ha), calibração física/hidráulica de pulverizador (L/ha, Lei nº 14.785/2023) e conversão de alqueires, tarefas, quadra gaúcha e arrobas.
+- [Lotação de Pastagem (UA/ha) & ITR](https://vstiago.github.io/campo-br/pecuaria/): Calcule lotação em UA/ha (Embrapa, 450 kg PV) vs. cabeças ajustadas do ITR (IN SRF nº 256/2002), verifique dispensa regional (1.000/500/200 ha) e impacto no Grau de Utilização (GU) e alíquota do ITR.
+- [Boi Gordo — Arrobas & Margem](https://vstiago.github.io/campo-br/boi-gordo/): Calcule arrobas líquidas por cabeça e por lote (1 @ = 15 kg de carcaça), quebra de transporte, receita bruta, margem do lote e produtividade por hectare.
+- [Pecuária Leiteira — Margem & Equilíbrio](https://vstiago.github.io/campo-br/pecuaria-leite/): Simule produção mensal (base 30 dias), receita bruta, margem por litro, resultado líquido mensal e volume mínimo diário (L/dia) para cobrir custos fixos.
+- [Calagem de Solo (IAC & 5ª Aproximação)](https://vstiago.github.io/campo-br/calagem/): Calcule a necessidade de calcário em t/ha e total no talhão pelo método de saturação por bases (Boletim Técnico 100 IAC) ou Al³⁺ / Ca+Mg (5ª Aproximação).
+- [Taxa de Semeadura & População](https://vstiago.github.io/campo-br/semeadura/): Calcule valor cultural (VC%), sementes brutas e viáveis por metro linear, população esperada por hectare e total de sementes em kg/ha pela massa de mil sementes.
+- [Calibração Hidráulica de Pulverizador](https://vstiago.github.io/campo-br/calibracao-pulverizador/): Calcule volume de calda (L/ha), autonomia do tanque e número de viagens de forma estritamente física/hidráulica, conforme a Lei nº 14.785/2023.
+- [Medidas Agrárias Regionais](https://vstiago.github.io/campo-br/medidas-agrarias/): Converta hectares, alqueire paulista, mineiro/goiano, baiano, do norte, tarefas (BA/SE/CE), quadra gaúcha, arrobas e sacas de 60 kg com precisão exata.
 - [Energia Elétrica Rural & Irrigação](https://vstiago.github.io/campo-br/energia-irrigacao/): Simule descontos oficiais TUSD+TE de 60% a 90% em 8h30/dia para irrigação e aquicultura (REN ANEEL nº 1.000/2021, art. 186), flexibilização de horários (Portaria MME nº 137/2026), payback de automação e checklist regulatório 2026.
 - [Janela de Pulverização 72h (Delta-T)](https://vstiago.github.io/campo-br/delta-t-clima/): Calcule o Delta-T (temperatura seca menos bulbo úmido, aproximação de Stull 2011) offline ou consulte a previsão horária 72h no centróide municipal IBGE (Open-Meteo) com limiares educativos Embrapa/FAO e alerta de vento/chuva.
 
@@ -37,8 +43,8 @@ Licença: MIT
 - Catálogo de cultivares SISZARC (MAPA CC-BY) com ETL limpo e manifesto honesto em aguardando_coleta.
 - Versões normativas: 2026-12 e 2027-01 (provisório onde pendente de ato).
 
-## Interfaces e agentes (v0.6.0)
-- PWA offline-first com **20 módulos / rotas SEO**, **21 imagens OG** e **22 tools WebMCP**.
+## Interfaces e agentes (v0.7.0)
+- PWA offline-first com **26 módulos / rotas SEO** (+ compatibilidade `/campo-util/`), **27 imagens OG** e **22 tools WebMCP**.
 - Servidor MCP v2 read-only (`uvx campo-br serve`, `openWorldHint=false`): **26 tools MCP**, **7 prompts** e **5 resources** (`campo://parametros/vigentes`, `campo://zarc/manifesto`, `campo://sisser/manifesto`, `campo://vtn/manifesto`, `campo://glossario`).
 
 ## Detalhamento técnico e legal
@@ -71,10 +77,17 @@ Base normativa: EC nº 132/2023, LC nº 214/2025 (arts. 164-168), Decreto nº 12
 - **P:** Qual é a fórmula exata do crédito presumido do comprador PJ? **R:** Pelo art. 168 da LC nº 214/2025, CP = VO x C / (1 + C), calculado sem arredondamento intermediário e arredondado apenas no resultado em reais.
 - **P:** PF abaixo de R$ 3,6 milhões precisa de CNPJ técnico em 2027? **R:** Não, caso permaneça fora do regime regular. A dispensa do CNPJ técnico para PF não contribuinte vai até 31/12/2028.
 
-### Plano Safra 2026/27, PROAGRO & Garantia-Safra
+### Plano Safra 2026/27 & PROAGRO
 Rota: https://vstiago.github.io/campo-br/credito-safra/
-Descrição: Enquadramento PRONAF/PRONAMP/Empresarial, descontos sustentáveis, simulador SAC e Price com carência, checklist PROAGRO e Garantia-Safra (gatilho 40%).
-Base normativa: Lei nº 11.326/2006, Res. CMN nº 5.314/5.315/5.324/2026, Lei nº 10.420/2002, Lei nº 15.236/2025 e Decreto nº 12.889/2026.
+Descrição: Enquadramento PRONAF/PRONAMP/Empresarial, descontos sustentáveis, simulador SAC e Price com carência, histórico SISSER/PSR e checklist PROAGRO.
+Base normativa: Lei nº 11.326/2006, Res. CMN nº 5.314/5.315/5.324/2026 e Decreto nº 12.889/2026.
+- **P:** Qual a diferença entre pagar ou capitalizar juros na carência? **R:** Ao pagar juros na carência, o saldo devedor permanece constante até o início da amortização. Ao capitalizar, os juros são incorporados ao saldo devedor.
+- **P:** O CAR validado reduz a taxa de juros do Plano Safra? **R:** Sim, linhas elegíveis preveem redutor adicional de 0,5 ponto percentual para imóveis com CAR analisado e práticas sustentáveis comprovadas.
+
+### Garantia-Safra (Gatilho 40%)
+Rota: https://vstiago.github.io/campo-br/garantia-safra/
+Descrição: Verifique elegibilidade no Semiárido/SUDENE e Amazonas (AM), área plantada (0,6 a 5,0 ha), teto de 1,5 salário mínimo sem aposentadoria rural e gatilho de 40%.
+Base normativa: Lei nº 10.420/2002, Lei nº 15.236/2025 (gatilho de perda de 40%) e Decreto nº 12.889/2026.
 - **P:** Qual é o gatilho de perda do Garantia-Safra 2026/27? **R:** A Lei nº 15.236/2025 reduziu o gatilho municipal de perda de 50% para 40%, mantendo área plantada de 0,6 a 5,0 ha e imóvel até 4 módulos fiscais.
 - **P:** A aposentadoria rural entra no limite de renda do Garantia-Safra? **R:** Não. O teto de 1,5 salário mínimo mensal exclui a aposentadoria rural da renda familiar considerada.
 
@@ -155,19 +168,54 @@ Base normativa: Lei nº 9.972/2000, IN MAPA nº 11/2007 (alt. IN nº 37/2007 —
 - **P:** Por que o desconto em cascata é diferente da soma linear? **R:** No desconto em cascata, cada etapa incide sobre o peso já descontado pela etapa anterior, refletindo a perda física real de massa. A soma linear aplica todas as taxas sobre o peso bruto da carga, tendendo a descontar mais peso.
 - **P:** Este cálculo substitui o laudo de classificação do armazém? **R:** Não. Trata-se de conferência educativa e rápida. A classificação oficial depende de amostragem representativa e laudo emitido por entidade credenciada no MAPA (Lei nº 9.972/2000), com pesagem aferida pelo INMETRO.
 
-### Pecuária (Corte & Leite) + Lotação ITR
+### Lotação de Pastagem (UA/ha) & ITR
 Rota: https://vstiago.github.io/campo-br/pecuaria/
-Descrição: Calcule lotação em UA/ha (Embrapa, 450 kg PV) vs. cabeças ajustadas do ITR (IN SRF nº 256/2002), verifique dispensa regional (1.000/500/200 ha), impacto no GU/alíquota do ITR, arrobas de boi gordo e margem mensal do leite.
-Base normativa: Lei nº 9.393/1996 (art. 10, § 1º, V, b e Anexo), IN SRF nº 256/2002 (Anexo I), Manual DITR 2026 da Receita Federal (17/03/2026) e referenciais Embrapa.
+Descrição: Calcule lotação em UA/ha (Embrapa, 450 kg PV) vs. cabeças ajustadas do ITR (IN SRF nº 256/2002), verifique dispensa regional (1.000/500/200 ha) e impacto no Grau de Utilização (GU) e alíquota do ITR.
+Base normativa: Lei nº 9.393/1996 (art. 10, § 1º, V, b e Anexo), IN SRF nº 256/2002 (Anexo I), Manual DITR 2026 da Receita Federal e referenciais Embrapa.
 - **P:** Qual é a diferença entre UA e cabeças ajustadas no ITR? **R:** No manejo zootécnico (Embrapa), 1 UA equivale a 450 kg de peso vivo e varia por categoria (bezerro, novilho, vaca, touro). Na DITR/ITR (IN SRF nº 256/2002), o cálculo usa cabeças ajustadas: grande porte = 1,00 e médio porte = 0,25 (4:1).
 - **P:** Quando o imóvel é dispensado do índice de lotação mínima no ITR? **R:** Imóveis com área total inferior a 1.000 ha (Amazônia Ocidental/Pantanal), 500 ha (Amazônia Oriental/Polígono das Secas) ou 200 ha (demais municípios) têm a pastagem declarada aceita integralmente sem corte pelo índice.
 
-### Canivete Agronômico Offline
-Rota: https://vstiago.github.io/campo-br/campo-util/
-Descrição: Calcule necessidade de calagem (IAC e 5ª Aproximação), densidade e gasto de sementes (VC%, kg/ha), calibração física/hidráulica de pulverizador (L/ha, Lei nº 14.785/2023) e conversão de alqueires, tarefas, quadra gaúcha e arrobas.
-Base normativa: Lei nº 14.785/2023 (Receita Agronômica obrigatória para defensivos), Boletim Técnico 100 do IAC, 5ª Aproximação (CFSEMG) e Embrapa Solos.
-- **P:** A calculadora de calibração indica dose de defensivo ou produto comercial? **R:** Não. O cálculo é exclusivamente físico e hidráulico (volume de calda em L/ha, autonomia do tanque e número de viagens). Conforme a Lei nº 14.785/2023, a aplicação de defensivos exige Receita Agronômica por profissional habilitado.
-- **P:** Qual é a diferença entre alqueire paulista, mineiro/goiano, baiano e do norte? **R:** Alqueire paulista = 2,42 ha; mineiro/goiano = 4,84 ha; baiano = 9,68 ha; do norte = 2,7225 ha. Também convertemos tarefas (BA/SE/CE) e quadra gaúcha (87,12 ha), além de kg, arroba (15 kg), saca (60 kg) e tonelada.
+### Boi Gordo — Arrobas & Margem
+Rota: https://vstiago.github.io/campo-br/boi-gordo/
+Descrição: Calcule arrobas líquidas por cabeça e por lote (1 @ = 15 kg de carcaça), quebra de transporte, receita bruta, margem do lote e produtividade por hectare.
+Base normativa: Referenciais técnicos zootécnicos Embrapa Gado de Corte e conversão padrão de arroba comercial brasileira (15 kg de carcaça).
+- **P:** Como a quebra de transporte entra no cálculo das arrobas? **R:** O percentual de quebra reduz primeiro o peso vivo médio antes da aplicação do rendimento de carcaça e da divisão por 15 kg por arroba.
+- **P:** Este cálculo considera tributação de FUNRURAL ou ICMS? **R:** Não. Ele apura a receita bruta e a margem operacional do lote; para tributos sobre a comercialização, utilize a calculadora de FUNRURAL 2027.
+
+### Pecuária Leiteira — Margem & Equilíbrio
+Rota: https://vstiago.github.io/campo-br/pecuaria-leite/
+Descrição: Simule produção mensal (base 30 dias), receita bruta, margem por litro, resultado líquido mensal e volume mínimo diário (L/dia) para cobrir custos fixos.
+Base normativa: Referenciais zootécnicos e econômicos Embrapa Gado de Leite (padronização mensal de 30 dias).
+- **P:** Como é calculado o ponto de equilíbrio em litros por dia? **R:** Divide-se o custo fixo mensal pela margem unitária (preço recebido menos custo variável por litro) multiplicada por 30 dias.
+- **P:** Por que o ponto de equilíbrio fica indisponível se o preço for menor que o custo? **R:** Quando o preço recebido não supera o custo variável por litro, cada litro vendido gera margem nula ou negativa e não amortiza o custo fixo.
+
+### Calagem de Solo (IAC & 5ª Aproximação)
+Rota: https://vstiago.github.io/campo-br/calagem/
+Descrição: Calcule a necessidade de calcário em t/ha e total no talhão pelo método de saturação por bases (Boletim Técnico 100 IAC) ou Al³⁺ / Ca+Mg (5ª Aproximação).
+Base normativa: Boletim Técnico 100 do IAC, 5ª Aproximação (CFSEMG) e Embrapa Solos.
+- **P:** A calculadora substitui a análise laboratorial de solo? **R:** Não. Os valores de V1, CTC, Al³⁺ e Ca+Mg devem vir de análise laboratorial atualizada e interpretação de engenheiro agrônomo.
+- **P:** Qual a diferença entre os métodos IAC e 5ª Aproximação? **R:** O método IAC usa elevação da saturação por bases (V1 para V2) sobre a CTC; a 5ª Aproximação estima a neutralização de Al³⁺ e elevação de Ca²⁺+Mg²⁺.
+
+### Taxa de Semeadura & População
+Rota: https://vstiago.github.io/campo-br/semeadura/
+Descrição: Calcule valor cultural (VC%), sementes brutas e viáveis por metro linear, população esperada por hectare e total de sementes em kg/ha pela massa de mil sementes.
+Base normativa: Fórmulas agronômicas clássicas da Embrapa para regulagem de semeadoras e cálculo de Valor Cultural (Germinação x Pureza / 100).
+- **P:** Como é calculado o Valor Cultural (VC%) da semente? **R:** VC% = (Germinação % x Pureza %) / 100, indicando o percentual real de sementes puras e viáveis no lote.
+- **P:** Posso calcular informando sementes por metro em vez de população/ha? **R:** Sim. Basta alternar o modo de entrada para informar sementes brutas por metro linear e obter a população esperada e o gasto em kg/ha.
+
+### Calibração Hidráulica de Pulverizador
+Rota: https://vstiago.github.io/campo-br/calibracao-pulverizador/
+Descrição: Calcule volume de calda (L/ha), autonomia do tanque e número de viagens de forma estritamente física/hidráulica, conforme a Lei nº 14.785/2023.
+Base normativa: Lei nº 14.785/2023 (Receita Agronômica obrigatória para defensivos) e calibração hidráulica padrão Embrapa (L/ha).
+- **P:** A calculadora indica defensivos, princípios ativos ou doses comerciais? **R:** Não. O cálculo é exclusivamente físico e hidráulico (volume de calda em L/ha, autonomia do tanque e viagens). Toda aplicação de defensivos exige Receita Agronômica emitida por profissional habilitado (Lei nº 14.785/2023).
+- **P:** Qual é a fórmula usada para o volume de calda em L/ha? **R:** Volume de calda (L/ha) = (vazão por bico em L/min x 600) / (velocidade em km/h x espaçamento entre bicos em metros).
+
+### Medidas Agrárias Regionais
+Rota: https://vstiago.github.io/campo-br/medidas-agrarias/
+Descrição: Converta hectares, alqueire paulista, mineiro/goiano, baiano, do norte, tarefas (BA/SE/CE), quadra gaúcha, arrobas e sacas de 60 kg com precisão exata.
+Base normativa: Conversões agrárias tradicionais brasileiras e sistema métrico decimal (1 ha = 10.000 m²; 1 arroba = 15 kg; 1 saca = 60 kg).
+- **P:** Qual é a diferença entre alqueire paulista, mineiro/goiano, baiano e do norte? **R:** Alqueire paulista = 2,42 ha; mineiro/goiano = 4,84 ha; baiano = 9,68 ha; do norte = 2,7225 ha. Também convertemos tarefas (BA/SE/CE) e quadra gaúcha (87,12 ha).
+- **P:** Também converte unidades de massa como arroba e saca de 60 kg? **R:** Sim. Alterne a categoria para Massa/peso para converter entre quilograma, arroba (15 kg), saca (60 kg) e tonelada (1.000 kg).
 
 ### Energia Elétrica Rural & Irrigação
 Rota: https://vstiago.github.io/campo-br/energia-irrigacao/

@@ -173,7 +173,6 @@ export const HUB_TOOLS = Object.freeze([
     tracks: Object.freeze(["familiar", "tecnico"]),
     featured: false,
     badge: "Lei 15.236/2025",
-    fallbackPanel: "credito-safra",
   }),
   Object.freeze({
     slug: "renegociacao-credito",
@@ -242,7 +241,6 @@ export const HUB_TOOLS = Object.freeze([
     tracks: Object.freeze(["familiar", "medio_empresarial", "tecnico"]),
     featured: false,
     badge: "Offline no campo",
-    fallbackPanel: "campo-util",
   }),
   Object.freeze({
     slug: "semeadura",
@@ -254,7 +252,6 @@ export const HUB_TOOLS = Object.freeze([
     tracks: Object.freeze(["familiar", "medio_empresarial", "tecnico"]),
     featured: false,
     badge: "Sementes/m e kg/ha",
-    fallbackPanel: "campo-util",
   }),
   Object.freeze({
     slug: "calibracao-pulverizador",
@@ -266,7 +263,6 @@ export const HUB_TOOLS = Object.freeze([
     tracks: Object.freeze(["familiar", "medio_empresarial", "tecnico"]),
     featured: false,
     badge: "Lei 14.785/2023",
-    fallbackPanel: "campo-util",
   }),
   Object.freeze({
     slug: "medidas-agrarias",
@@ -278,7 +274,6 @@ export const HUB_TOOLS = Object.freeze([
     tracks: Object.freeze(["familiar", "medio_empresarial", "tecnico"]),
     featured: false,
     badge: "Exato offline",
-    fallbackPanel: "campo-util",
   }),
 
   // 5. Pecuária, Previdência & Trabalho (5)
@@ -303,7 +298,6 @@ export const HUB_TOOLS = Object.freeze([
     tracks: Object.freeze(["medio_empresarial", "tecnico"]),
     featured: false,
     badge: "Corte & arrobas",
-    fallbackPanel: "pecuaria",
   }),
   Object.freeze({
     slug: "pecuaria-leite",
@@ -315,7 +309,6 @@ export const HUB_TOOLS = Object.freeze([
     tracks: Object.freeze(["familiar", "medio_empresarial", "tecnico"]),
     featured: false,
     badge: "Base 30 dias",
-    fallbackPanel: "pecuaria",
   }),
   Object.freeze({
     slug: "segurado-especial",
