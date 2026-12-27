@@ -156,7 +156,7 @@ export function enhancePanelWithReactiveShell(opts) {
   const syncConditional = bindConditionalFields(form);
 
   // 4) Montagem do .split-grid padronizado com .result-sheet sempre visível
-  const { section, toolbarHost } = mountSplitGrid(doc, {
+  const { section, formCol, resultCol, toolbarHost } = mountSplitGrid(doc, {
     slug: opts.slug,
     resultTitle: opts.resultTitle || `Resultado — ${opts.title}`,
     formEl: form,
@@ -217,5 +217,5 @@ export function enhancePanelWithReactiveShell(opts) {
     },
   });
 
-  return { section, toolbarHost, controller, syncConditional };
+  return { section, formCol, resultCol, toolbarHost, controller, syncConditional };
 }
