@@ -1577,6 +1577,16 @@ body.is-tool-mode .trust-strip {
     padding: 0.85rem 0.95rem;
   }
 
+  .active-tool-bar-inner {
+    gap: 0.35rem;
+  }
+
+  .back-hub-btn,
+  .jump-result-btn {
+    padding: 0.28rem 0.5rem;
+    font-size: 0.78rem;
+  }
+
   .hub-triage-grid {
     grid-template-columns: 1fr;
   }

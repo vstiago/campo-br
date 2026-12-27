@@ -147,7 +147,7 @@ export function createCampoSessionStore() {
 }
 
 /**
- * Detecta se o hash segue o formato legado key=value do Raio-X v1/v2 (#s=m=5107925&a=50...).
+ * Detecta se o hash segue o formato legado key=value (#s=m=5107925&a=50... ou #s=pf=...&r=...).
  * @param {string} hashStr
  * @returns {boolean}
  */
@@ -155,7 +155,7 @@ export function isLegacyRaioXShareHash(hashStr) {
   const raw = String(hashStr || "").trim().replace(/^#/, "");
   if (!raw.startsWith("s=")) return false;
   const body = raw.slice(2);
-  return body.includes("=") && /(?:^|&)m=\d{7}(?:&|$)/.test(body);
+  return body.includes("=") && /(?:^|&)(?:m|a|r|pr|f|pf|tp|cfv|crv|c|s|yr|v|t)=/.test(body);
 }
 
 /**
@@ -199,7 +199,7 @@ export function encodeToolShareUrl(baseUrl, slug, fields) {
 
 /**
  * Decodifica hash compartilhado suportando ambos os formatos:
- * 1) Legado Raio-X v1/v2 (#s=m=5107925&a=50&...)
+ * 1) Legado key=value (#s=m=5107925&a=50... ou #s=pf=...&r=...) — preserva a rota atual (slug: "")
  * 2) Padrão ecobr-kit (#<slug>&s=<base64url>)
  * @param {string} hashStr
  */
@@ -209,7 +209,7 @@ export function decodeToolShareHash(hashStr) {
   if (isLegacyRaioXShareHash(raw)) {
     const parsed = parseSafeDeeplinkHash(raw);
     if (!parsed) return null;
-    return { format: "raio-x-legacy", slug: "raio-x", params: parsed };
+    return { format: "raio-x-legacy", slug: "", params: parsed };
   }
   const ecobr = parseFragmentShareHash(raw, { piiOptions: CAMPO_PII_OPTIONS });
   if (!ecobr) return null;

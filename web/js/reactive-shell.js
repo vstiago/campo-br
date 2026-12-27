@@ -56,7 +56,6 @@ export function createReactiveController({
     const type = String(target?.type || "").toLowerCase();
     const tag = String(target?.tagName || "").toUpperCase();
     if (tag === "SELECT" || type === "checkbox" || type === "radio") {
-      execute("change");
       return;
     }
     schedule("input");

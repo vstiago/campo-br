@@ -98,13 +98,23 @@ assert.equal(snap.cultura_principal, undefined);
 store.clear();
 assert.equal(store.get("municipio_ibge"), "");
 
-// 4) Codec duplo #s=: legado Raio-X v1/v2 + ecobr-v1 com bloqueio PII rural
+// 4) Codec duplo #s=: legado Raio-X v1/v2 + módulos sem m= + ecobr-v1 com bloqueio PII rural
 const legacyHash = "#s=m=5107925&a=80&r=450000&f=90000&t=familiar&v=2027-01";
 assert.equal(isLegacyRaioXShareHash(legacyHash), true);
 const decLegacy = decodeToolShareHash(legacyHash);
 assert.equal(decLegacy?.format, "raio-x-legacy");
+assert.equal(decLegacy?.slug, "", "hash legado não deve sequestrar rota de outro módulo");
 assert.equal(decLegacy?.params.m, "5107925");
 assert.equal(decLegacy?.params.a, "80");
+
+const legacyFunrural =
+  "#s=pf=pf_contribuinte_individual&r=500000&yr=2027&t=medio_empresarial&v=2027-01";
+assert.equal(isLegacyRaioXShareHash(legacyFunrural), true);
+const decFunrural = decodeToolShareHash(legacyFunrural);
+assert.equal(decFunrural?.format, "raio-x-legacy");
+assert.equal(decFunrural?.slug, "");
+assert.equal(decFunrural?.params.pf, "pf_contribuinte_individual");
+assert.equal(decFunrural?.params.r, "500000");
 
 const built = encodeToolShareUrl("https://vstiago.github.io/campo-br/funrural/", "funrural", {
   receita_bruta_anual_brl: "500000",
@@ -120,7 +130,7 @@ assert.equal(decV1?.fields.receita_bruta_anual_brl, "500000");
 assert.equal(decV1?.fields.cpf, undefined);
 assert.equal(decV1?.fields.nota, undefined);
 
-// 5) Reactive controller: init imediato, select imediato, texto com debounce
+// 5) Reactive controller: init imediato, select via change (sem disparo duplo), texto com debounce
 const listeners = new Map();
 const fakeForm = {
   addEventListener(ev, fn) {
@@ -140,6 +150,8 @@ const ctrl = createReactiveController({
 });
 assert.deepEqual(calls, ["init"]);
 listeners.get("input")({ target: { tagName: "SELECT", type: "select-one" } });
+assert.deepEqual(calls, ["init"], "select no evento input não deve disparar duplicado");
+listeners.get("change")({ target: { tagName: "SELECT", type: "select-one" } });
 assert.deepEqual(calls, ["init", "change"]);
 listeners.get("input")({ target: { tagName: "INPUT", type: "text" } });
 assert.equal(calls.length, 2, "input texto deve aguardar debounce");

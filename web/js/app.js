@@ -79,7 +79,7 @@ import {
   REGIOES_TARIFARIAS,
   calcularEnergiaIrrigacao,
 } from "./energia-irrigacao.js";
-import { calcularRaioX, parseSafeDeeplinkHash } from "./raio-x.js";
+import { calcularRaioX } from "./raio-x.js";
 import { calcularReformaRural } from "./reforma-rural.js";
 import { avaliarRenegociacaoCredito } from "./renegociacao-credito.js";
 import { conferirRomaneioGraos } from "./romaneio-graos.js";
@@ -161,6 +161,7 @@ const appState = {
   selectedMuni: null,
   version: "2027-01",
   pendingShareState: null,
+  hubSearchBinding: null,
   sessionStore: createCampoSessionStore(),
   hubFilters: {
     query: "",
@@ -4892,7 +4893,9 @@ function renderHubView() {
               ]
                 .filter(Boolean)
                 .join(" ");
-              const href = new URL(`${tool.slug}/`, APP_ROOT_URL).href;
+              const href = tool.fallbackPanel
+                ? new URL(`${tool.fallbackPanel}/#${tool.slug}`, APP_ROOT_URL).href
+                : new URL(`${tool.slug}/`, APP_ROOT_URL).href;
               return el(
                 "a",
                 {
@@ -4941,7 +4944,10 @@ function renderHubView() {
   hubHost.appendChild(resultsHost);
 
   renderHubResults();
-  bindHubSearchShortcuts(searchInput, { doc: document, win: window });
+  if (appState.hubSearchBinding && typeof appState.hubSearchBinding.destroy === "function") {
+    appState.hubSearchBinding.destroy();
+  }
+  appState.hubSearchBinding = bindHubSearchShortcuts(searchInput, { doc: document });
 }
 
 function buildToolPanelBySlug(slug) {
@@ -5004,12 +5010,16 @@ function switchTab(tabId, { mode = "", updateUrl = true } = {}) {
       heroDesc.textContent =
         "26 ferramentas organizadas por assunto para agricultura familiar, médio produtor, extensão rural (ATER) e contadores do campo — tudo roda no seu aparelho, sem cadastro e sem enviar dados pessoais.";
     }
+    document.title = "campo-br — Calculadoras Gratuitas e Offline para o Produtor Rural";
     if (updateUrl && window.history?.pushState) {
       try {
         window.history.pushState({ tab: "hub" }, "", APP_ROOT_URL.href);
       } catch {
         // Ignore history restrictions under file://
       }
+    }
+    if (updateUrl && typeof window.scrollTo === "function") {
+      window.scrollTo({ top: 0, behavior: "auto" });
     }
     syncSessionBar();
     return;
@@ -5021,6 +5031,7 @@ function switchTab(tabId, { mode = "", updateUrl = true } = {}) {
   if (toolSpec) {
     if (heroTitle) heroTitle.textContent = toolSpec.title;
     if (heroDesc) heroDesc.textContent = toolSpec.summary;
+    document.title = `${toolSpec.title} — campo-br`;
   }
 
   if (panelsHost) {
@@ -5038,6 +5049,9 @@ function switchTab(tabId, { mode = "", updateUrl = true } = {}) {
       // Ignore history restrictions under file://
     }
   }
+  if (updateUrl && typeof window.scrollTo === "function") {
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }
   syncSessionBar();
 }
 
@@ -5048,7 +5062,7 @@ function syncTrackButtons() {
   }
 }
 
-function applyHashState(hashStr) {
+function applyHashState(hashStr, currentTab = "hub") {
   try {
     const decoded = decodeToolShareHash(hashStr);
     if (!decoded) return null;
@@ -5068,8 +5082,9 @@ function applyHashState(hashStr) {
       if (parsed.v && ["2026-12", "2027-01"].includes(parsed.v)) {
         appState.version = parsed.v;
       }
-      appState.pendingShareState = { format: "raio-x-legacy", slug: "raio-x", params: parsed };
-      return "raio-x";
+      const targetSlug = currentTab && currentTab !== "hub" ? currentTab : "raio-x";
+      appState.pendingShareState = { format: "raio-x-legacy", slug: targetSlug, params: parsed };
+      return targetSlug;
     }
     if (decoded.format === "ecobr-v1") {
       appState.pendingShareState = decoded;
@@ -5142,7 +5157,45 @@ async function setupEcoShell() {
   });
 }
 
+function normalizeRootRelativeLinks() {
+  const resolveFromRoot = (raw) => {
+    if (!raw || /^(?:https?:|mailto:|tel:|#|data:)/i.test(raw)) return null;
+    const stripped = raw.replace(/^(?:\.\.\/|\.\/)+/, "");
+    return new URL(stripped, APP_ROOT_URL).href;
+  };
+
+  for (const link of document.querySelectorAll('head link[rel="icon"], head link[rel="manifest"]')) {
+    const fixed = resolveFromRoot(link.getAttribute("href"));
+    if (fixed) link.setAttribute("href", fixed);
+  }
+
+  for (const img of document.querySelectorAll("img.brand-mark")) {
+    const fixed = resolveFromRoot(img.getAttribute("src"));
+    if (fixed) img.setAttribute("src", fixed);
+  }
+
+  const brandLink = document.getElementById("brand-home-link");
+  if (brandLink) {
+    brandLink.setAttribute("href", APP_ROOT_URL.href);
+  }
+
+  for (const a of document.querySelectorAll(".footer-links a[href]")) {
+    const rawHref = a.getAttribute("href") || "";
+    const fixed = resolveFromRoot(rawHref);
+    if (!fixed) continue;
+    a.setAttribute("href", fixed);
+    const slugMatch = rawHref.replace(/^(?:\.\.\/|\.\/)+/, "").replace(/\/$/, "");
+    if (VALID_TABS.includes(slugMatch)) {
+      a.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        switchTab(slugMatch);
+      });
+    }
+  }
+}
+
 function setupHeaderControls() {
+  normalizeRootRelativeLinks();
   const statusPill = document.getElementById("offline-status");
   function syncOnline() {
     if (!statusPill) return;
@@ -5218,7 +5271,7 @@ async function boot() {
     let targetTab = initialTab;
     let targetMode = "";
     if (window.location.hash) {
-      const shareSlug = applyHashState(window.location.hash);
+      const shareSlug = applyHashState(window.location.hash, initialTab);
       if (shareSlug) {
         targetTab = shareSlug;
       } else {
@@ -5237,7 +5290,7 @@ async function boot() {
     switchTab(targetTab, { mode: targetMode, updateUrl: false });
 
     window.addEventListener("hashchange", () => {
-      const shareSlug = applyHashState(window.location.hash);
+      const shareSlug = applyHashState(window.location.hash, appState.activeTab);
       if (shareSlug) {
         switchTab(shareSlug, { updateUrl: false });
         return;
