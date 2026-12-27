@@ -215,7 +215,7 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         slug="garantia-safra",
         short_title="Garantia-Safra (Gatilho 40%)",
         category="Crédito & Seguro",
-        title="Garantia-Safra 2026/27: Elegibilidade, Semiárido/AM e Gatilho 40% — campo-br",
+        title="Garantia-Safra 2026/27: Semiárido e Gatilho 40% — campo-br",
         description=(
             "Verifique elegibilidade no Semiárido/SUDENE e Amazonas (AM), área plantada "
             "(0,6 a 5,0 ha), teto de 1,5 salário mínimo sem aposentadoria rural e gatilho de 40%."
@@ -509,7 +509,7 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         slug="pf-vs-pj-rural",
         short_title="PF vs. PJ Rural 2027",
         category="Tributação & Planejamento Rural",
-        title="Comparador PF vs. PJ Rural 2027 — Presumido, Real e Dividendos — campo-br",
+        title="PF vs. PJ Rural 2027: Presumido, Real e Dividendos — campo-br",
         description=(
             "Compare a carga tributária total anual entre PF Rural (IRPF, FUNRURAL e "
             "IBS/CBS), PJ Lucro Presumido (LC nº 224/2025 acima de R$ 5M) e PJ Lucro Real, "
@@ -547,7 +547,7 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         slug="renegociacao-credito",
         short_title="Renegociação Rural (MCR 2-6-4)",
         category="Crédito & Defesa do Produtor",
-        title="Renegociação e Alongamento de Crédito Rural (MCR 2-6-4 / Súmula 298) — campo-br",
+        title="Renegociação de Crédito Rural (MCR 2-6-4 / STJ) — campo-br",
         description=(
             "Validador dos requisitos do MCR 2-6-4 e Súmula 298 do STJ com cruzamento "
             "offline S2iD/DOU, simulador SAC/Price de cronograma alongado, comparativo "
@@ -583,7 +583,7 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         slug="romaneio-graos",
         short_title="Conferência de Romaneio & Desconto de Grãos",
         category="Comercialização & Armazenagem",
-        title="Conferência de Romaneio e Desconto de Grãos (Umidade/Impureza) — campo-br",
+        title="Romaneio e Desconto de Grãos (Umidade e Impureza) — campo-br",
         description=(
             "Confira na fila da balança os descontos de umidade, impureza, avariados e "
             "quebra técnica mensal em soja, milho, arroz, feijão e trigo, comparando "
@@ -620,7 +620,7 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         slug="pecuaria",
         short_title="Lotação de Pastagem (UA/ha) & ITR",
         category="Pecuária & Fundiário",
-        title="Lotação de Pastagem (UA/ha) e Índice do ITR (IN SRF nº 256/2002) — campo-br",
+        title="Lotação de Pastagem (UA/ha) e ITR (IN SRF 256) — campo-br",
         description=(
             "Calcule lotação em UA/ha (Embrapa, 450 kg PV) vs. cabeças ajustadas do ITR "
             "(IN SRF nº 256/2002), verifique dispensa regional (1.000/500/200 ha) e impacto "
@@ -687,7 +687,7 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         slug="pecuaria-leite",
         short_title="Pecuária Leiteira — Margem & Equilíbrio",
         category="Pecuária & Leite",
-        title="Calculadora de Pecuária Leiteira: Margem Mensal e Ponto de Equilíbrio — campo-br",
+        title="Pecuária Leiteira: Margem Mensal e Equilíbrio — campo-br",
         description=(
             "Simule produção mensal (base 30 dias), receita bruta, margem por litro, "
             "resultado líquido mensal e volume mínimo diário (L/dia) para cobrir custos fixos."
@@ -814,7 +814,7 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         slug="medidas-agrarias",
         short_title="Medidas Agrárias Regionais",
         category="Manejo & Campo",
-        title="Conversor de Medidas Agrárias Regionais (Alqueires, Tarefas, Sacas) — campo-br",
+        title="Medidas Agrárias Regionais (Alqueires e Sacas) — campo-br",
         description=(
             "Converta hectares, alqueire paulista, mineiro/goiano, baiano, do norte, "
             "tarefas (BA/SE/CE), quadra gaúcha, arrobas e sacas de 60 kg com precisão exata."
@@ -847,7 +847,7 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         slug="energia-irrigacao",
         short_title="Energia Elétrica Rural & Irrigação",
         category="Custos & Infraestrutura",
-        title="Energia Elétrica Rural & Irrigação (REN ANEEL nº 1.000/2021) — campo-br",
+        title="Energia Rural e Irrigação (REN ANEEL 1.000/2021) — campo-br",
         description=(
             "Simule descontos oficiais TUSD+TE de 60% a 90% em 8h30/dia para irrigação e "
             "aquicultura (REN ANEEL nº 1.000/2021, art. 186), flexibilização de horários "
@@ -883,7 +883,7 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         slug="delta-t-clima",
         short_title="Janela de Pulverização 72h (Delta-T)",
         category="Manejo & Clima",
-        title="Janela Meteorológica de Pulverização 72h (Delta-T / Stull 2011) — campo-br",
+        title="Janela de Pulverização 72h (Delta-T / Stull 2011) — campo-br",
         description=(
             "Calcule o Delta-T (temperatura seca menos bulbo úmido, aproximação de Stull 2011) "
             "offline ou consulte a previsão horária 72h no centróide municipal IBGE (Open-Meteo) "
@@ -923,7 +923,7 @@ COMPAT_ROUTES: Final[tuple[RouteSpec, ...]] = (
         slug="campo-util",
         short_title="Canivete Agronômico — Ferramentas Separadas",
         category="Compatibilidade",
-        title="Canivete Agronômico — Calagem, Semeadura, Pulverizador e Medidas — campo-br",
+        title="Canivete Agronômico: Calagem, Semeadura e Medidas — campo-br",
         description=(
             "O Canivete Agronômico do campo-br agora está dividido em 4 ferramentas "
             "independentes e reativas: Calagem, Semeadura, Calibração de Pulverizador e "
