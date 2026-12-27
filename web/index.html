@@ -11,7 +11,7 @@
   <title>campo-br — Calculadoras Gratuitas e Offline para o Produtor Rural</title>
   <meta
     name="description"
-    content="20 calculadoras gratuitas, 100% offline e sem cadastro para o produtor rural brasileiro: Raio-X 60s, ZARC 2026/27, FUNRURAL 2027, Reforma Tributária (LC 214), Plano Safra/PROAGRO/Garantia-Safra, Terra/ITR, IRPF/LCDPR, Calendário Rural (.ics), Segurado Especial, Trabalho Rural, PNAE 45%/PAA, PGPM/PGPAF, Contratos Agrários, PF vs. PJ Rural, Renegociação Rural (MCR 2-6-4), Romaneio de Grãos, Pecuária (UA/ITR), Canivete Agronômico, Energia &amp; Irrigação e Janela Delta-T 72h."
+    content="Calculadoras gratuitas, 100% offline e sem cadastro para o produtor rural brasileiro: Raio-X 60s, ZARC 2026/27, FUNRURAL 2027, Reforma Tributária (LC 214), Plano Safra/PROAGRO, Garantia-Safra, Terra/ITR, IRPF/LCDPR, Calendário Rural (.ics), Segurado Especial, Trabalho Rural, PNAE 45%/PAA, PGPM/PGPAF, Contratos Agrários, PF vs. PJ Rural, Renegociação Rural (MCR 2-6-4), Romaneio de Grãos, Pecuária, Calagem, Semeadura, Pulverizador, Medidas Agrárias, Energia &amp; Irrigação e Janela Delta-T 72h."
   />
   <link rel="canonical" href="https://vstiago.github.io/campo-br/" />
   <link rel="manifest" href="./manifest.webmanifest" />
@@ -22,7 +22,7 @@
   <meta property="og:title" content="campo-br — Calculadoras Gratuitas para o Produtor Rural" />
   <meta
     property="og:description"
-    content="20 calculadoras rurais offline e sem cadastro: Raio-X 60s, ZARC 2026/27, FUNRURAL 2027, Reforma Tributária, Plano Safra, Terra/ITR, IRPF/LCDPR, Calendário .ics, Segurado Especial, Trabalho Rural, PNAE 45%/PAA, PGPM/PGPAF, Contratos Agrários, PF vs. PJ Rural, Renegociação Rural, Romaneio de Grãos, Pecuária, Canivete Agronômico, Energia &amp; Irrigação e Janela Delta-T 72h."
+    content="Calculadoras rurais offline e sem cadastro: Raio-X 60s, ZARC 2026/27, FUNRURAL 2027, Reforma Tributária, Plano Safra, Terra/ITR, IRPF/LCDPR, Calendário .ics, Segurado Especial, Trabalho Rural, PNAE 45%/PAA, PGPM/PGPAF, Contratos Agrários, PF vs. PJ Rural, Renegociação Rural, Romaneio de Grãos, Pecuária, Manejo de Campo, Energia &amp; Irrigação e Janela Delta-T 72h."
   />
   <meta property="og:url" content="https://vstiago.github.io/campo-br/" />
   <meta property="og:image" content="https://vstiago.github.io/campo-br/og-image.png" />
@@ -33,26 +33,40 @@
   <link rel="stylesheet" href="./vendor/ecobr/components.css" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
-<body data-initial-tab="raio-x">
+<body data-initial-tab="hub">
   <a class="skip-link" href="#main-content">Ir para o conteúdo principal</a>
+
+  <div class="eco-microbar" id="eco-microbar-host" aria-label="Navegação do Ecossistema Aberto BR"></div>
+
+  <div class="emergency-bar" aria-label="Telefones úteis e emergência no campo">
+    <div class="wrap emergency-bar-inner">
+      <span class="emergency-label">Canais úteis:</span>
+      <a class="emergency-link" href="tel:199">Defesa Civil 199</a>
+      <a class="emergency-link" href="tel:193">Bombeiros 193</a>
+      <a class="emergency-link" href="tel:192">SAMU 192</a>
+      <a class="emergency-link" href="tel:135">INSS 135</a>
+      <a class="emergency-link" href="tel:167">ANEEL 167</a>
+      <a class="emergency-link" href="https://falabr.cgu.gov.br/" rel="noopener noreferrer">Ouvidoria MAPA</a>
+    </div>
+  </div>
 
   <header class="site-header">
     <div class="wrap">
       <div class="header-row">
-        <a class="brand-group" href="./">
+        <a class="brand-group" href="./" id="brand-home-link">
           <img class="brand-mark" src="./icons/icon.svg" alt="" width="44" height="44" />
           <div>
             <div class="brand-title-row">
               <h1 class="brand-title">campo-br</h1>
               <span class="brand-tag">v0.6.0</span>
             </div>
-            <p class="brand-sub">Ferramentas determinísticas e offline para o produtor rural brasileiro</p>
+            <p class="brand-sub">Ferramentas gratuitas e offline para o produtor rural brasileiro</p>
           </div>
         </a>
         <div class="header-controls">
           <span class="status-pill" id="offline-status">Offline-first pronto</span>
-          <button type="button" class="icon-btn" id="btn-theme" aria-label="Alternar tema claro ou escuro">
-            Tema
+          <button type="button" class="icon-btn" id="btn-cmd-palette" aria-label="Buscar ferramenta (Ctrl+K)">
+            Buscar (Ctrl+K)
           </button>
         </div>
       </div>
@@ -65,67 +79,52 @@
     </div>
   </header>
 
-  <nav class="tabs-nav" aria-label="Calculadoras rurais">
-    <div class="wrap">
-      <div class="tabs-list" role="tablist">
-        <button type="button" class="tab-btn" role="tab" data-tab="raio-x" aria-selected="true">Raio-X 60s</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="zarc" aria-selected="false">ZARC 2026/27</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="funrural" aria-selected="false">FUNRURAL 2027</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="reforma-rural" aria-selected="false">Reforma Rural</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="credito-safra" aria-selected="false">Crédito Safra</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="terra-itr" aria-selected="false">Terra &amp; ITR</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="irpf-lcdpr" aria-selected="false">IRPF &amp; LCDPR</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="calendario-campo" aria-selected="false">Calendário Rural</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="segurado-especial" aria-selected="false">Segurado Especial</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="trabalho-rural" aria-selected="false">Trabalho Rural</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="compras-publicas" aria-selected="false">PNAE &amp; PAA</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="pgpm-pgpaf" aria-selected="false">PGPM &amp; PGPAF</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="contratos-agrarios" aria-selected="false">Contratos Agrários</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="pf-vs-pj-rural" aria-selected="false">PF vs. PJ Rural</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="renegociacao-credito" aria-selected="false">Renegociação Rural</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="romaneio-graos" aria-selected="false">Romaneio de Grãos</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="pecuaria" aria-selected="false">Pecuária</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="campo-util" aria-selected="false">Canivete Agronômico</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="energia-irrigacao" aria-selected="false">Energia &amp; Irrigação</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="delta-t-clima" aria-selected="false">Delta-T 72h</button>
-      </div>
+  <nav class="active-tool-bar is-hidden" id="active-tool-bar" aria-label="Navegação rápida entre ferramentas">
+    <div class="wrap active-tool-bar-inner">
+      <button type="button" class="icon-btn back-hub-btn" id="btn-back-hub" aria-label="Voltar ao início com todas as ferramentas">
+        ← Início
+      </button>
+      <label class="sr-only" for="quick-tool-select">Trocar de calculadora</label>
+      <select id="quick-tool-select" class="quick-tool-select" aria-label="Trocar de calculadora"></select>
+      <button type="button" class="btn-secondary jump-result-btn" id="btn-jump-result" aria-label="Ir direto para o resultado">
+        Resultado ↓
+      </button>
     </div>
   </nav>
 
+  <div class="wrap">
+    <div class="session-sync-bar is-hidden" id="session-sync-bar" aria-live="polite"></div>
+  </div>
+
   <main id="main-content" class="wrap">
+    <div id="print-dossier-header" class="print-only"></div>
+
     <section class="hero-card" id="hero-intro">
-      <h2 id="hero-title">Raio-X completo da propriedade rural em 60 segundos</h2>
+      <h2 id="hero-title">Calculadoras gratuitas e offline para o produtor rural</h2>
       <p id="hero-description">
-        20 calculadoras gratuitas e offline para o produtor rural: Raio-X 60s, ZARC 2026/27,
-        FUNRURAL 2027, Reforma Tributária (LC 214), Plano Safra/PROAGRO/Garantia-Safra, Terra/ITR,
-        IRPF/LCDPR, Calendário Rural (.ics), Segurado Especial, Trabalho Rural, PNAE 45%/PAA,
-        PGPM/PGPAF, Contratos Agrários, PF vs. PJ Rural, Renegociação Rural (MCR 2-6-4),
-        Romaneio de Grãos, Pecuária (UA/ITR), Canivete Agronômico, Energia &amp; Irrigação e Janela Delta-T 72h — nada sai do seu celular ou computador.
+        26 ferramentas organizadas por assunto para agricultura familiar, médio produtor, extensão rural (ATER) e contadores do campo — tudo roda no seu aparelho, sem cadastro e sem enviar dados pessoais.
       </p>
-      <div class="track-bar" aria-label="Trilha de visualização">
-        <span class="track-label">Trilha:</span>
-        <button type="button" class="track-btn is-active" data-track="auto">Automática</button>
-        <button type="button" class="track-btn" data-track="familiar">Familiar</button>
-        <button type="button" class="track-btn" data-track="medio_empresarial">Médio / Empresarial</button>
-        <button type="button" class="track-btn" data-track="tecnico">Técnico</button>
-      </div>
     </section>
 
+    <section id="hub-view" class="hub-view" aria-label="Catálogo de ferramentas rurais"></section>
+
     <div id="app-panels"></div>
+
+    <div id="print-dossier-footer" class="print-only"></div>
 
     <section class="seo-faq" id="seo-faq-block">
       <h2>Perguntas frequentes sobre o campo-br</h2>
       <details>
         <summary>O campo-br envia meus dados para algum servidor?</summary>
-        <p>Não. Todos os cálculos rodam localmente no seu navegador com aritmética decimal exata. Campos pessoais ou fundiários como CPF, CNPJ, CAR, CCIR, NIRF/CIB, CAF/DAP, matrícula e coordenadas privadas são bloqueados automaticamente.</p>
+        <p>Não. Todos os cálculos rodam localmente no seu navegador com precisão exata em centavos. Campos pessoais ou fundiários como CPF, CNPJ, CAR, CCIR, NIRF/CIB, CAF/DAP, matrícula e coordenadas privadas são bloqueados automaticamente.</p>
       </details>
       <details>
         <summary>Como o ZARC funciona offline?</summary>
-        <p>A base dos 5.573 municípios IBGE é carregada localmente. Ao consultar um estado, apenas o shard compactado daquela UF é baixado sob demanda, conferido por SHA-256 antes da descompressão e salvo no cache do navegador para consultas sem internet.</p>
+        <p>A base dos 5.573 municípios IBGE já vem pronta no aparelho. Ao consultar um estado, apenas a base daquela UF é baixada sob demanda, conferida por assinatura digital e salva no cache do navegador para uso sem internet.</p>
       </details>
       <details>
         <summary>Os valores de 2027 já são definitivos?</summary>
-        <p>Os itens que ainda aguardam ato regulamentar (como a IN RFB da LC nº 239/2026 no FUNRURAL mar–dez/2027, o referendo do acordo STF na Reforma Tributária e o decreto definitivo do Salário Mínimo 2027) são sinalizados claramente como provisórios.</p>
+        <p>Os itens que ainda aguardam ato regulamentar (como a regulamentação do FUNRURAL mar–dez/2027, o referendo do acordo STF na Reforma Tributária e o decreto definitivo do Salário Mínimo 2027) são sinalizados claramente como provisórios.</p>
       </details>
     </section>
   </main>

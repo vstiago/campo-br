@@ -753,7 +753,11 @@ def _build_route_html(base_html: str, route: RouteSpec) -> str:
     url = f"{BASE_URL}/{route.slug}/"
     og_url = f"{BASE_URL}/og/{route.slug}.png"
     out = rewrite_relative_asset_urls(base_html, prefix="../")
-    out = out.replace('data-initial-tab="raio-x"', f'data-initial-tab="{route.slug}"', 1)
+    out = out.replace(
+        'data-initial-tab="hub"',
+        f'data-initial-tab="{route.slug}" class="is-tool-mode"',
+        1,
+    )
     out = _replace_meta_tag(
         out, r"<title>.*?</title>", f"<title>{html_lib.escape(route.title)}</title>"
     )

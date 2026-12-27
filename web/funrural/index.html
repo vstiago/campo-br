@@ -27,26 +27,40 @@
   <link rel="stylesheet" href="../vendor/ecobr/components.css" />
   <link rel="stylesheet" href="../styles.css" />
 </head>
-<body data-initial-tab="funrural">
+<body data-initial-tab="funrural" class="is-tool-mode">
   <a class="skip-link" href="#main-content">Ir para o conteúdo principal</a>
+
+  <div class="eco-microbar" id="eco-microbar-host" aria-label="Navegação do Ecossistema Aberto BR"></div>
+
+  <div class="emergency-bar" aria-label="Telefones úteis e emergência no campo">
+    <div class="wrap emergency-bar-inner">
+      <span class="emergency-label">Canais úteis:</span>
+      <a class="emergency-link" href="tel:199">Defesa Civil 199</a>
+      <a class="emergency-link" href="tel:193">Bombeiros 193</a>
+      <a class="emergency-link" href="tel:192">SAMU 192</a>
+      <a class="emergency-link" href="tel:135">INSS 135</a>
+      <a class="emergency-link" href="tel:167">ANEEL 167</a>
+      <a class="emergency-link" href="https://falabr.cgu.gov.br/" rel="noopener noreferrer">Ouvidoria MAPA</a>
+    </div>
+  </div>
 
   <header class="site-header">
     <div class="wrap">
       <div class="header-row">
-        <a class="brand-group" href="../">
+        <a class="brand-group" href="../" id="brand-home-link">
           <img class="brand-mark" src="../icons/icon.svg" alt="" width="44" height="44" />
           <div>
             <div class="brand-title-row">
               <h1 class="brand-title">campo-br</h1>
               <span class="brand-tag">v0.6.0</span>
             </div>
-            <p class="brand-sub">Ferramentas determinísticas e offline para o produtor rural brasileiro</p>
+            <p class="brand-sub">Ferramentas gratuitas e offline para o produtor rural brasileiro</p>
           </div>
         </a>
         <div class="header-controls">
           <span class="status-pill" id="offline-status">Offline-first pronto</span>
-          <button type="button" class="icon-btn" id="btn-theme" aria-label="Alternar tema claro ou escuro">
-            Tema
+          <button type="button" class="icon-btn" id="btn-cmd-palette" aria-label="Buscar ferramenta (Ctrl+K)">
+            Buscar (Ctrl+K)
           </button>
         </div>
       </div>
@@ -59,47 +73,36 @@
     </div>
   </header>
 
-  <nav class="tabs-nav" aria-label="Calculadoras rurais">
-    <div class="wrap">
-      <div class="tabs-list" role="tablist">
-        <button type="button" class="tab-btn" role="tab" data-tab="raio-x" aria-selected="false">Raio-X 60s</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="zarc" aria-selected="false">ZARC 2026/27</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="funrural" aria-selected="true">FUNRURAL 2027</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="reforma-rural" aria-selected="false">Reforma Rural</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="credito-safra" aria-selected="false">Crédito Safra</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="terra-itr" aria-selected="false">Terra &amp; ITR</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="irpf-lcdpr" aria-selected="false">IRPF &amp; LCDPR</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="calendario-campo" aria-selected="false">Calendário Rural</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="segurado-especial" aria-selected="false">Segurado Especial</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="trabalho-rural" aria-selected="false">Trabalho Rural</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="compras-publicas" aria-selected="false">PNAE &amp; PAA</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="pgpm-pgpaf" aria-selected="false">PGPM &amp; PGPAF</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="contratos-agrarios" aria-selected="false">Contratos Agrários</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="pf-vs-pj-rural" aria-selected="false">PF vs. PJ Rural</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="renegociacao-credito" aria-selected="false">Renegociação Rural</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="romaneio-graos" aria-selected="false">Romaneio de Grãos</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="pecuaria" aria-selected="false">Pecuária</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="campo-util" aria-selected="false">Canivete Agronômico</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="energia-irrigacao" aria-selected="false">Energia &amp; Irrigação</button>
-        <button type="button" class="tab-btn" role="tab" data-tab="delta-t-clima" aria-selected="false">Delta-T 72h</button>
-      </div>
+  <nav class="active-tool-bar is-hidden" id="active-tool-bar" aria-label="Navegação rápida entre ferramentas">
+    <div class="wrap active-tool-bar-inner">
+      <button type="button" class="icon-btn back-hub-btn" id="btn-back-hub" aria-label="Voltar ao início com todas as ferramentas">
+        ← Início
+      </button>
+      <label class="sr-only" for="quick-tool-select">Trocar de calculadora</label>
+      <select id="quick-tool-select" class="quick-tool-select" aria-label="Trocar de calculadora"></select>
+      <button type="button" class="btn-secondary jump-result-btn" id="btn-jump-result" aria-label="Ir direto para o resultado">
+        Resultado ↓
+      </button>
     </div>
   </nav>
 
+  <div class="wrap">
+    <div class="session-sync-bar is-hidden" id="session-sync-bar" aria-live="polite"></div>
+  </div>
+
   <main id="main-content" class="wrap">
+    <div id="print-dossier-header" class="print-only"></div>
+
     <section class="hero-card" id="hero-intro">
       <h2 id="hero-title">FUNRURAL 2027 — Comparador anual irretratável</h2>
       <p id="hero-description">Avalie PF contribuinte individual, PJ rural e Segurado Especial com ponderação sazonal, SENAR mantido sobre a comercialização e ponto de equilíbrio da folha.</p>
-      <div class="track-bar" aria-label="Trilha de visualização">
-        <span class="track-label">Trilha:</span>
-        <button type="button" class="track-btn is-active" data-track="auto">Automática</button>
-        <button type="button" class="track-btn" data-track="familiar">Familiar</button>
-        <button type="button" class="track-btn" data-track="medio_empresarial">Médio / Empresarial</button>
-        <button type="button" class="track-btn" data-track="tecnico">Técnico</button>
-      </div>
     </section>
 
+    <section id="hub-view" class="hub-view" aria-label="Catálogo de ferramentas rurais"></section>
+
     <div id="app-panels"></div>
+
+    <div id="print-dossier-footer" class="print-only"></div>
 
     <section class="seo-faq" id="seo-faq-block"><h2>Perguntas frequentes — FUNRURAL 2027 (Comercialização x Folha)</h2><details><summary>O Segurado Especial pode optar pela folha de pagamento?</summary><p>Não. O Segurado Especial recolhe exclusivamente sobre a comercialização (1,50% fixo) e não possui opção pela folha.</p></details><details><summary>Na opção pela folha, deixo de pagar o SENAR?</summary><p>Não. Tanto na PF quanto na PJ rural, a opção anual irretratável substitui apenas Previdência + RAT; o SENAR permanece sobre a comercialização.</p></details><p class="small-muted mt-md"><strong>Base normativa:</strong> Lei nº 8.212/1991, Lei nº 8.870/1994, Lei nº 9.528/1997, Lei nº 13.606/2018, LC nº 224/2025, IN RFB nº 2.321/2026 e LC nº 239/2026 (provisória).</p></section>
   </main>
