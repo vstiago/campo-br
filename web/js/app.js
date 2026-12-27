@@ -69,7 +69,7 @@ import {
   simularPgpmPgpaf,
 } from "./pgpm-pgpaf.js";
 import { simularPnaePaa } from "./pnae-paa.js";
-import { calcularPecuaria } from "./pecuaria.js";
+import { AVISO_LEGAL_PECUARIA, calcularPecuaria } from "./pecuaria.js";
 import {
   AREA_LABELS,
   AVISO_LEGAL_CAMPO_UTIL,
@@ -145,7 +145,9 @@ const TAB_LABELS = {
   "pf-vs-pj-rural": "PF vs. PJ Rural",
   "renegociacao-credito": "Renegociação Rural",
   "romaneio-graos": "Romaneio de Grãos",
-  pecuaria: "Pecuária",
+  pecuaria: "Pecuária & Lotação ITR",
+  "boi-gordo": "Boi Gordo",
+  "pecuaria-leite": "Pecuária Leiteira",
   "campo-util": "Canivete Agronômico",
   calagem: "Calagem de Solo",
   semeadura: "Taxa de Semeadura",
@@ -162,12 +164,11 @@ const DIRECT_SPLIT_PANELS = new Set([
   "semeadura",
   "calibracao-pulverizador",
   "medidas-agrarias",
+  "boi-gordo",
+  "pecuaria-leite",
 ]);
 
-const SPLIT_FALLBACK_PANELS = {
-  "boi-gordo": "pecuaria",
-  "pecuaria-leite": "pecuaria",
-};
+const SPLIT_FALLBACK_PANELS = {};
 
 const appState = {
   params: null,
@@ -2127,18 +2128,26 @@ function parseFormStrictInt(raw, label) {
 }
 
 function buildPanelSeguradoEspecial() {
+  let reactiveCtrl = null;
   const form = el("form", { className: "panel" });
-  const resultBox = el("div", { id: "segurado-especial-result" });
+  const resultBox = el("div", { id: "segurado-especial-result", className: "result-area", "aria-live": "polite" });
 
   form.appendChild(
     el("div", { className: "panel-header" }, [
-      el("h3", { text: "Segurado Especial & Aposentadoria Rural (Lei nº 8.213/1991)" }),
-      el("span", { className: "badge", text: "Sem cadastro · Dados anônimos" }),
+      el("div", {}, [
+        el("h2", { text: "Segurado Especial & Aposentadoria Rural" }),
+        el("p", {
+          text: "Verifique enquadramento no limite de 4 módulos fiscais, auxílio eventual, atividade urbana e idade/carência rural (Lei nº 8.213/1991).",
+        }),
+      ]),
+      el("span", { className: "badge", text: "Lei nº 8.213/1991" }),
     ]),
   );
   form.appendChild(
     el("div", { className: "form-grid" }, [
-      makeMuniPicker("se", appState.selectedMuni),
+      makeMuniPicker("se", appState.selectedMuni, () => {
+        if (reactiveCtrl) reactiveCtrl.trigger();
+      }),
       el("div", { className: "field" }, [
         el("label", { for: "se-area", text: "Área total explorada (ha)" }),
         el("input", { id: "se-area", name: "area_total_ha", type: "text", value: "100" }),
@@ -2195,8 +2204,7 @@ function buildPanelSeguradoEspecial() {
     ]),
   );
 
-  form.addEventListener("submit", (ev) => {
-    ev.preventDefault();
+  const runCompute = () => {
     const piiErr = guardFormTextInputs(form);
     if (piiErr) return showPiiError(resultBox, piiErr);
     const muni = getSelectedMuniFromForm(form);
@@ -2234,7 +2242,7 @@ function buildPanelSeguradoEspecial() {
           makeKpi(
             "Limite de 4 módulos fiscais",
             `${String(res.limite_4_mf_ha).replace(".", ",")} ha`,
-            `Exibição: ${String(res.modulos_fiscais_exibicao).replace(".", ",")} MF · ${res.dentro_limite_4_mf ? "dentro do limite" : "acima do limite"}`,
+            `${String(res.modulos_fiscais_exibicao).replace(".", ",")} MF · ${res.dentro_limite_4_mf ? "dentro do limite" : "acima do limite"}`,
           ),
           makeKpi(
             "Aposentadoria por idade rural",
@@ -2248,34 +2256,37 @@ function buildPanelSeguradoEspecial() {
           ),
         ]),
       );
+      resultBox.appendChild(
+        el("div", { className: "alert-box is-info mt-sm" }, [
+          el("strong", { text: "Atendimento oficial do INSS: " }),
+          "Para requerer aposentadoria rural, tirar dúvidas sobre autodeclaração rural ou agendar perícia, ligue para a Central do INSS no ",
+          el("a", { href: "tel:135", text: "135 (ligação gratuita)" }),
+          " ou compare regras híbridas no ",
+          el("a", {
+            href: res.cross_link_direitos_br,
+            text: "simulador geral INSS do direitos-br",
+          }),
+          ".",
+        ]),
+      );
       if (res.riscos_descaracterizacao.length > 0) {
         resultBox.appendChild(
           el("details", { className: "details-block", open: true }, [
             el("summary", { text: "Fatores de risco ou descaracterização identificados" }),
-            el("ul", {}, res.riscos_descaracterizacao.map((r) => el("li", { text: r }))),
+            el("ul", {}, res.riscos_descaracterizacao.map((r) => el("li", { text: humanizeErrorFields(r) }))),
           ]),
         );
       }
       resultBox.appendChild(
         el("details", { className: "details-block", open: true }, [
           el("summary", { text: "Compatibilidade com políticas públicas (CAF, PRONAF, PAA, FUNRURAL)" }),
-          el("ul", {}, res.compatibilidade_politicas.map((p) => el("li", { text: p }))),
+          el("ul", {}, res.compatibilidade_politicas.map((p) => el("li", { text: humanizeErrorFields(p) }))),
         ]),
       );
       resultBox.appendChild(
         el("details", { className: "details-block" }, [
           el("summary", { text: "Lista educativa de provas materiais (não envie documentos)" }),
           el("ul", {}, res.checklist_provas.map((c) => el("li", { text: c }))),
-        ]),
-      );
-      resultBox.appendChild(
-        el("p", { className: "small-muted mt-sm" }, [
-          "Para aposentadoria híbrida, regras de transição e demais benefícios do INSS, acesse o ",
-          el("a", {
-            href: res.cross_link_direitos_br,
-            text: "simulador geral de INSS do direitos-br",
-          }),
-          ".",
         ]),
       );
       const alertsEl = makeAlertsList(res.alertas);
@@ -2285,19 +2296,37 @@ function buildPanelSeguradoEspecial() {
     } catch (err) {
       showFormError(resultBox, err);
     }
-  });
+  };
 
-  return el("section", { id: "panel-segurado-especial" }, [form, resultBox]);
+  const enhanced = wrapReactivePanel({
+    slug: "segurado-especial",
+    title: "Segurado Especial & Aposentadoria Rural",
+    resultTitle: "Enquadramento e aposentadoria",
+    badgeText: "INSS · 135",
+    form,
+    resultBox,
+    sessionBindings: {
+      area_total_ha: "area_total_ha",
+    },
+    onTriggerCompute: runCompute,
+  });
+  reactiveCtrl = enhanced.controller;
+  return enhanced.section;
 }
 
 function buildPanelTrabalhoRural() {
   const form = el("form", { className: "panel" });
-  const resultBox = el("div", { id: "trabalho-rural-result" });
+  const resultBox = el("div", { id: "trabalho-rural-result", className: "result-area", "aria-live": "polite" });
 
   form.appendChild(
     el("div", { className: "panel-header" }, [
-      el("h3", { text: "Trabalho Rural — Adicional Noturno & Safra (Lei nº 5.889/1973)" }),
-      el("span", { className: "badge", text: "Sem cadastro · Dados anônimos" }),
+      el("div", {}, [
+        el("h2", { text: "Trabalho Rural — Adicional Noturno & Safra" }),
+        el("p", {
+          text: "Adicional noturno rural de 25% (hora cheia de 60 min), tetos de moradia/alimentação sobre o salário mínimo e verbas proporcionais de contrato de safra (Lei nº 5.889/1973).",
+        }),
+      ]),
+      el("span", { className: "badge", text: "Lei nº 5.889/1973" }),
     ]),
   );
   form.appendChild(
@@ -2329,13 +2358,13 @@ function buildPanelTrabalhoRural() {
         el("label", { for: "tr-alimentacao", text: "Desconto alimentação (% do salário mínimo)" }),
         el("input", { id: "tr-alimentacao", name: "desconto_alimentacao_pct", type: "text", value: "0,00" }),
       ]),
-      el("div", { className: "field" }, [
-        el("label", { for: "tr-meses-safra", text: "Duração da safra (meses)" }),
-        el("input", { id: "tr-meses-safra", name: "meses_safra", type: "number", min: "0", max: "24", value: "0" }),
-      ]),
       el("label", { className: "checkbox-row" }, [
         el("input", { type: "checkbox", name: "contrato_safra" }),
         "Estimar verbas de contrato de safra",
+      ]),
+      el("div", { className: "field", "data-show-when-checked": "contrato_safra" }, [
+        el("label", { for: "tr-meses-safra", text: "Duração da safra (meses)" }),
+        el("input", { id: "tr-meses-safra", name: "meses_safra", type: "number", min: "1", max: "24", value: "4" }),
       ]),
     ]),
   );
@@ -2345,11 +2374,11 @@ function buildPanelTrabalhoRural() {
     ]),
   );
 
-  form.addEventListener("submit", (ev) => {
-    ev.preventDefault();
+  const runCompute = () => {
     const piiErr = guardFormTextInputs(form);
     if (piiErr) return showPiiError(resultBox, piiErr);
     const fd = new FormData(form);
+    const isSafra = fd.get("contrato_safra") === "on";
     try {
       const res = calcularTrabalhoRural(
         {
@@ -2357,8 +2386,8 @@ function buildPanelTrabalhoRural() {
           salario_base_mensal: String(fd.get("salario_base_mensal") || ""),
           horas_noturnas_mes: String(fd.get("horas_noturnas_mes") || "0"),
           divisor_horas_mes: parseFormStrictInt(fd.get("divisor_horas_mes"), "divisor de horas"),
-          contrato_safra: fd.get("contrato_safra") === "on",
-          meses_safra: parseFormStrictInt(fd.get("meses_safra"), "meses da safra"),
+          contrato_safra: isSafra,
+          meses_safra: isSafra ? parseFormStrictInt(fd.get("meses_safra") || "1", "meses da safra") : 0,
           desconto_moradia_pct: String(fd.get("desconto_moradia_pct") || "0"),
           desconto_alimentacao_pct: String(fd.get("desconto_alimentacao_pct") || "0"),
           versao_normativa: appState.version,
@@ -2392,13 +2421,10 @@ function buildPanelTrabalhoRural() {
           ),
         ]),
       );
-      resultBox.appendChild(
-        el("p", { className: "small-muted mt-sm", text: res.comparativo_urbano_nota }),
-      );
       if (res.estimativa_safra) {
         const s = res.estimativa_safra;
         resultBox.appendChild(
-          el("details", { className: "details-block", open: true }, [
+          el("details", { className: "details-block mt-sm", open: true }, [
             el("summary", { text: `Estimativa contrato de safra (${s.meses_safra} mês/es)` }),
             el("div", { className: "kpi-grid mt-sm" }, [
               makeKpi("FGTS mensal", rFormatBrl(s.fgts_mensal_brl), `${fmtPctBr(s.fgts_pct)}% sobre remuneração`),
@@ -2411,6 +2437,12 @@ function buildPanelTrabalhoRural() {
           ]),
         );
       }
+      resultBox.appendChild(
+        el("details", { className: "details-block mt-sm" }, [
+          el("summary", { text: "Diferença entre adicional noturno rural e urbano (CLT)" }),
+          el("p", { className: "small-muted mt-xs", text: res.comparativo_urbano_nota }),
+        ]),
+      );
       const alertsEl = makeAlertsList(res.alertas);
       if (alertsEl) resultBox.appendChild(alertsEl);
       const citEl = makeCitationsBlock(res.citacoes);
@@ -2418,9 +2450,17 @@ function buildPanelTrabalhoRural() {
     } catch (err) {
       showFormError(resultBox, err);
     }
-  });
+  };
 
-  return el("section", { id: "panel-trabalho-rural" }, [form, resultBox]);
+  return wrapReactivePanel({
+    slug: "trabalho-rural",
+    title: "Trabalho Rural & Contrato de Safra",
+    resultTitle: "Adicional noturno, tetos e safra",
+    badgeText: "25% · Hora 60 min",
+    form,
+    resultBox,
+    onTriggerCompute: runCompute,
+  }).section;
 }
 
 function buildPanelComprasPublicas() {
@@ -4131,9 +4171,10 @@ function buildPanelRomaneioGraos() {
 }
 
 function buildPanelPecuaria() {
-  const resultBox = el("div", { id: "pecuaria-result" });
-  const muniPicker = makeMuniPicker("pec", appState.selectedMuni, (m) => {
-    appState.selectedMuni = m;
+  let reactiveCtrl = null;
+  const resultBox = el("div", { id: "pecuaria-result", className: "result-area", "aria-live": "polite" });
+  const muniPicker = makeMuniPicker("pec", appState.selectedMuni, () => {
+    if (reactiveCtrl) reactiveCtrl.trigger();
   });
 
   const makeIntField = (id, name, label, defaultVal = "0") =>
@@ -4152,60 +4193,35 @@ function buildPanelPecuaria() {
     ]);
 
   const form = el("form", { className: "panel" }, [
-    el("h2", { text: "Pecuária (Corte & Leite) + Taxa de Lotação do ITR (UA/ha)" }),
-    el("p", {
-      className: "small-muted",
-      text: "Compare manejo zootécnico (UA Embrapa = 450 kg PV) com cabeças ajustadas do ITR (IN SRF nº 256/2002), verifique dispensa regional (1.000 / 500 / 200 ha) e simule boi gordo e leite. Não informe SISBOV, brinco, GTA, inscrição estadual ou dados pessoais.",
-    }),
+    el("div", { className: "panel-header" }, [
+      el("div", {}, [
+        el("h2", { text: "Pecuária — Lotação de Pastagem (UA/ha) & ITR" }),
+        el("p", {
+          text: "Compare manejo de pastagem (UA Embrapa = 450 kg PV) com cabeças ajustadas do ITR (IN SRF nº 256/2002) e verifique a dispensa regional (1.000 / 500 / 200 ha). Não informe SISBOV, brinco, GTA ou inscrição estadual.",
+        }),
+      ]),
+      el("span", { className: "badge", text: "IN SRF nº 256/2002" }),
+    ]),
     el("h3", { className: "mt-md", text: "1. Imóvel e Área de Pastagem" }),
     el("div", { className: "form-grid" }, [
       muniPicker,
       el("div", { className: "field" }, [
-        el("label", { for: "pec-regiao", text: "Região ITR (fallback sem município)" }),
-        el("select", { id: "pec-regiao", name: "regiao_itr" }, [
-          el("option", { value: "", text: "Usar município selecionado (ou Demais)" }),
-          el("option", { value: "amazonia_ocidental_pantanal", text: "Amazônia Ocidental / Pantanal (< 1.000 ha)" }),
-          el("option", { value: "amazonia_oriental_semiarido", text: "Amazônia Oriental / Polígono das Secas (< 500 ha)" }),
-          el("option", { value: "demais", text: "Demais municípios (< 200 ha)" }),
-        ]),
+        el("label", { for: "pec-area-pastagem", text: "Área de pastagem (ha)" }),
+        el("input", { id: "pec-area-pastagem", name: "area_pastagem_ha", type: "text", inputmode: "decimal", value: "400,00", required: true }),
       ]),
       el("div", { className: "field" }, [
         el("label", { for: "pec-area-total", text: "Área total do imóvel (ha, opcional)" }),
         el("input", { id: "pec-area-total", name: "area_total_imovel_ha", type: "text", inputmode: "decimal", placeholder: "Ex.: 600,00" }),
       ]),
       el("div", { className: "field" }, [
-        el("label", { for: "pec-area-pastagem", text: "Área de pastagem (ha)" }),
-        el("input", { id: "pec-area-pastagem", name: "area_pastagem_ha", type: "text", inputmode: "decimal", value: "400,00", required: true }),
-      ]),
-      el("div", { className: "field" }, [
-        el("label", { for: "pec-area-outras", text: "Outras áreas utilizadas (ha, opcional)" }),
-        el("input", { id: "pec-area-outras", name: "area_outras_utilizadas_ha", type: "text", inputmode: "decimal", value: "0,00" }),
-      ]),
-      el("div", { className: "field" }, [
-        el("label", { for: "pec-area-aprov", text: "Área aproveitável total (ha, opcional)" }),
-        el("input", { id: "pec-area-aprov", name: "area_aproveitavel_total_ha", type: "text", inputmode: "decimal", placeholder: "Para comparar GU do ITR" }),
-      ]),
-      el("div", { className: "field" }, [
-        el("label", { for: "pec-area-trib", text: "Área tributável total (ha, opcional)" }),
-        el("input", { id: "pec-area-trib", name: "area_tributavel_ha", type: "text", inputmode: "decimal", placeholder: "Para estimar VTNt" }),
-      ]),
-      el("div", { className: "field" }, [
-        el("label", { for: "pec-vtn", text: "VTN total do imóvel (R$, opcional)" }),
-        el("input", { id: "pec-vtn", name: "vtn_total_brl", type: "text", inputmode: "decimal", placeholder: "Ex.: 3000000,00" }),
-      ]),
-      el("div", { className: "field" }, [
-        el("label", { for: "pec-zona", text: "Zona pecuária ref. (provisória)" }),
+        el("label", { for: "pec-zona", text: "Zona pecuária de referência (Anexo I — estimativa)" }),
         el("select", { id: "pec-zona", name: "zona_pecuaria" }, [
-          el("option", { value: "zp1", text: "ZP 1 — 0,50 cab/ha (provisório)" }),
-          el("option", { value: "zp2", text: "ZP 2 — 0,35 cab/ha (provisório)" }),
-          el("option", { value: "zp3", text: "ZP 3 — 0,25 cab/ha (padrão provisório)", selected: true }),
-          el("option", { value: "zp4", text: "ZP 4 — 0,20 cab/ha (provisório)" }),
-          el("option", { value: "zp5", text: "ZP 5 — 0,15 cab/ha (provisório)" }),
+          el("option", { value: "zp1", text: "Zona 1 — 0,50 cab/ha (referência)" }),
+          el("option", { value: "zp2", text: "Zona 2 — 0,35 cab/ha (referência)" }),
+          el("option", { value: "zp3", text: "Zona 3 — 0,25 cab/ha (referência padrão)", selected: true }),
+          el("option", { value: "zp4", text: "Zona 4 — 0,20 cab/ha (referência)" }),
+          el("option", { value: "zp5", text: "Zona 5 — 0,15 cab/ha (referência)" }),
         ]),
-      ]),
-      el("div", { className: "field" }, [
-        el("label", { for: "pec-override", text: "Índice oficial Anexo I (cab/ha, opcional)" }),
-        el("input", { id: "pec-override", name: "indice_lotacao_override_cab_ha", type: "text", inputmode: "decimal", placeholder: "Sobrescreve ZP1-ZP5" }),
       ]),
     ]),
     el("h3", { className: "mt-md", text: "2. Rebanho Agregado (cabeças)" }),
@@ -4220,59 +4236,57 @@ function buildPanelPecuaria() {
       makeIntField("pec-ovinos", "ovinos_caprinos", "Ovinos / caprinos (0,10 UA · 0,25 ITR)", "20"),
     ]),
     el("details", { className: "mt-md" }, [
-      el("summary", { text: "3. Boi Gordo — arrobas e margem (opcional)" }),
-      el("div", { className: "form-grid mt-sm" }, [
-        makeIntField("pec-bg-qtd", "boi_qtd", "Cabeças no lote", "0"),
-        el("div", { className: "field" }, [
-          el("label", { for: "pec-bg-pv", text: "Peso vivo médio (kg)" }),
-          el("input", { id: "pec-bg-pv", name: "boi_peso_vivo_medio_kg", type: "text", inputmode: "decimal", placeholder: "Ex.: 540,00" }),
-        ]),
-        el("div", { className: "field" }, [
-          el("label", { for: "pec-bg-quebra", text: "Quebra de transporte (%)" }),
-          el("input", { id: "pec-bg-quebra", name: "boi_quebra_transporte_pct", type: "text", inputmode: "decimal", value: "0,00" }),
-        ]),
-        el("div", { className: "field" }, [
-          el("label", { for: "pec-bg-rend", text: "Rendimento de carcaça (%)" }),
-          el("input", { id: "pec-bg-rend", name: "boi_rendimento_carcaca_pct", type: "text", inputmode: "decimal", placeholder: "Ex.: 52,00" }),
-        ]),
-        el("div", { className: "field" }, [
-          el("label", { for: "pec-bg-preco", text: "Preço da arroba (R$)" }),
-          el("input", { id: "pec-bg-preco", name: "boi_preco_arroba_brl", type: "text", inputmode: "decimal", placeholder: "Ex.: 320,00" }),
-        ]),
-        el("div", { className: "field" }, [
-          el("label", { for: "pec-bg-custo", text: "Custo total do lote (R$, opcional)" }),
-          el("input", { id: "pec-bg-custo", name: "boi_custo_total_lote_brl", type: "text", inputmode: "decimal", placeholder: "Ex.: 90000,00" }),
-        ]),
-      ]),
-    ]),
-    el("details", { className: "mt-sm" }, [
-      el("summary", { text: "4. Pecuária Leiteira — margem e equilíbrio (opcional, base 30 dias)" }),
+      el("summary", { text: "Aprofundar impacto no Grau de Utilização (GU) e alíquota do ITR (opcional)" }),
       el("div", { className: "form-grid mt-sm" }, [
         el("div", { className: "field" }, [
-          el("label", { for: "pec-lt-prod", text: "Produção diária (L/dia)" }),
-          el("input", { id: "pec-lt-prod", name: "leite_producao_diaria_litros", type: "text", inputmode: "decimal", placeholder: "Ex.: 500,00" }),
+          el("label", { for: "pec-regiao", text: "Região de referência do ITR (se não escolher município)" }),
+          el("select", { id: "pec-regiao", name: "regiao_itr" }, [
+            el("option", { value: "", text: "Usar município selecionado (ou Demais)" }),
+            el("option", { value: "amazonia_ocidental_pantanal", text: "Amazônia Ocidental / Pantanal (< 1.000 ha)" }),
+            el("option", { value: "amazonia_oriental_semiarido", text: "Amazônia Oriental / Polígono das Secas (< 500 ha)" }),
+            el("option", { value: "demais", text: "Demais municípios (< 200 ha)" }),
+          ]),
         ]),
         el("div", { className: "field" }, [
-          el("label", { for: "pec-lt-custo", text: "Custo variável por litro (R$)" }),
-          el("input", { id: "pec-lt-custo", name: "leite_custo_por_litro_brl", type: "text", inputmode: "decimal", placeholder: "Ex.: 1,80" }),
+          el("label", { for: "pec-override", text: "Índice oficial da Receita para o município (cab/ha, opcional)" }),
+          el("input", { id: "pec-override", name: "indice_lotacao_override_cab_ha", type: "text", inputmode: "decimal", placeholder: "Preencha se souber o índice oficial" }),
         ]),
         el("div", { className: "field" }, [
-          el("label", { for: "pec-lt-preco", text: "Preço recebido por litro (R$)" }),
-          el("input", { id: "pec-lt-preco", name: "leite_preco_recebido_litro_brl", type: "text", inputmode: "decimal", placeholder: "Ex.: 2,50" }),
+          el("label", { for: "pec-area-outras", text: "Outras áreas utilizadas (ha, opcional)" }),
+          el("input", { id: "pec-area-outras", name: "area_outras_utilizadas_ha", type: "text", inputmode: "decimal", value: "0,00" }),
         ]),
         el("div", { className: "field" }, [
-          el("label", { for: "pec-lt-fixo", text: "Custo fixo mensal (R$, opcional)" }),
-          el("input", { id: "pec-lt-fixo", name: "leite_custo_fixo_mensal_brl", type: "text", inputmode: "decimal", placeholder: "Ex.: 4200,00" }),
+          el("label", { for: "pec-area-aprov", text: "Área aproveitável total (ha, opcional)" }),
+          el("input", { id: "pec-area-aprov", name: "area_aproveitavel_total_ha", type: "text", inputmode: "decimal", placeholder: "Para comparar GU do ITR" }),
+        ]),
+        el("div", { className: "field" }, [
+          el("label", { for: "pec-area-trib", text: "Área tributável total (ha, opcional)" }),
+          el("input", { id: "pec-area-trib", name: "area_tributavel_ha", type: "text", inputmode: "decimal", placeholder: "Para estimar VTNt" }),
+        ]),
+        el("div", { className: "field" }, [
+          el("label", { for: "pec-vtn", text: "VTN total do imóvel (R$, opcional)" }),
+          el("input", { id: "pec-vtn", name: "vtn_total_brl", type: "text", inputmode: "decimal", placeholder: "Ex.: 3000000,00" }),
         ]),
       ]),
     ]),
     el("div", { className: "actions-row mt-md" }, [
-      el("button", { type: "submit", className: "btn btn-primary", text: "Calcular pecuária" }),
+      el("button", { type: "submit", className: "btn btn-primary", text: "Calcular lotação e ITR" }),
+      el("button", {
+        type: "button",
+        className: "btn-secondary",
+        text: "Simular Boi Gordo (@ e margem) →",
+        onClick: () => switchTab("boi-gordo"),
+      }),
+      el("button", {
+        type: "button",
+        className: "btn-secondary",
+        text: "Simular Pecuária Leiteira →",
+        onClick: () => switchTab("pecuaria-leite"),
+      }),
     ]),
   ]);
 
-  form.addEventListener("submit", (ev) => {
-    ev.preventDefault();
+  const runCompute = () => {
     const piiErr = guardFormTextInputs(form);
     if (piiErr) return showPiiError(resultBox, piiErr);
     clear(resultBox);
@@ -4313,48 +4327,6 @@ function buildPanelPecuaria() {
         competencia: appState.version || null,
       };
 
-      const bgPv = optStr("boi_peso_vivo_medio_kg");
-      const bgRend = optStr("boi_rendimento_carcaca_pct");
-      const bgPreco = optStr("boi_preco_arroba_brl");
-      const bgCusto = optStr("boi_custo_total_lote_brl");
-      const bgQtd = reqInt("boi_qtd");
-      const bgAny = Boolean(bgPv || bgRend || bgPreco || bgCusto || bgQtd > 0);
-      const bgAllReq = Boolean(bgPv && bgRend && bgPreco);
-      const uiAvisos = [];
-      if (bgAllReq) {
-        payload.boi_gordo = {
-          quantidade_cabecas_venda: bgQtd,
-          peso_vivo_medio_kg: bgPv,
-          quebra_transporte_pct: optStr("boi_quebra_transporte_pct") || "0.00",
-          rendimento_carcaca_pct: bgRend,
-          preco_arroba_brl: bgPreco,
-          custo_total_lote_brl: bgCusto,
-        };
-      } else if (bgAny) {
-        uiAvisos.push(
-          "Bloco Boi Gordo ignorado porque está incompleto: informe peso vivo médio, rendimento de carcaça e preço da arroba para calcular.",
-        );
-      }
-
-      const ltProd = optStr("leite_producao_diaria_litros");
-      const ltCusto = optStr("leite_custo_por_litro_brl");
-      const ltPreco = optStr("leite_preco_recebido_litro_brl");
-      const ltFixo = optStr("leite_custo_fixo_mensal_brl");
-      const ltAny = Boolean(ltProd || ltCusto || ltPreco || ltFixo);
-      const ltAllReq = Boolean(ltProd && ltCusto && ltPreco);
-      if (ltAllReq) {
-        payload.leite = {
-          producao_diaria_litros: ltProd,
-          custo_por_litro_brl: ltCusto,
-          preco_recebido_litro_brl: ltPreco,
-          custo_fixo_mensal_brl: ltFixo,
-        };
-      } else if (ltAny) {
-        uiAvisos.push(
-          "Bloco Pecuária Leiteira ignorado porque está incompleto: informe produção diária, custo por litro e preço recebido por litro para calcular.",
-        );
-      }
-
       const res = calcularPecuaria(payload, appState.params, muni, appState.version);
       const lot = res.lotacao_itr;
       const statusBadge = lot.dispensado_indice_lotacao
@@ -4363,26 +4335,22 @@ function buildPanelPecuaria() {
           ? el("span", { className: "badge", text: "Atende lotação mínima ITR" })
           : el("span", { className: "badge badge-warn", text: "Abaixo do índice ITR" });
 
-      const kpis = el("div", { className: "kpi-grid mt-md" }, [
-        makeKpi("Lotação Manejo (Embrapa)", `${res.ua_por_ha.replace(".", ",")} UA/ha`, `${res.ua_total.replace(".", ",")} UA total`, true),
-        makeKpi("Lotação ITR (IN 256/2002)", `${res.lotacao_itr_cab_ha.replace(".", ",")} cab/ha`, `${res.cabecas_ajustadas_itr.replace(".", ",")} cab. ajustadas`),
-        makeKpi("Pastagem Aceita ITR", `${lot.area_pastagem_aceita_itr_ha.replace(".", ",")} ha`, `de ${lot.area_pastagem_declarada_ha.replace(".", ",")} ha declarados`),
-        makeKpi("Excedente Não Aceito", `${lot.excedente_pastagem_nao_aceita_ha.replace(".", ",")} ha`, `Limiar: ${lot.limiar_dispensa_ha.replace(".", ",")} ha`),
-      ]);
-
-      const card = el("div", { className: "panel mt-md" }, [
+      resultBox.appendChild(
         el("div", { className: "panel-header" }, [
-          el("h3", { text: res.municipio_nome ? `${res.municipio_nome}/${res.municipio_uf} — Lotação & Pecuária` : "Resumo — Lotação & Pecuária" }),
+          el("h3", { text: res.municipio_nome ? `${res.municipio_nome}/${res.municipio_uf} — Lotação & ITR` : "Resumo — Lotação & ITR" }),
           statusBadge,
         ]),
-        el("p", { className: "small-muted mt-sm", text: lot.motivo_enquadramento }),
-        kpis,
-        el("div", { className: "alert-box is-info mt-sm", text: res.nota_ua_vs_itr }),
-      ]);
-
-      for (const aviso of uiAvisos) {
-        card.appendChild(el("div", { className: "alert-box is-warn mt-sm", text: aviso }));
-      }
+      );
+      resultBox.appendChild(el("p", { className: "small-muted mt-sm", text: lot.motivo_enquadramento }));
+      resultBox.appendChild(
+        el("div", { className: "kpi-grid mt-sm" }, [
+          makeKpi("Lotação manejo (Embrapa)", `${res.ua_por_ha.replace(".", ",")} UA/ha`, `${res.ua_total.replace(".", ",")} UA total`, true),
+          makeKpi("Lotação ITR (IN 256/2002)", `${res.lotacao_itr_cab_ha.replace(".", ",")} cab/ha`, `${res.cabecas_ajustadas_itr.replace(".", ",")} cab. ajustadas`),
+          makeKpi("Pastagem aceita ITR", `${lot.area_pastagem_aceita_itr_ha.replace(".", ",")} ha`, `de ${lot.area_pastagem_declarada_ha.replace(".", ",")} ha declarados`),
+          makeKpi("Excedente não aceito", `${lot.excedente_pastagem_nao_aceita_ha.replace(".", ",")} ha`, `Limiar dispensa: ${lot.limiar_dispensa_ha.replace(".", ",")} ha`),
+        ]),
+      );
+      resultBox.appendChild(el("div", { className: "alert-box is-info mt-sm", text: res.nota_ua_vs_itr }));
 
       if (res.impacto_gu_itr) {
         const imp = res.impacto_gu_itr;
@@ -4394,43 +4362,311 @@ function buildPanelPecuaria() {
         if (imp.impacto_itr_brl !== null) {
           impTxt += ` Impacto estimado no imposto: ${rFormatBrl(imp.impacto_itr_brl)}.`;
         }
-        card.appendChild(el("div", { className: impCls, text: impTxt }));
-      }
-
-      if (res.boi_gordo) {
-        const bg = res.boi_gordo;
-        card.appendChild(
-          el("div", { className: "kpi-grid mt-sm" }, [
-            makeKpi("Boi Gordo — Arrobas Lote", `${bg.arrobas_liquidas_lote.replace(".", ",")} @`, `${bg.arrobas_liquidas_cab.replace(".", ",")} @/cab`),
-            makeKpi("Receita Bruta Lote", rFormatBrl(bg.receita_bruta_lote_brl), `${bg.arrobas_por_ha.replace(".", ",")} @/ha`),
-            makeKpi("Margem Lote", bg.margem_lote_brl !== null ? rFormatBrl(bg.margem_lote_brl) : "Não informado", bg.margem_por_arroba_brl !== null ? `${rFormatBrl(bg.margem_por_arroba_brl)}/@` : ""),
-          ]),
-        );
-      }
-
-      if (res.leite) {
-        const lt = res.leite;
-        card.appendChild(
-          el("div", { className: "kpi-grid mt-sm" }, [
-            makeKpi("Leite — Produção Mensal", `${lt.producao_mensal_litros.replace(".", ",")} L`, `Base ${lt.dias_mes_base} dias/mês`),
-            makeKpi("Margem Mensal Leite", rFormatBrl(lt.margem_mensal_brl), `${rFormatBrl(lt.margem_unitaria_litro_brl)}/L`),
-            makeKpi("Ponto de Equilíbrio", lt.ponto_equilibrio_litros_dia !== null ? `${lt.ponto_equilibrio_litros_dia.replace(".", ",")} L/dia` : "—", "Cobertura do custo fixo"),
-          ]),
-        );
+        resultBox.appendChild(el("div", { className: impCls, text: impTxt }));
       }
 
       const alertsEl = makeAlertsList(res.alertas);
-      if (alertsEl) card.appendChild(alertsEl);
-      card.appendChild(el("p", { className: "small-muted mt-sm", text: res.aviso_legal }));
+      if (alertsEl) resultBox.appendChild(alertsEl);
+      resultBox.appendChild(el("p", { className: "small-muted mt-sm", text: res.aviso_legal }));
       const cits = makeCitationsBlock(res.citacoes);
-      if (cits) card.appendChild(cits);
-      resultBox.appendChild(card);
+      if (cits) resultBox.appendChild(cits);
     } catch (err) {
       showFormError(resultBox, err);
     }
-  });
+  };
 
-  return el("section", { id: "panel-pecuaria" }, [form, resultBox]);
+  const enhanced = wrapReactivePanel({
+    slug: "pecuaria",
+    title: "Pecuária & Lotação ITR (UA/ha)",
+    resultTitle: "Lotação de pastagem e ITR",
+    badgeText: "UA Embrapa · IN 256/2002",
+    form,
+    resultBox,
+    sessionBindings: {
+      area_total_ha: "area_total_imovel_ha",
+    },
+    legalNotice: AVISO_LEGAL_PECUARIA,
+    onTriggerCompute: runCompute,
+  });
+  reactiveCtrl = enhanced.controller;
+  return enhanced.section;
+}
+
+function buildPanelBoiGordo() {
+  const resultBox = el("div", { id: "boi-gordo-result", className: "result-area", "aria-live": "polite" });
+
+  const form = el("form", { className: "panel" }, [
+    el("div", { className: "panel-header" }, [
+      el("div", {}, [
+        el("h2", { text: "Boi Gordo — Arrobas, Carcaça & Margem do Lote" }),
+        el("p", {
+          text: "Calcule arrobas líquidas (1 @ = 15 kg de carcaça), quebra de transporte, receita bruta, margem por lote e produtividade por hectare.",
+        }),
+      ]),
+      el("span", { className: "badge", text: "Offline · 1 @ = 15 kg" }),
+    ]),
+    el("div", { className: "form-grid mt-sm" }, [
+      el("div", { className: "field" }, [
+        el("label", { for: "bg-qtd", text: "Cabeças no lote de venda" }),
+        el("input", {
+          id: "bg-qtd",
+          name: "boi_qtd",
+          type: "number",
+          min: "1",
+          max: "5000000",
+          step: "1",
+          inputmode: "numeric",
+          value: "30",
+        }),
+      ]),
+      makeDecInput("bg-pv", "boi_peso_vivo_medio_kg", "Peso vivo médio (kg)", "540,00", "Ex.: 540,00"),
+      makeDecInput("bg-quebra", "boi_quebra_transporte_pct", "Quebra de transporte (%)", "6,00", "Ex.: 6,00"),
+      makeDecInput("bg-rend", "boi_rendimento_carcaca_pct", "Rendimento de carcaça (%)", "52,00", "Ex.: 52,00"),
+      makeDecInput("bg-preco", "boi_preco_arroba_brl", "Preço da arroba (R$)", "320,00", "Ex.: 320,00"),
+      makeDecInput("bg-custo", "boi_custo_total_lote_brl", "Custo total do lote (R$, opcional)", "150000,00", "Ex.: 150000,00"),
+      makeDecInput("bg-area", "area_pastagem_ha", "Área de pastagem do lote (ha)", "100,00", "Ex.: 100,00"),
+    ]),
+    el("div", { className: "actions-row mt-md" }, [
+      el("button", { type: "submit", className: "btn btn-primary", text: "Calcular arrobas e margem" }),
+      el("button", {
+        type: "button",
+        className: "btn-secondary",
+        text: "Conferir lotação de pastagem e ITR →",
+        onClick: () => switchTab("pecuaria"),
+      }),
+    ]),
+  ]);
+
+  const runCompute = () => {
+    const piiErr = guardFormTextInputs(form);
+    if (piiErr) return showPiiError(resultBox, piiErr);
+    clear(resultBox);
+    try {
+      const fd = new FormData(form);
+      const optStr = (k) => {
+        const v = String(fd.get(k) || "").trim();
+        return v ? v : null;
+      };
+      const qtd = parseFormStrictInt(fd.get("boi_qtd"), "cabeças no lote");
+      if (qtd < 1) throw new Error("Informe ao menos 1 cabeça no lote de venda.");
+
+      const res = calcularPecuaria(
+        {
+          area_pastagem_ha: optStr("area_pastagem_ha") || "100.00",
+          bois_terminacao: qtd,
+          boi_gordo: {
+            quantidade_cabecas_venda: qtd,
+            peso_vivo_medio_kg: optStr("boi_peso_vivo_medio_kg"),
+            quebra_transporte_pct: optStr("boi_quebra_transporte_pct") || "0.00",
+            rendimento_carcaca_pct: optStr("boi_rendimento_carcaca_pct"),
+            preco_arroba_brl: optStr("boi_preco_arroba_brl"),
+            custo_total_lote_brl: optStr("boi_custo_total_lote_brl"),
+          },
+          competencia: appState.version || null,
+        },
+        appState.params,
+        null,
+        appState.version,
+      );
+      const bg = res.boi_gordo;
+      resultBox.appendChild(
+        el("div", { className: "kpi-grid" }, [
+          makeKpi(
+            "Arrobas líquidas do lote",
+            `${bg.arrobas_liquidas_lote.replace(".", ",")} @`,
+            `${bg.arrobas_liquidas_cab.replace(".", ",")} @/cabeça (${bg.quantidade_cabecas_venda} cab.)`,
+            true,
+          ),
+          makeKpi(
+            "Receita bruta do lote",
+            rFormatBrl(bg.receita_bruta_lote_brl),
+            `${rFormatBrl(bg.preco_arroba_brl)}/@ · ${rFormatBrl(bg.receita_por_ha_brl)}/ha`,
+            true,
+          ),
+          makeKpi(
+            "Margem líquida do lote",
+            bg.margem_lote_brl !== null ? rFormatBrl(bg.margem_lote_brl) : "Informe o custo",
+            bg.margem_por_arroba_brl !== null ? `${rFormatBrl(bg.margem_por_arroba_brl)}/@` : "Custo total opcional",
+          ),
+          makeKpi(
+            "Carcaça e produtividade",
+            `${bg.peso_carcaca_kg.replace(".", ",")} kg/cab`,
+            `${bg.arrobas_por_ha.replace(".", ",")} @/ha · pós-quebra ${bg.peso_vivo_pos_quebra_kg.replace(".", ",")} kg`,
+          ),
+        ]),
+      );
+
+      resultBox.appendChild(
+        createResponsiveTable(
+          document,
+          ["Indicador do lote", "Valor calculado"],
+          [
+            ["Peso vivo médio informado", `${bg.peso_vivo_medio_kg.replace(".", ",")} kg`],
+            ["Quebra de transporte", `${bg.quebra_transporte_pct.replace(".", ",")}%`],
+            ["Peso vivo após quebra", `${bg.peso_vivo_pos_quebra_kg.replace(".", ",")} kg`],
+            ["Rendimento de carcaça", `${bg.rendimento_carcaca_pct.replace(".", ",")}%`],
+            ["Peso de carcaça por cabeça", `${bg.peso_carcaca_kg.replace(".", ",")} kg`],
+            ["Arrobas por cabeça (15 kg)", `${bg.arrobas_liquidas_cab.replace(".", ",")} @`],
+            ["Arrobas totais do lote", `${bg.arrobas_liquidas_lote.replace(".", ",")} @`],
+            ["Receita bruta estimada", rFormatBrl(bg.receita_bruta_lote_brl)],
+            ["Custo total informado", bg.custo_total_lote_brl !== null ? rFormatBrl(bg.custo_total_lote_brl) : "Não informado"],
+            ["Margem estimada do lote", bg.margem_lote_brl !== null ? rFormatBrl(bg.margem_lote_brl) : "Não informado"],
+          ],
+          { className: "mt-sm" },
+        ),
+      );
+
+      resultBox.appendChild(el("p", { className: "small-muted mt-sm", text: res.aviso_legal }));
+      const cits = makeCitationsBlock(res.citacoes);
+      if (cits) resultBox.appendChild(cits);
+    } catch (err) {
+      showFormError(resultBox, err);
+    }
+  };
+
+  return wrapReactivePanel({
+    slug: "boi-gordo",
+    title: "Boi Gordo — Arrobas & Margem",
+    resultTitle: "Rendimento, arrobas e margem",
+    badgeText: "1 @ = 15 kg carcaça",
+    form,
+    resultBox,
+    sessionBindings: {
+      area_total_ha: "area_pastagem_ha",
+    },
+    legalNotice: AVISO_LEGAL_PECUARIA,
+    onTriggerCompute: runCompute,
+  }).section;
+}
+
+function buildPanelPecuariaLeite() {
+  const resultBox = el("div", { id: "pecuaria-leite-result", className: "result-area", "aria-live": "polite" });
+
+  const form = el("form", { className: "panel" }, [
+    el("div", { className: "panel-header" }, [
+      el("div", {}, [
+        el("h2", { text: "Pecuária Leiteira — Margem & Ponto de Equilíbrio" }),
+        el("p", {
+          text: "Simule produção mensal (base padronizada de 30 dias), receita, margem por litro, resultado líquido mensal e volume mínimo diário para cobrir os custos fixos.",
+        }),
+      ]),
+      el("span", { className: "badge", text: "Offline · Base 30 dias" }),
+    ]),
+    el("div", { className: "form-grid mt-sm" }, [
+      makeDecInput("lt-prod", "leite_producao_diaria_litros", "Produção diária (L/dia)", "500,00", "Ex.: 500,00"),
+      makeDecInput("lt-preco", "leite_preco_recebido_litro_brl", "Preço recebido por litro (R$)", "2,50", "Ex.: 2,50"),
+      makeDecInput("lt-custo", "leite_custo_por_litro_brl", "Custo variável por litro (R$)", "1,80", "Ex.: 1,80"),
+      makeDecInput("lt-fixo", "leite_custo_fixo_mensal_brl", "Custo fixo mensal (R$, opcional)", "4200,00", "Ex.: 4200,00"),
+    ]),
+    el("div", { className: "actions-row mt-md" }, [
+      el("button", { type: "submit", className: "btn btn-primary", text: "Calcular margem do leite" }),
+      el("button", {
+        type: "button",
+        className: "btn-secondary",
+        text: "Conferir lotação de pastagem e ITR →",
+        onClick: () => switchTab("pecuaria"),
+      }),
+    ]),
+  ]);
+
+  const runCompute = () => {
+    const piiErr = guardFormTextInputs(form);
+    if (piiErr) return showPiiError(resultBox, piiErr);
+    clear(resultBox);
+    try {
+      const fd = new FormData(form);
+      const optStr = (k) => {
+        const v = String(fd.get(k) || "").trim();
+        return v ? v : null;
+      };
+
+      const res = calcularPecuaria(
+        {
+          area_pastagem_ha: "100.00",
+          vacas: 20,
+          leite: {
+            producao_diaria_litros: optStr("leite_producao_diaria_litros"),
+            custo_por_litro_brl: optStr("leite_custo_por_litro_brl"),
+            preco_recebido_litro_brl: optStr("leite_preco_recebido_litro_brl"),
+            custo_fixo_mensal_brl: optStr("leite_custo_fixo_mensal_brl"),
+          },
+          competencia: appState.version || null,
+        },
+        appState.params,
+        null,
+        appState.version,
+      );
+      const lt = res.leite;
+      resultBox.appendChild(
+        el("div", { className: "kpi-grid" }, [
+          makeKpi(
+            "Margem mensal estimada",
+            rFormatBrl(lt.margem_mensal_brl),
+            `Base ${lt.dias_mes_base} dias · ${rFormatBrl(lt.margem_unitaria_litro_brl)}/L`,
+            true,
+          ),
+          makeKpi(
+            "Produção mensal",
+            `${lt.producao_mensal_litros.replace(".", ",")} L`,
+            `${lt.producao_diaria_litros.replace(".", ",")} L/dia × ${lt.dias_mes_base} dias`,
+          ),
+          makeKpi(
+            "Receita bruta mensal",
+            rFormatBrl(lt.receita_mensal_brl),
+            `Preço: ${rFormatBrl(lt.preco_recebido_litro_brl)}/L`,
+          ),
+          makeKpi(
+            "Ponto de equilíbrio",
+            lt.ponto_equilibrio_litros_dia !== null
+              ? `${lt.ponto_equilibrio_litros_dia.replace(".", ",")} L/dia`
+              : "—",
+            lt.custo_fixo_mensal_brl !== null
+              ? `Cobertura do custo fixo (${rFormatBrl(lt.custo_fixo_mensal_brl)}/mês)`
+              : "Informe o custo fixo mensal",
+          ),
+        ]),
+      );
+
+      resultBox.appendChild(
+        createResponsiveTable(
+          document,
+          ["Componente mensal (30 dias)", "Valor"],
+          [
+            ["Receita bruta mensal", rFormatBrl(lt.receita_mensal_brl)],
+            ["Custo variável mensal", rFormatBrl(lt.custo_variavel_mensal_brl)],
+            ["Margem de contribuição unitária", `${rFormatBrl(lt.margem_unitaria_litro_brl)}/L`],
+            ["Custo fixo mensal informado", lt.custo_fixo_mensal_brl !== null ? rFormatBrl(lt.custo_fixo_mensal_brl) : "R$ 0,00"],
+            ["Resultado líquido estimado (30 dias)", rFormatBrl(lt.margem_mensal_brl)],
+          ],
+          { className: "mt-sm" },
+        ),
+      );
+
+      const leiteAlerts = (res.alertas || []).filter(
+        (a) => typeof a === "string" && /leite|equil[ií]brio|30 dias/i.test(a),
+      );
+      if (leiteAlerts.length > 0) {
+        const alertsEl = makeAlertsList(leiteAlerts);
+        if (alertsEl) resultBox.appendChild(alertsEl);
+      }
+      resultBox.appendChild(el("p", { className: "small-muted mt-sm", text: res.aviso_legal }));
+      const cits = makeCitationsBlock(res.citacoes);
+      if (cits) resultBox.appendChild(cits);
+    } catch (err) {
+      showFormError(resultBox, err);
+    }
+  };
+
+  return wrapReactivePanel({
+    slug: "pecuaria-leite",
+    title: "Pecuária Leiteira — Margem & Equilíbrio",
+    resultTitle: "Fluxo mensal (30 dias) e equilíbrio",
+    badgeText: "Base 30 dias/mês",
+    form,
+    resultBox,
+    legalNotice: AVISO_LEGAL_PECUARIA,
+    onTriggerCompute: runCompute,
+  }).section;
 }
 
 function makeDecInput(id, name, label, value = "", placeholder = "") {
@@ -5790,6 +6026,8 @@ function buildToolPanelBySlug(slug) {
   if (target === "renegociacao-credito") return buildPanelRenegociacaoCredito();
   if (target === "romaneio-graos") return buildPanelRomaneioGraos();
   if (target === "pecuaria") return buildPanelPecuaria();
+  if (target === "boi-gordo") return buildPanelBoiGordo();
+  if (target === "pecuaria-leite") return buildPanelPecuariaLeite();
   if (target === "campo-util") return buildPanelCampoUtil();
   if (target === "calagem") return buildPanelCalagem();
   if (target === "semeadura") return buildPanelSemeadura();
