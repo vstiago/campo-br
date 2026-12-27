@@ -1,5 +1,5 @@
 /**
- * Sessão anônima estritamente em memória (Map — zero localStorage para dados do produtor),
+ * Sessão anônima estritamente em memória (Map — zero persistência em disco para dados do produtor),
  * compartilhamento #s= com retrocompatibilidade Raio-X v1/v2 e barra de relatório ecobr-kit.
  */
 
@@ -22,7 +22,7 @@ import { parseSafeDeeplinkHash } from "./raio-x.js";
 
 /**
  * Adapter de armazenamento estritamente em memória (Map).
- * Nunca persiste dados financeiros ou da propriedade em localStorage/sessionStorage.
+ * Nunca persiste dados financeiros ou da propriedade no navegador.
  */
 export function createMemoryStorageAdapter() {
   /** @type {Map<string, string>} */
@@ -50,13 +50,13 @@ export function createMemoryStorageAdapter() {
 }
 
 export const CAMPO_SHARED_KEYS = Object.freeze({
-  municipio_ibge: Object.freeze({ type: "text", label: "Município IBGE" }),
-  uf: Object.freeze({ type: "uf", label: "UF" }),
-  area_total_ha: Object.freeze({ type: "money", label: "Área (ha)" }),
-  receita_bruta_anual: Object.freeze({ type: "money", label: "Receita anual" }),
-  folha_salarial_anual: Object.freeze({ type: "money", label: "Folha anual" }),
-  perfil_produtor: Object.freeze({ type: "text", label: "Perfil" }),
-  cultura_principal: Object.freeze({ type: "text", label: "Cultura" }),
+  municipio_ibge: Object.freeze({ type: "text", label: "Município IBGE", controls: [] }),
+  uf: Object.freeze({ type: "uf", label: "UF", controls: [] }),
+  area_total_ha: Object.freeze({ type: "money", label: "Área (ha)", controls: [] }),
+  receita_bruta_anual: Object.freeze({ type: "money", label: "Receita anual", controls: [] }),
+  folha_salarial_anual: Object.freeze({ type: "money", label: "Folha anual", controls: [] }),
+  perfil_produtor: Object.freeze({ type: "text", label: "Perfil", controls: [] }),
+  cultura_principal: Object.freeze({ type: "text", label: "Cultura", controls: [] }),
 });
 
 export const CAMPO_PII_OPTIONS = Object.freeze({
@@ -88,33 +88,61 @@ export function createCampoSessionStore() {
   const memoryStorage = createMemoryStorageAdapter();
   const baseStore = createSharedStateStore({
     storageKey: "campo-br:mem-session:v1",
-    keys: CAMPO_SHARED_KEYS,
+    fieldLinks: CAMPO_SHARED_KEYS,
     storage: memoryStorage,
     piiOptions: CAMPO_PII_OPTIONS,
   });
+  /** @type {Set<(state: Record<string, unknown>) => void>} */
+  const listeners = new Set();
+
+  const notify = () => {
+    const snap = baseStore.load(memoryStorage);
+    for (const fn of listeners) fn(snap);
+  };
 
   return {
     memoryStorage,
-    getAll: () => baseStore.getAll(),
+    getAll: () => baseStore.load(memoryStorage),
     /** @param {string} key */
-    get: (key) => baseStore.get(key),
+    get: (key) => {
+      const snap = baseStore.load(memoryStorage);
+      return Object.prototype.hasOwnProperty.call(snap, key) ? String(snap[key]) : "";
+    },
     /** @param {Record<string, unknown>} patch */
     setMany(patch) {
-      /** @type {Record<string, unknown>} */
-      const safePatch = {};
+      if (!baseStore.isSyncEnabled()) return baseStore.load(memoryStorage);
+      const current = baseStore.load(memoryStorage);
+      let changed = false;
       for (const [k, v] of Object.entries(patch || {})) {
         if (!Object.prototype.hasOwnProperty.call(CAMPO_SHARED_KEYS, k)) continue;
         if (!isSafeCampoSessionValue(k, v)) continue;
-        safePatch[k] = v;
+        const norm = baseStore.normalizeValue(k, v);
+        if (norm !== null && current[k] !== norm) {
+          current[k] = norm;
+          changed = true;
+        }
       }
-      return baseStore.setMany(safePatch);
+      if (changed) {
+        baseStore.save(current, memoryStorage);
+        notify();
+      }
+      return baseStore.load(memoryStorage);
     },
-    clear: () => baseStore.clear(),
-    isEnabled: () => baseStore.isEnabled(),
+    clear() {
+      baseStore.clear(memoryStorage);
+      notify();
+    },
+    isEnabled: () => baseStore.isSyncEnabled(),
     /** @param {boolean} enabled */
-    setEnabled: (enabled) => baseStore.setEnabled(enabled),
-    /** @param {(state: Record<string, string>) => void} fn */
-    subscribe: (fn) => baseStore.subscribe(fn),
+    setEnabled(enabled) {
+      baseStore.setSyncEnabled(enabled);
+      notify();
+    },
+    /** @param {(state: Record<string, unknown>) => void} fn */
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
   };
 }
 
@@ -151,18 +179,22 @@ export function encodeToolShareUrl(baseUrl, slug, fields) {
     }
     safeFields[k] = str;
   }
-  const built = buildFragmentShareUrl({
-    baseUrl,
-    tab: slug,
-    fields: safeFields,
-    piiOptions: CAMPO_PII_OPTIONS,
-  });
-  if (!built) return null;
-  return {
-    url: built.url,
-    strippedCount: strippedCount + built.strippedCount,
-    tooLong: built.tooLong,
-  };
+  try {
+    const url = buildFragmentShareUrl({
+      baseUrl,
+      slug,
+      payload: { slug, fields: safeFields },
+      format: "slug_and_s",
+      piiOptions: CAMPO_PII_OPTIONS,
+    });
+    return {
+      url,
+      strippedCount,
+      tooLong: false,
+    };
+  } catch {
+    return { url: "", strippedCount, tooLong: true };
+  }
 }
 
 /**
@@ -181,14 +213,21 @@ export function decodeToolShareHash(hashStr) {
   }
   const ecobr = parseFragmentShareHash(raw, { piiOptions: CAMPO_PII_OPTIONS });
   if (!ecobr) return null;
+  const rawFields =
+    ecobr.payload && typeof ecobr.payload.fields === "object" && ecobr.payload.fields !== null
+      ? ecobr.payload.fields
+      : ecobr.payload || {};
   /** @type {Record<string, string>} */
   const cleanFields = {};
-  for (const [k, v] of Object.entries(ecobr.fields || {})) {
+  for (const [k, v] of Object.entries(rawFields)) {
     if (RURAL_PROHIBITED_KEYS.has(k.toLowerCase())) continue;
     if (detectRuralPiiInString(String(v)) !== null) continue;
     cleanFields[k] = String(v);
   }
-  return { format: "ecobr-v1", slug: ecobr.tab || "", fields: cleanFields };
+  const resolvedSlug =
+    ecobr.slug ||
+    (typeof ecobr.payload?.slug === "string" ? ecobr.payload.slug : "");
+  return { format: "ecobr-v1", slug: resolvedSlug, fields: cleanFields };
 }
 
 /**
