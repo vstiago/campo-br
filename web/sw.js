@@ -73,6 +73,7 @@ const PRECACHE_URLS = [
   "./js/catalog-ui.js",
   "./js/session-share.js",
   "./js/reactive-shell.js",
+  "./js/panel-enhancer.js",
   "./js/webmcp.js",
   "./js/app.js",
   "./data/params.json",

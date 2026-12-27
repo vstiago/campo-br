@@ -43,14 +43,21 @@ import { calcularFunrural } from "./funrural.js";
 import { calcularIrpfLcdpr } from "./irpf-lcdpr.js";
 import {
   AVISO_LEGAL_CAMPO,
+  R_ZERO,
   fmtPctBr,
   formatDateBr,
   formatDecBr,
+  rCmp,
+  rFixed,
   rFormatBrl,
+  rMul,
+  rat,
 } from "./money.js";
+import { enhancePanelWithReactiveShell } from "./panel-enhancer.js";
 import {
   classifyUiError,
   createKpiElement,
+  humanizeErrorFields,
   humanizeSlug,
 } from "./ui-formatters.js";
 import { compararPfVsPjRural } from "./pf-vs-pj-rural.js";
@@ -236,19 +243,63 @@ function makeKpi(label, value, sub = "", highlight = false) {
   return createKpiElement(document, label, value, sub, highlight);
 }
 
+function wrapReactivePanel({
+  slug,
+  title,
+  resultTitle,
+  badgeText,
+  badgeClass,
+  form,
+  resultBox,
+  mode = "hybrid",
+  debounceMs = 300,
+  runImmediately = true,
+  sessionBindings = null,
+  getCustomShareUrl = null,
+  legalNotice = AVISO_LEGAL_CAMPO,
+  onTriggerCompute,
+  onAfterHydrate = null,
+}) {
+  return enhancePanelWithReactiveShell({
+    doc: document,
+    slug,
+    title,
+    resultTitle,
+    badgeText,
+    badgeClass,
+    form,
+    resultBox,
+    mode,
+    debounceMs,
+    runImmediately,
+    sessionStore: appState.sessionStore,
+    sessionBindings,
+    pendingShareState: appState.pendingShareState,
+    clearPendingShareState: () => {
+      appState.pendingShareState = null;
+    },
+    baseShareUrl: new URL(`${slug}/`, APP_ROOT_URL).href,
+    getCustomShareUrl,
+    competencia: `Base ${appState.version}`,
+    legalNotice,
+    onTriggerCompute,
+    onAfterHydrate,
+  });
+}
+
 function makeAlertsList(alertas) {
   if (!Array.isArray(alertas) || alertas.length === 0) return null;
   const wrap = el("div", { className: "mt-sm" });
   for (const a of alertas) {
     if (typeof a === "string") {
-      wrap.appendChild(el("div", { className: "alert-box is-info", text: a }));
+      wrap.appendChild(el("div", { className: "alert-box is-info", text: humanizeErrorFields(a) }));
     } else {
       const sev = a.severidade || "info";
       const box = el("div", { className: `alert-box is-${sev}` }, [
         el("strong", {
-          text: `${a.titulo}${a.provisional ? " [Provisório]" : ""}${a.data_limite ? ` — até ${formatDateBr(a.data_limite)}` : ""}`,
+          text: `${humanizeErrorFields(a.titulo)}${a.provisional ? " [Provisório]" : ""}${a.data_limite ? ` — até ${formatDateBr(a.data_limite)}` : ""}`,
         }),
-        el("div", { text: a.detalhe }),
+        el("div", { text: humanizeErrorFields(a.detalhe) }),
       ]);
       if (a.deeplink && VALID_TABS.includes(a.modulo)) {
         box.appendChild(
@@ -260,7 +311,7 @@ function makeAlertsList(alertas) {
                 className: "icon-btn",
                 onClick: () => {
                   const hashIdx = a.deeplink.indexOf("#s=");
-                  if (hashIdx !== -1) applyHashState(a.deeplink.slice(hashIdx));
+                  if (hashIdx !== -1) applyHashState(a.deeplink.slice(hashIdx), a.modulo);
                   switchTab(a.modulo);
                 },
               },
@@ -355,6 +406,7 @@ function makeMuniPicker(idPrefix, initialMuni, onSelect) {
   const searchInput = el("input", {
     type: "text",
     id: `${idPrefix}-muni-search`,
+    "data-reactive-ignore": "1",
     placeholder: "Digite o município ou IBGE (ex.: Sorriso)",
     autocomplete: "off",
     value: initialMuni ? `${initialMuni.name}/${initialMuni.uf} (${initialMuni.code_muni})` : "",
@@ -547,6 +599,8 @@ function renderZarcResultInto(container, res, muni) {
 }
 
 function buildPanelRaioX() {
+  let lastShareHash = "";
+  let reactiveCtrl = null;
   const resultBox = el("div", { className: "result-area", id: "result-raio-x" });
   const form = el("form", { className: "panel" });
   form.appendChild(
@@ -560,7 +614,9 @@ function buildPanelRaioX() {
   );
 
   const grid = el("div", { className: "form-grid" }, [
-    makeMuniPicker("rx", appState.selectedMuni),
+    makeMuniPicker("rx", appState.selectedMuni, () => {
+      if (reactiveCtrl) reactiveCtrl.trigger();
+    }),
     el("div", { className: "field" }, [
       el("label", { for: "rx-area", text: "Área total (ha)" }),
       el("input", { id: "rx-area", name: "area_total_ha", type: "text", value: "50" }),
@@ -678,8 +734,7 @@ function buildPanelRaioX() {
     ]),
   );
 
-  form.addEventListener("submit", async (ev) => {
-    ev.preventDefault();
+  const runCompute = async () => {
     const piiErr = guardFormTextInputs(form);
     if (piiErr) return showPiiError(resultBox, piiErr);
     const muni = getSelectedMuniFromForm(form);
@@ -774,14 +829,33 @@ function buildPanelRaioX() {
       resultBox.appendChild(el("h3", { className: "section-subtitle", text: "Alertas priorizados por prazo e severidade" }));
       const alertsEl = makeAlertsList(res.alertas);
       if (alertsEl) resultBox.appendChild(alertsEl);
-      resultBox.appendChild(makeShareBox(res.share_hash));
-      window.history.replaceState(null, "", res.share_hash);
+      lastShareHash = res.share_hash || "";
     } catch (err) {
       showFormError(resultBox, err);
     }
-  });
+  };
 
-  return el("section", { id: "panel-raio-x" }, [form, resultBox]);
+  const enhanced = wrapReactivePanel({
+    slug: "raio-x",
+    title: "Raio-X do Produtor em 60s",
+    resultTitle: "Diagnóstico em tempo real",
+    badgeText: "Atualiza ao digitar",
+    form,
+    resultBox,
+    sessionBindings: {
+      area_total_ha: "area_total_ha",
+      receita_bruta_anual: "receita_bruta_anual_brl",
+      folha_salarial_anual: "folha_salarial_anual_brl",
+      cultura_principal: "cultura_principal",
+    },
+    getCustomShareUrl: () =>
+      lastShareHash ? `${new URL("raio-x/", APP_ROOT_URL).href}${lastShareHash}` : null,
+    onTriggerCompute: () => {
+      void runCompute();
+    },
+  });
+  reactiveCtrl = enhanced.controller;
+  return enhanced.section;
 }
 
 function buildPanelZarc() {
@@ -789,13 +863,14 @@ function buildPanelZarc() {
   const ufStatus = el("span", { className: "small-muted" });
   const culturaList = el("datalist", { id: "zarc-culturas-list" });
   let activeShard = null;
+  let reactiveCtrl = null;
 
   async function refreshUfBadge(muni) {
     if (!muni) return;
     const cached = await isZarcUfCached(muni.uf);
     ufStatus.textContent = cached
-      ? `Shard ${muni.uf} pronto em cache offline.`
-      : `Shard ${muni.uf} será baixado sob demanda (verificado por SHA-256).`;
+      ? `Base ZARC de ${muni.uf} pronta offline no aparelho.`
+      : `Base ZARC de ${muni.uf} baixada sob demanda com verificação digital.`;
   }
 
   const form = el("form", { className: "panel" });
@@ -813,6 +888,7 @@ function buildPanelZarc() {
     makeMuniPicker("zarc", appState.selectedMuni, (m) => {
       activeShard = null;
       refreshUfBadge(m);
+      if (reactiveCtrl) reactiveCtrl.trigger();
     }),
     el("div", { className: "field" }, [
       el("label", { for: "zarc-cultura", text: "Cultura" }),
@@ -847,15 +923,14 @@ function buildPanelZarc() {
     ]),
   );
 
-  form.addEventListener("submit", async (ev) => {
-    ev.preventDefault();
+  const runCompute = async () => {
     const piiErr = guardFormTextInputs(form);
     if (piiErr) return showPiiError(resultBox, piiErr);
     const muni = getSelectedMuniFromForm(form);
     if (!muni) return showFormError(resultBox, new Error("Selecione um município IBGE válido."));
 
     clear(resultBox);
-    resultBox.appendChild(el("p", { className: "small-muted", text: `Carregando e verificando SHA-256 de zarc-${muni.uf}.json.gz...` }));
+    resultBox.appendChild(el("p", { className: "small-muted", text: `Carregando base offline do ZARC de ${muni.uf}...` }));
     try {
       activeShard = await loadZarcShardForUf(muni.uf);
       refreshUfBadge(muni);
@@ -933,10 +1008,25 @@ function buildPanelZarc() {
     } catch (err) {
       showFormError(resultBox, err);
     }
-  });
+  };
 
   if (appState.selectedMuni) refreshUfBadge(appState.selectedMuni);
-  return el("section", { id: "panel-zarc" }, [form, resultBox]);
+  const enhanced = wrapReactivePanel({
+    slug: "zarc",
+    title: "ZARC 2026/27 & Risco Climático",
+    resultTitle: "Janelas de plantio (36 decêndios)",
+    badgeText: "Base por UF offline",
+    form,
+    resultBox,
+    sessionBindings: {
+      cultura_principal: "cultura",
+    },
+    onTriggerCompute: () => {
+      void runCompute();
+    },
+  });
+  reactiveCtrl = enhanced.controller;
+  return enhanced.section;
 }
 
 function buildPanelFunrural() {
@@ -977,8 +1067,8 @@ function buildPanelFunrural() {
         el("label", { for: "fun-folha", text: "Folha salarial anual (R$)" }),
         el("input", { id: "fun-folha", name: "folha_salarial_anual_brl", type: "text", value: "60000" }),
       ]),
-      el("div", { className: "field" }, [
-        el("label", { for: "fun-saz", text: "% receita jan–fev (opcional)" }),
+      el("div", { className: "field", "data-show-when": "ano_referencia=2027" }, [
+        el("label", { for: "fun-saz", text: "% receita jan–fev (sazonalidade 2027, opcional)" }),
         el("input", { id: "fun-saz", name: "percentual_receita_jan_fev_pct", type: "text", placeholder: "Padrão linear 2/12" }),
       ]),
     ]),
@@ -989,8 +1079,7 @@ function buildPanelFunrural() {
     ]),
   );
 
-  form.addEventListener("submit", (ev) => {
-    ev.preventDefault();
+  const runCompute = () => {
     const piiErr = guardFormTextInputs(form);
     if (piiErr) return showPiiError(resultBox, piiErr);
     const fd = new FormData(form);
@@ -1023,9 +1112,22 @@ function buildPanelFunrural() {
     } catch (err) {
       showFormError(resultBox, err);
     }
-  });
+  };
 
-  return el("section", { id: "panel-funrural" }, [form, resultBox]);
+  return wrapReactivePanel({
+    slug: "funrural",
+    title: "FUNRURAL 2027 (Comercialização × Folha)",
+    resultTitle: "Comparativo ao vivo",
+    badgeText: "Prazo 19/02/2027",
+    badgeClass: "badge badge-warn",
+    form,
+    resultBox,
+    sessionBindings: {
+      receita_bruta_anual: "receita_bruta_anual_brl",
+      folha_salarial_anual: "folha_salarial_anual_brl",
+    },
+    onTriggerCompute: runCompute,
+  }).section;
 }
 
 function buildPanelReforma() {
@@ -1035,7 +1137,7 @@ function buildPanelReforma() {
     el("div", { className: "panel-header" }, [
       el("div", {}, [
         el("h2", { text: "Reforma Tributária no Campo (LC nº 214/2025)" }),
-        el("p", { text: "Corte R$ 3,6M/ano, adiamento STF 2027 (provisório), crédito presumido CP = VO × C / (1 + C) e opção voluntária." }),
+        el("p", { text: "Verifique o corte de R$ 3,6 milhões/ano, dispensa de CNPJ técnico, crédito presumido do comprador e opção voluntária." }),
       ]),
       el("span", { className: "badge badge-warn", text: "Acordo STF provisório" }),
     ]),
@@ -1085,13 +1187,21 @@ function buildPanelReforma() {
     ]),
   );
   form.appendChild(
+    el("details", { className: "details-block mt-sm" }, [
+      el("summary", { text: "Como funciona o cálculo do crédito presumido (art. 168)" }),
+      el("p", {
+        className: "small-muted mt-sm",
+        text: "Pelo art. 168 da LC nº 214/2025, o crédito presumido do comprador PJ segue a fórmula CP = VO × C / (1 + C), sem arredondamento intermediário.",
+      }),
+    ]),
+  );
+  form.appendChild(
     el("div", { className: "actions-row" }, [
       el("button", { type: "submit", className: "btn-primary", text: "Simular enquadramento IBS/CBS" }),
     ]),
   );
 
-  form.addEventListener("submit", (ev) => {
-    ev.preventDefault();
+  const runCompute = () => {
     const piiErr = guardFormTextInputs(form);
     if (piiErr) return showPiiError(resultBox, piiErr);
     const fd = new FormData(form);
@@ -1126,9 +1236,21 @@ function buildPanelReforma() {
     } catch (err) {
       showFormError(resultBox, err);
     }
-  });
+  };
 
-  return el("section", { id: "panel-reforma-rural" }, [form, resultBox]);
+  return wrapReactivePanel({
+    slug: "reforma-rural",
+    title: "Reforma Tributária Rural (LC 214/2025)",
+    resultTitle: "Enquadramento IBS / CBS",
+    badgeText: "Acordo STF provisório",
+    badgeClass: "badge badge-warn",
+    form,
+    resultBox,
+    sessionBindings: {
+      receita_bruta_anual: "receita_bruta_anual_brl",
+    },
+    onTriggerCompute: runCompute,
+  }).section;
 }
 
 function buildPanelCredito() {
@@ -1300,6 +1422,7 @@ function buildPanelCredito() {
 }
 
 function buildPanelTerra() {
+  let reactiveCtrl = null;
   const resultBox = el("div", { className: "result-area", id: "result-terra-itr" });
   const form = el("form", { className: "panel" });
   form.appendChild(
@@ -1313,7 +1436,9 @@ function buildPanelTerra() {
 
   form.appendChild(
     el("div", { className: "form-grid" }, [
-      makeMuniPicker("terra", appState.selectedMuni),
+      makeMuniPicker("terra", appState.selectedMuni, () => {
+        if (reactiveCtrl) reactiveCtrl.trigger();
+      }),
       el("div", { className: "field" }, [
         el("label", { for: "terra-area", text: "Área total (ha)" }),
         el("input", { id: "terra-area", name: "area_total_ha", type: "text", value: "500" }),
@@ -1339,8 +1464,7 @@ function buildPanelTerra() {
     ]),
   );
 
-  form.addEventListener("submit", (ev) => {
-    ev.preventDefault();
+  const runCompute = () => {
     const piiErr = guardFormTextInputs(form);
     if (piiErr) return showPiiError(resultBox, piiErr);
     const muni = getSelectedMuniFromForm(form);
@@ -1385,10 +1509,36 @@ function buildPanelTerra() {
           }
           const apt = ref.aptidoes_brl_ha || {};
           vtnBox.appendChild(
-            el("h4", {
+            el("h3", {
+              className: "section-subtitle",
               text: `Referência fiscal VTN/ITR (RFB${ref.ano_referencia ? ` · ${ref.ano_referencia}` : ""})`,
             }),
           );
+          const refHa = apt.lavoura_aptidao_regular || apt.pastagem_plantada || apt.lavoura_aptidao_boa;
+          if (refHa) {
+            vtnBox.appendChild(
+              el("button", {
+                type: "button",
+                className: "btn-secondary mt-sm",
+                text: `Usar referência média (${rFormatBrl(refHa)}/ha)`,
+                onClick: () => {
+                  const areaInp = form.querySelector('[name="area_total_ha"]');
+                  const vtnInp = form.querySelector('[name="vtn_total_brl"]');
+                  if (!vtnInp) return;
+                  try {
+                    const areaRat = rat(String(areaInp?.value || "0"));
+                    const refRat = rat(String(refHa));
+                    if (rCmp(areaRat, R_ZERO) > 0 && rCmp(refRat, R_ZERO) > 0) {
+                      vtnInp.value = rFixed(rMul(areaRat, refRat), 2).replace(".", ",");
+                      if (reactiveCtrl) reactiveCtrl.trigger();
+                    }
+                  } catch {
+                    // Ignora área inválida ao clicar na referência VTN
+                  }
+                },
+              }),
+            );
+          }
           vtnBox.appendChild(
             el("ul", {}, [
               el("li", { text: `Lavoura aptidão boa: ${apt.lavoura_aptidao_boa ? `${rFormatBrl(apt.lavoura_aptidao_boa)}/ha` : "n/d"}` }),
@@ -1412,9 +1562,22 @@ function buildPanelTerra() {
     } catch (err) {
       showFormError(resultBox, err);
     }
-  });
+  };
 
-  return el("section", { id: "panel-terra-itr" }, [form, resultBox]);
+  const enhanced = wrapReactivePanel({
+    slug: "terra-itr",
+    title: "Terra, ITR, Módulos Fiscais & CAR",
+    resultTitle: "Porte, Reserva Legal e ITR",
+    badgeText: "5.573 municípios",
+    form,
+    resultBox,
+    sessionBindings: {
+      area_total_ha: "area_total_ha",
+    },
+    onTriggerCompute: runCompute,
+  });
+  reactiveCtrl = enhanced.controller;
+  return enhanced.section;
 }
 
 function buildPanelIrpfLcdpr() {
@@ -1445,7 +1608,7 @@ function buildPanelIrpfLcdpr() {
         el("label", { for: "irpf-outras", text: "Outras rendas tributáveis anuais (R$)" }),
         el("input", { id: "irpf-outras", name: "outras_rendas_tributaveis_anuais", type: "text", value: "0" }),
       ]),
-      el("div", { className: "field" }, [
+      el("div", { className: "field", "data-show-when-checked": "exploracao_em_parceria_ou_condominio" }, [
         el("label", { for: "irpf-pct", text: "Participação (%) em parceria/condomínio" }),
         el("input", { id: "irpf-pct", name: "percentual_participacao_pct", type: "text", value: "100" }),
       ]),
@@ -1461,8 +1624,7 @@ function buildPanelIrpfLcdpr() {
     ]),
   );
 
-  form.addEventListener("submit", (ev) => {
-    ev.preventDefault();
+  const runCompute = () => {
     const piiErr = guardFormTextInputs(form);
     if (piiErr) return showPiiError(resultBox, piiErr);
     const fd = new FormData(form);
@@ -1533,9 +1695,20 @@ function buildPanelIrpfLcdpr() {
     } catch (err) {
       showFormError(resultBox, err);
     }
-  });
+  };
 
-  return el("section", { id: "panel-irpf-lcdpr" }, [form, resultBox]);
+  return wrapReactivePanel({
+    slug: "irpf-lcdpr",
+    title: "IRPF Rural (Real × 20%) & LCDPR",
+    resultTitle: "Comparativo Real × 20%",
+    badgeText: "LCDPR R$ 4,8M",
+    form,
+    resultBox,
+    sessionBindings: {
+      receita_bruta_anual: "receita_bruta_anual",
+    },
+    onTriggerCompute: runCompute,
+  }).section;
 }
 
 function downloadIcsOffline(filename, content) {
@@ -1558,7 +1731,7 @@ function buildPanelCalendarioCampo() {
 
   form.appendChild(
     el("div", { className: "panel-header" }, [
-      el("h3", { text: "Calendário Rural Offline (.ics RFC 5545)" }),
+      el("h3", { text: "Calendário Rural Offline (.ics para celular)" }),
       el("span", { className: "badge", text: "Sem cadastro · Dados anônimos" }),
     ]),
   );
@@ -1615,8 +1788,7 @@ function buildPanelCalendarioCampo() {
     ]),
   );
 
-  form.addEventListener("submit", (ev) => {
-    ev.preventDefault();
+  const runCompute = () => {
     const piiErr = guardFormTextInputs(form);
     if (piiErr) return showPiiError(resultBox, piiErr);
     const fd = new FormData(form);
@@ -1643,7 +1815,7 @@ function buildPanelCalendarioCampo() {
           makeKpi("Total de eventos", String(res.total_eventos), `Ano ${res.ano_calendario}`, true),
           makeKpi("Marcos críticos", String(res.eventos_criticos), "Prioridade máxima"),
           makeKpi("Perfil", humanizeSlug("calendar_profile", res.perfil_produtor), `UF: ${res.uf}`),
-          makeKpi("Arquivo .ics", "RFC 5545", res.provisional ? "Contém marcos provisórios" : "Base consolidada"),
+          makeKpi("Agenda para celular", "Google · Apple · Outlook", res.provisional ? "Contém marcos provisórios" : "Base consolidada"),
         ]),
       );
       resultBox.appendChild(
@@ -1691,9 +1863,21 @@ function buildPanelCalendarioCampo() {
     } catch (err) {
       showFormError(resultBox, err);
     }
-  });
+  };
 
-  return el("section", { id: "panel-calendario-campo" }, [form, resultBox]);
+  return wrapReactivePanel({
+    slug: "calendario-campo",
+    title: "Calendário Rural Offline (.ics)",
+    resultTitle: "Prazos e agenda offline",
+    badgeText: "Exporta .ics",
+    form,
+    resultBox,
+    sessionBindings: {
+      uf: "uf",
+      receita_bruta_anual: "receita_bruta_anual",
+    },
+    onTriggerCompute: runCompute,
+  }).section;
 }
 
 function parseFormStrictInt(raw, label) {
@@ -2563,7 +2747,7 @@ function buildPanelContratosAgrarios() {
           el("option", { value: "arrendamento", text: "Arrendamento Rural" }),
         ]),
       ]),
-      el("div", { className: "field" }, [
+      el("div", { className: "field", "data-show-when": "tipo_contrato=parceria" }, [
         el("label", { for: "ca-modalidade", text: "O que o proprietário fornece (teto art. 96, VI)" }),
         el("select", { id: "ca-modalidade", name: "modalidade_parceria" }, [
           el("option", { value: "terra_nua", text: "Terra nua (até 20%)", selected: true }),
@@ -2574,7 +2758,7 @@ function buildPanelContratosAgrarios() {
           el("option", { value: "pecuaria_ultra_extensiva", text: "Pecuária ultra-extensiva (até 75%)" }),
         ]),
       ]),
-      el("div", { className: "field" }, [
+      el("div", { className: "field", "data-show-when": "tipo_contrato=parceria" }, [
         el("label", { for: "ca-cota", text: "Cota-parte do proprietário (%)" }),
         el("input", { id: "ca-cota", name: "cota_parte_pct", type: "text", value: "20,00" }),
       ]),
@@ -2601,7 +2785,7 @@ function buildPanelContratosAgrarios() {
         el("label", { for: "ca-valor-cad", text: "Valor cadastral do imóvel (R$, opcional)" }),
         el("input", { id: "ca-valor-cad", name: "valor_imovel_cadastral_brl", type: "text", placeholder: "Ex.: 1000000,00" }),
       ]),
-      el("div", { className: "field" }, [
+      el("div", { className: "field", "data-show-when": "tipo_contrato=arrendamento" }, [
         el("label", { for: "ca-arr-anual", text: "Preço anual do arrendamento (R$, opcional)" }),
         el("input", { id: "ca-arr-anual", name: "valor_arrendamento_anual_brl", type: "text", placeholder: "Padrão: igual à receita" }),
       ]),
@@ -2621,7 +2805,7 @@ function buildPanelContratosAgrarios() {
         el("label", { for: "ca-outras", text: "Outras rendas tributáveis anuais (R$)" }),
         el("input", { id: "ca-outras", name: "outras_rendas_tributaveis_anuais_brl", type: "text", value: "0,00" }),
       ]),
-      el("label", { className: "checkbox-row" }, [
+      el("label", { className: "checkbox-row", "data-show-when": "tipo_contrato=arrendamento" }, [
         el("input", { type: "checkbox", name: "arrendamento_parcial_intensivo" }),
         "Arrendamento parcial intensivo/alta rentabilidade (teto 30%)",
       ]),
@@ -2645,8 +2829,7 @@ function buildPanelContratosAgrarios() {
     ]),
   );
 
-  form.addEventListener("submit", (ev) => {
-    ev.preventDefault();
+  const runCompute = () => {
     const piiErr = guardFormTextInputs(form);
     if (piiErr) return showPiiError(resultBox, piiErr);
     const fd = new FormData(form);
@@ -2805,9 +2988,20 @@ function buildPanelContratosAgrarios() {
     } catch (err) {
       showFormError(resultBox, err);
     }
-  });
+  };
 
-  return el("section", { id: "panel-contratos-agrarios" }, [form, resultBox]);
+  return wrapReactivePanel({
+    slug: "contratos-agrarios",
+    title: "Contratos Agrários (Arrendamento × Parceria)",
+    resultTitle: "Análise jurídica e tributária",
+    badgeText: "Estatuto da Terra",
+    form,
+    resultBox,
+    sessionBindings: {
+      receita_bruta_anual: "receita_anual_brl",
+    },
+    onTriggerCompute: runCompute,
+  }).section;
 }
 
 function buildPanelPfVsPjRural() {
@@ -2919,8 +3113,7 @@ function buildPanelPfVsPjRural() {
     ]),
   );
 
-  form.addEventListener("submit", (evt) => {
-    evt.preventDefault();
+  const runCompute = () => {
     const piiErr = guardFormTextInputs(form);
     if (piiErr) return showPiiError(resultBox, piiErr);
     clear(resultBox);
@@ -3066,10 +3259,10 @@ function buildPanelPfVsPjRural() {
       resultBox.appendChild(
         el("p", {
           className: "small-muted mt-sm",
-          text: `Pró-labore (${pl.num_socios} sócio(s), ${rFormatBrl(pl.pro_labore_mensal_por_socio_brl)}/mês cada): ${pl.regra_sem_dupla_contagem}`,
+          text: `Pró-labore (${pl.num_socios} sócio(s), ${rFormatBrl(pl.pro_labore_mensal_por_socio_brl)}/mês cada): ${humanizeErrorFields(pl.regra_sem_dupla_contagem)}`,
         }),
       );
-      resultBox.appendChild(el("p", { className: "small-muted mt-sm", text: pe.nota }));
+      resultBox.appendChild(el("p", { className: "small-muted mt-sm", text: humanizeErrorFields(pe.nota) }));
 
       resultBox.appendChild(
         el("div", { className: "alerts-stack mt-sm" }, [
@@ -3086,9 +3279,22 @@ function buildPanelPfVsPjRural() {
     } catch (err) {
       showFormError(resultBox, err);
     }
-  });
+  };
 
-  return el("section", { id: "panel-pf-vs-pj-rural" }, [form, resultBox]);
+  return wrapReactivePanel({
+    slug: "pf-vs-pj-rural",
+    title: "Comparador PF vs. PJ Rural 2027",
+    resultTitle: "Ranking dos 3 regimes",
+    badgeText: "LC 224 · CBS/IBS",
+    form,
+    resultBox,
+    sessionBindings: {
+      receita_bruta_anual: "receita_bruta_anual_brl",
+      folha_salarial_anual: "folha_salarial_anual_brl",
+    },
+    onTriggerCompute: runCompute,
+    onAfterHydrate: syncPisState,
+  }).section;
 }
 
 function buildPanelRenegociacaoCredito() {
@@ -4551,8 +4757,7 @@ function buildPanelDeltaTClima() {
     forecastBox,
   ]);
 
-  form.addEventListener("submit", (ev) => {
-    ev.preventDefault();
+  const runCompute = () => {
     clear(resultBox);
     try {
       const piiErr = guardFormTextInputs(form);
@@ -4580,7 +4785,7 @@ function buildPanelDeltaTClima() {
           makeKpi(
             "Classificação educativa",
             meta.label,
-            res.fora_faixa_stull ? "Fora da faixa ótima de Stull (2011)" : "Embrapa / FAO (provisório)",
+            res.fora_faixa_stull ? "Fora da faixa ótima de Stull (2011)" : "Faixa operacional educativa",
             res.classificacao === "ideal",
           ),
           makeKpi("Delta-T (T − Tw)", `${fmtBr(res.delta_t_c)} °C`, `Bulbo úmido (Tw): ${fmtBr(res.temperatura_bulbo_umido_c)} °C`),
@@ -4604,7 +4809,7 @@ function buildPanelDeltaTClima() {
     } catch (err) {
       showFormError(resultBox, err);
     }
-  });
+  };
 
   btnForecast.addEventListener("click", async () => {
     clear(forecastBox);
@@ -4691,7 +4896,49 @@ function buildPanelDeltaTClima() {
     }
   });
 
-  return el("section", { id: "panel-delta-t-clima" }, [form, resultBox, onlineCard]);
+  const modeOfflineBtn = el("button", {
+    type: "button",
+    className: "mode-toggle-btn",
+    "aria-pressed": "true",
+    text: "Leitura manual (100% offline)",
+  });
+  const modeOnlineBtn = el("button", {
+    type: "button",
+    className: "mode-toggle-btn",
+    "aria-pressed": "false",
+    text: "Previsão 72h no município (opcional)",
+  });
+  const modeBar = el("div", { className: "mode-toggle", role: "group", "aria-label": "Modo de consulta Delta-T" }, [
+    modeOfflineBtn,
+    modeOnlineBtn,
+  ]);
+  onlineCard.classList.add("is-hidden");
+
+  const setDeltaMode = (isOnline) => {
+    modeOfflineBtn.setAttribute("aria-pressed", isOnline ? "false" : "true");
+    modeOnlineBtn.setAttribute("aria-pressed", isOnline ? "true" : "false");
+    form.classList.toggle("is-hidden", isOnline);
+    onlineCard.classList.toggle("is-hidden", !isOnline);
+    resultBox.classList.toggle("is-hidden", isOnline);
+    forecastBox.classList.toggle("is-hidden", !isOnline);
+  };
+  modeOfflineBtn.addEventListener("click", () => setDeltaMode(false));
+  modeOnlineBtn.addEventListener("click", () => setDeltaMode(true));
+
+  const combinedResult = el("div", { className: "result-area" }, [resultBox, forecastBox]);
+  const enhanced = wrapReactivePanel({
+    slug: "delta-t-clima",
+    title: "Janela de Pulverização Delta-T 72h",
+    resultTitle: "Classificação Delta-T",
+    badgeText: "Sem receituário (Lei 14.785)",
+    form,
+    resultBox: combinedResult,
+    legalNotice: AVISO_LEGAL_DELTA_T_CLIMA,
+    onTriggerCompute: runCompute,
+  });
+  enhanced.formCol.prepend(modeBar);
+  enhanced.formCol.appendChild(onlineCard);
+  return enhanced.section;
 }
 
 function syncSessionBar() {
@@ -5019,7 +5266,7 @@ function switchTab(tabId, { mode = "", updateUrl = true } = {}) {
       }
     }
     if (updateUrl && typeof window.scrollTo === "function") {
-      window.scrollTo({ top: 0, behavior: "auto" });
+      window.scrollTo({ top: 0, behavior: "instant" });
     }
     syncSessionBar();
     return;
@@ -5050,7 +5297,7 @@ function switchTab(tabId, { mode = "", updateUrl = true } = {}) {
     }
   }
   if (updateUrl && typeof window.scrollTo === "function") {
-    window.scrollTo({ top: 0, behavior: "auto" });
+    window.scrollTo({ top: 0, behavior: "instant" });
   }
   syncSessionBar();
 }
@@ -5087,6 +5334,14 @@ function applyHashState(hashStr, currentTab = "hub") {
       return targetSlug;
     }
     if (decoded.format === "ecobr-v1") {
+      const codeMuni = String(decoded.fields?.code_muni || "").trim();
+      if (/^\d{7}$/.test(codeMuni) && appState.munis) {
+        const m = appState.munis.byCode.get(Number(codeMuni));
+        if (m) {
+          appState.selectedMuni = m;
+          appState.sessionStore.setMany({ municipio_ibge: String(m.code_muni), uf: String(m.uf) });
+        }
+      }
       appState.pendingShareState = decoded;
       return decoded.slug || null;
     }
