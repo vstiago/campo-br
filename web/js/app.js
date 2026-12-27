@@ -3,7 +3,26 @@
  * Construção 100% segura de DOM via `createElement` + `textContent` (sem `innerHTML` com dados).
  */
 
+import {
+  bindHubSearchShortcuts,
+  createCommandPalette,
+  renderEcoMicroBar,
+} from "../vendor/ecobr/eco-shell.js";
+import { initEcoPrefs } from "../vendor/ecobr/prefs.js";
 import { createQrSvgElement } from "../vendor/ecobr/qrcode.js";
+import {
+  HUB_CATEGORIES,
+  HUB_TOOLS,
+  HUB_TRIAGE_SHORTCUTS,
+  buildCommandPaletteItems,
+  filterHubTools,
+  resolveLegacyHash,
+} from "./catalog-ui.js";
+import {
+  createCampoSessionStore,
+  decodeToolShareHash,
+  renderSessionSyncBar,
+} from "./session-share.js";
 import {
   APP_ROOT_URL,
   fetchOpenMeteoCentroid72h,
@@ -60,7 +79,7 @@ import {
   REGIOES_TARIFARIAS,
   calcularEnergiaIrrigacao,
 } from "./energia-irrigacao.js";
-import { calcularRaioX, parseSafeDeeplinkHash } from "./raio-x.js";
+import { calcularRaioX } from "./raio-x.js";
 import { calcularReformaRural } from "./reforma-rural.js";
 import { avaliarRenegociacaoCredito } from "./renegociacao-credito.js";
 import { conferirRomaneioGraos } from "./romaneio-graos.js";
@@ -123,13 +142,32 @@ const TAB_LABELS = {
 };
 const MESES_SIGLA = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
+const SPLIT_FALLBACK_PANELS = {
+  "garantia-safra": "credito-safra",
+  "boi-gordo": "pecuaria",
+  "pecuaria-leite": "pecuaria",
+  calagem: "campo-util",
+  semeadura: "campo-util",
+  "calibracao-pulverizador": "campo-util",
+  "medidas-agrarias": "campo-util",
+};
+
 const appState = {
   params: null,
   munis: null,
-  activeTab: "raio-x",
+  activeTab: "hub",
+  activeMode: "",
   track: "auto",
   selectedMuni: null,
   version: "2027-01",
+  pendingShareState: null,
+  hubSearchBinding: null,
+  sessionStore: createCampoSessionStore(),
+  hubFilters: {
+    query: "",
+    category: "",
+    triageId: "",
+  },
 };
 
 function el(tag, attrs = {}, children = []) {
@@ -355,7 +393,13 @@ function makeMuniPicker(idPrefix, initialMuni, onSelect) {
             metaHint.textContent = `MF: ${m.mf_ha} ha · Bioma: ${m.bioma}${m.sudene ? " · SUDENE" : ""}`;
             list.classList.add("is-hidden");
             appState.selectedMuni = m;
-            if (onSelect) onSelect(m);
+            if (appState.sessionStore && m?.code_muni) {
+        appState.sessionStore.setMany({
+          municipio_ibge: String(m.code_muni),
+          uf: String(m.uf || ""),
+        });
+      }
+      if (onSelect) onSelect(m);
           },
         },
         `${m.name}/${m.uf} — IBGE ${m.code_muni} (MF ${m.mf_ha} ha)`,
@@ -4650,84 +4694,508 @@ function buildPanelDeltaTClima() {
   return el("section", { id: "panel-delta-t-clima" }, [form, resultBox, onlineCard]);
 }
 
-function switchTab(tabId) {
-  const target = VALID_TABS.includes(tabId) ? tabId : "raio-x";
-  appState.activeTab = target;
-  for (const btn of document.querySelectorAll(".tab-btn[data-tab]")) {
-    const selected = btn.dataset.tab === target;
-    btn.setAttribute("aria-selected", selected ? "true" : "false");
+function syncSessionBar() {
+  const host = document.getElementById("session-sync-bar");
+  if (!host || !appState.sessionStore) return;
+  renderSessionSyncBar(host, appState.sessionStore, {
+    muniLookup: (code) => {
+      const m = appState.munis?.byCode.get(Number(code));
+      return m ? `${m.name}/${m.uf}` : code;
+    },
+    onClear: () => {
+      syncSessionBar();
+      if (appState.activeTab !== "hub") {
+        switchTab(appState.activeTab, { updateUrl: false });
+      }
+    },
+  });
+}
+
+function populateQuickToolSelect() {
+  const select = document.getElementById("quick-tool-select");
+  if (!select) return;
+  clear(select);
+  for (const cat of HUB_CATEGORIES) {
+    const group = el("optgroup", { label: cat.title });
+    for (const tool of HUB_TOOLS.filter((t) => t.category === cat.id)) {
+      group.appendChild(el("option", { value: tool.slug, text: tool.shortTitle }));
+    }
+    select.appendChild(group);
   }
-  const host = document.getElementById("app-panels");
-  if (!host) return;
-  clear(host);
-  if (target === "raio-x") host.appendChild(buildPanelRaioX());
-  else if (target === "zarc") host.appendChild(buildPanelZarc());
-  else if (target === "funrural") host.appendChild(buildPanelFunrural());
-  else if (target === "reforma-rural") host.appendChild(buildPanelReforma());
-  else if (target === "credito-safra") host.appendChild(buildPanelCredito());
-  else if (target === "terra-itr") host.appendChild(buildPanelTerra());
-  else if (target === "irpf-lcdpr") host.appendChild(buildPanelIrpfLcdpr());
-  else if (target === "calendario-campo") host.appendChild(buildPanelCalendarioCampo());
-  else if (target === "segurado-especial") host.appendChild(buildPanelSeguradoEspecial());
-  else if (target === "trabalho-rural") host.appendChild(buildPanelTrabalhoRural());
-  else if (target === "compras-publicas") host.appendChild(buildPanelComprasPublicas());
-  else if (target === "pgpm-pgpaf") host.appendChild(buildPanelPgpmPgpaf());
-  else if (target === "contratos-agrarios") host.appendChild(buildPanelContratosAgrarios());
-  else if (target === "pf-vs-pj-rural") host.appendChild(buildPanelPfVsPjRural());
-  else if (target === "renegociacao-credito") host.appendChild(buildPanelRenegociacaoCredito());
-  else if (target === "romaneio-graos") host.appendChild(buildPanelRomaneioGraos());
-  else if (target === "pecuaria") host.appendChild(buildPanelPecuaria());
-  else if (target === "campo-util") host.appendChild(buildPanelCampoUtil());
-  else if (target === "energia-irrigacao") host.appendChild(buildPanelEnergiaIrrigacao());
-  else if (target === "delta-t-clima") host.appendChild(buildPanelDeltaTClima());
+  select.addEventListener("change", () => {
+    if (select.value) switchTab(select.value);
+  });
+}
+
+function renderHubView() {
+  const hubHost = document.getElementById("hub-view");
+  if (!hubHost) return;
+  clear(hubHost);
+
+  const searchInput = el("input", {
+    type: "search",
+    id: "hub-search-input",
+    className: "hub-search-input",
+    placeholder: "Buscar calculadora ou assunto (ex.: FUNRURAL, ZARC, balança, calagem, INSS)...",
+    "aria-label": "Buscar calculadora rural",
+    value: appState.hubFilters.query,
+  });
+
+  const trackRow = el(
+    "div",
+    { className: "hub-track-row", role: "group", "aria-label": "Destacar ferramentas por perfil" },
+    [
+      el("span", { className: "track-label", text: "Destacar perfil:" }),
+      ...[
+        { id: "auto", label: "Todas" },
+        { id: "familiar", label: "Agricultura Familiar" },
+        { id: "medio_empresarial", label: "Médio / Empresarial" },
+        { id: "tecnico", label: "Técnico (ATER / Contador)" },
+      ].map((tr) =>
+        el("button", {
+          type: "button",
+          className: "hub-pill-btn track-btn",
+          "data-track": tr.id,
+          "aria-pressed": appState.track === tr.id ? "true" : "false",
+          text: tr.label,
+          onClick: () => {
+            appState.track = tr.id;
+            renderHubResults();
+          },
+        }),
+      ),
+    ],
+  );
+
+  const catRow = el("div", { className: "hub-cat-pills", role: "group", "aria-label": "Filtrar por categoria" });
+  const triageHost = el("section", {
+    className: "hub-triage-block",
+    id: "hub-triage",
+    "aria-label": "Triagem rápida por situação",
+  });
+  const resultsHost = el("div", { id: "hub-results-host", "aria-live": "polite" });
+
+  const renderControls = () => {
+    clear(catRow);
+    catRow.appendChild(
+      el("button", {
+        type: "button",
+        className: "hub-pill-btn",
+        "aria-pressed": !appState.hubFilters.category ? "true" : "false",
+        text: `Todas (${HUB_TOOLS.length})`,
+        onClick: () => {
+          appState.hubFilters.category = "";
+          appState.hubFilters.triageId = "";
+          renderHubResults();
+        },
+      }),
+    );
+    for (const cat of HUB_CATEGORIES) {
+      const count = HUB_TOOLS.filter((t) => t.category === cat.id).length;
+      catRow.appendChild(
+        el("button", {
+          type: "button",
+          className: "hub-pill-btn",
+          "aria-pressed": appState.hubFilters.category === cat.id ? "true" : "false",
+          text: `${cat.shortTitle} (${count})`,
+          onClick: () => {
+            appState.hubFilters.category = appState.hubFilters.category === cat.id ? "" : cat.id;
+            appState.hubFilters.triageId = "";
+            renderHubResults();
+          },
+        }),
+      );
+    }
+
+    for (const btn of trackRow.querySelectorAll(".track-btn[data-track]")) {
+      btn.setAttribute("aria-pressed", btn.dataset.track === appState.track ? "true" : "false");
+    }
+
+    clear(triageHost);
+    triageHost.appendChild(el("h3", { className: "hub-triage-title", text: "Qual é a sua necessidade agora?" }));
+    triageHost.appendChild(
+      el(
+        "div",
+        { className: "hub-triage-grid" },
+        HUB_TRIAGE_SHORTCUTS.map((item) =>
+          el(
+            "button",
+            {
+              type: "button",
+              className: "triage-card",
+              "aria-pressed": appState.hubFilters.triageId === item.id ? "true" : "false",
+              onClick: () => {
+                const togglingOff = appState.hubFilters.triageId === item.id;
+                appState.hubFilters.triageId = togglingOff ? "" : item.id;
+                appState.hubFilters.category = "";
+                if (!togglingOff && item.filterTrack) {
+                  appState.track = item.filterTrack;
+                }
+                renderHubResults();
+              },
+            },
+            [
+              el("span", { className: "triage-card-title", text: item.title }),
+              el("span", { className: "triage-card-sub", text: item.subtitle }),
+            ],
+          ),
+        ),
+      ),
+    );
+  };
+
+  const renderHubResults = () => {
+    renderControls();
+    clear(resultsHost);
+    const filtered = filterHubTools(HUB_TOOLS, {
+      query: appState.hubFilters.query,
+      category: appState.hubFilters.category,
+      triageId: appState.hubFilters.triageId,
+      track: appState.track,
+    });
+
+    if (filtered.length === 0) {
+      resultsHost.appendChild(
+        el("div", { className: "panel mt-sm" }, [
+          el("p", { text: "Nenhuma ferramenta encontrada para essa busca." }),
+          el("button", {
+            type: "button",
+            className: "btn-secondary",
+            text: "Limpar filtros",
+            onClick: () => {
+              appState.hubFilters = { query: "", category: "", triageId: "" };
+              searchInput.value = "";
+              renderHubResults();
+            },
+          }),
+        ]),
+      );
+      return;
+    }
+
+    for (const cat of HUB_CATEGORIES) {
+      const catTools = filtered.filter((t) => t.category === cat.id);
+      if (catTools.length === 0) continue;
+      resultsHost.appendChild(
+        el("section", { className: "hub-section", "aria-label": cat.title }, [
+          el("div", { className: "hub-section-head" }, [
+            el("h3", { text: `${cat.title} (${catTools.length})` }),
+            el("p", { className: "hub-section-desc", text: cat.description }),
+          ]),
+          el(
+            "div",
+            { className: "hub-grid" },
+            catTools.map((tool) => {
+              const cardCls = [
+                "hub-card",
+                tool.featured ? "is-featured" : "",
+                tool.recommendedForTrack ? "is-recommended" : "",
+              ]
+                .filter(Boolean)
+                .join(" ");
+              const href = tool.fallbackPanel
+                ? new URL(`${tool.fallbackPanel}/#${tool.slug}`, APP_ROOT_URL).href
+                : new URL(`${tool.slug}/`, APP_ROOT_URL).href;
+              return el(
+                "a",
+                {
+                  className: cardCls,
+                  href,
+                  onClick: (ev) => {
+                    ev.preventDefault();
+                    switchTab(tool.slug);
+                  },
+                },
+                [
+                  el("div", {}, [
+                    el("div", { className: "hub-card-top" }, [
+                      el("span", { className: "hub-card-title", text: tool.title }),
+                    ]),
+                    el("p", { className: "hub-card-summary mt-sm", text: tool.summary }),
+                  ]),
+                  el("div", { className: "hub-card-meta" }, [
+                    tool.badge ? el("span", { className: "badge", text: tool.badge }) : null,
+                    tool.recommendedForTrack
+                      ? el("span", { className: "badge badge-info", text: "Recomendado" })
+                      : null,
+                  ]),
+                ],
+              );
+            }),
+          ),
+        ]),
+      );
+    }
+  };
+
+  searchInput.addEventListener("input", () => {
+    appState.hubFilters.query = searchInput.value;
+    renderHubResults();
+  });
+
+  hubHost.appendChild(
+    el("div", { className: "hub-search-panel" }, [
+      el("div", { className: "hub-search-row" }, [searchInput]),
+      trackRow,
+      catRow,
+    ]),
+  );
+  hubHost.appendChild(triageHost);
+  hubHost.appendChild(resultsHost);
+
+  renderHubResults();
+  if (appState.hubSearchBinding && typeof appState.hubSearchBinding.destroy === "function") {
+    appState.hubSearchBinding.destroy();
+  }
+  appState.hubSearchBinding = bindHubSearchShortcuts(searchInput, { doc: document });
+}
+
+function buildToolPanelBySlug(slug) {
+  const target = VALID_TABS.includes(slug) ? slug : SPLIT_FALLBACK_PANELS[slug] || "raio-x";
+  if (target === "raio-x") return buildPanelRaioX();
+  if (target === "zarc") return buildPanelZarc();
+  if (target === "funrural") return buildPanelFunrural();
+  if (target === "reforma-rural") return buildPanelReforma();
+  if (target === "credito-safra") return buildPanelCredito();
+  if (target === "terra-itr") return buildPanelTerra();
+  if (target === "irpf-lcdpr") return buildPanelIrpfLcdpr();
+  if (target === "calendario-campo") return buildPanelCalendarioCampo();
+  if (target === "segurado-especial") return buildPanelSeguradoEspecial();
+  if (target === "trabalho-rural") return buildPanelTrabalhoRural();
+  if (target === "compras-publicas") return buildPanelComprasPublicas();
+  if (target === "pgpm-pgpaf") return buildPanelPgpmPgpaf();
+  if (target === "contratos-agrarios") return buildPanelContratosAgrarios();
+  if (target === "pf-vs-pj-rural") return buildPanelPfVsPjRural();
+  if (target === "renegociacao-credito") return buildPanelRenegociacaoCredito();
+  if (target === "romaneio-graos") return buildPanelRomaneioGraos();
+  if (target === "pecuaria") return buildPanelPecuaria();
+  if (target === "campo-util") return buildPanelCampoUtil();
+  if (target === "energia-irrigacao") return buildPanelEnergiaIrrigacao();
+  if (target === "delta-t-clima") return buildPanelDeltaTClima();
+  return buildPanelRaioX();
+}
+
+function switchTab(tabId, { mode = "", updateUrl = true } = {}) {
+  const isHub = tabId === "hub";
+  const toolSpec = isHub ? null : HUB_TOOLS.find((t) => t.slug === tabId) || null;
+  const resolvedSlug = isHub
+    ? "hub"
+    : toolSpec
+      ? toolSpec.slug
+      : VALID_TABS.includes(tabId)
+        ? tabId
+        : "hub";
+
+  appState.activeTab = resolvedSlug;
+  appState.activeMode = mode || "";
+
+  const hubHost = document.getElementById("hub-view");
+  const panelsHost = document.getElementById("app-panels");
+  const activeBar = document.getElementById("active-tool-bar");
+  const heroTitle = document.getElementById("hero-title");
+  const heroDesc = document.getElementById("hero-description");
+  const quickSelect = document.getElementById("quick-tool-select");
+
+  document.body.classList.toggle("is-tool-mode", resolvedSlug !== "hub");
+
+  if (resolvedSlug === "hub") {
+    if (activeBar) activeBar.classList.add("is-hidden");
+    if (hubHost) {
+      hubHost.classList.remove("is-hidden");
+      renderHubView();
+    }
+    if (panelsHost) clear(panelsHost);
+    if (heroTitle) heroTitle.textContent = "Calculadoras gratuitas e offline para o produtor rural";
+    if (heroDesc) {
+      heroDesc.textContent =
+        "26 ferramentas organizadas por assunto para agricultura familiar, médio produtor, extensão rural (ATER) e contadores do campo — tudo roda no seu aparelho, sem cadastro e sem enviar dados pessoais.";
+    }
+    document.title = "campo-br — Calculadoras Gratuitas e Offline para o Produtor Rural";
+    if (updateUrl && window.history?.pushState) {
+      try {
+        window.history.pushState({ tab: "hub" }, "", APP_ROOT_URL.href);
+      } catch {
+        // Ignore history restrictions under file://
+      }
+    }
+    if (updateUrl && typeof window.scrollTo === "function") {
+      window.scrollTo({ top: 0, behavior: "auto" });
+    }
+    syncSessionBar();
+    return;
+  }
+
+  if (activeBar) activeBar.classList.remove("is-hidden");
+  if (hubHost) hubHost.classList.add("is-hidden");
+  if (quickSelect) quickSelect.value = resolvedSlug;
+  if (toolSpec) {
+    if (heroTitle) heroTitle.textContent = toolSpec.title;
+    if (heroDesc) heroDesc.textContent = toolSpec.summary;
+    document.title = `${toolSpec.title} — campo-br`;
+  }
+
+  if (panelsHost) {
+    clear(panelsHost);
+    panelsHost.appendChild(buildToolPanelBySlug(resolvedSlug));
+  }
+
+  if (updateUrl && window.history?.pushState && VALID_TABS.includes(resolvedSlug)) {
+    try {
+      const nextUrl = new URL(`${resolvedSlug}/`, APP_ROOT_URL).href;
+      if (window.location.href.split("#")[0] !== nextUrl) {
+        window.history.pushState({ tab: resolvedSlug }, "", nextUrl);
+      }
+    } catch {
+      // Ignore history restrictions under file://
+    }
+  }
+  if (updateUrl && typeof window.scrollTo === "function") {
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }
+  syncSessionBar();
 }
 
 function syncTrackButtons() {
   for (const b of document.querySelectorAll(".track-btn[data-track]")) {
     b.classList.toggle("is-active", b.dataset.track === appState.track);
+    b.setAttribute("aria-pressed", b.dataset.track === appState.track ? "true" : "false");
   }
 }
 
-function applyHashState(hashStr) {
+function applyHashState(hashStr, currentTab = "hub") {
   try {
-    const parsed = parseSafeDeeplinkHash(hashStr);
-    if (!parsed) return;
-    if (parsed.m && appState.munis) {
-      const m = appState.munis.byCode.get(Number(parsed.m));
-      if (m) appState.selectedMuni = m;
+    const decoded = decodeToolShareHash(hashStr);
+    if (!decoded) return null;
+    if (decoded.format === "raio-x-legacy") {
+      const parsed = decoded.params;
+      if (parsed.m && appState.munis) {
+        const m = appState.munis.byCode.get(Number(parsed.m));
+        if (m) {
+          appState.selectedMuni = m;
+          appState.sessionStore.setMany({ municipio_ibge: String(m.code_muni), uf: String(m.uf) });
+        }
+      }
+      if (parsed.t && ["auto", "familiar", "medio_empresarial", "tecnico"].includes(parsed.t)) {
+        appState.track = parsed.t;
+        syncTrackButtons();
+      }
+      if (parsed.v && ["2026-12", "2027-01"].includes(parsed.v)) {
+        appState.version = parsed.v;
+      }
+      const targetSlug = currentTab && currentTab !== "hub" ? currentTab : "raio-x";
+      appState.pendingShareState = { format: "raio-x-legacy", slug: targetSlug, params: parsed };
+      return targetSlug;
     }
-    if (parsed.t && ["auto", "familiar", "medio_empresarial", "tecnico"].includes(parsed.t)) {
-      appState.track = parsed.t;
-      syncTrackButtons();
-    }
-    if (parsed.v && ["2026-12", "2027-01"].includes(parsed.v)) {
-      appState.version = parsed.v;
+    if (decoded.format === "ecobr-v1") {
+      appState.pendingShareState = decoded;
+      return decoded.slug || null;
     }
   } catch (err) {
-    console.warn("Parâmetros #s= ignorados:", err.message);
+    console.warn("Parâmetros #s= ignorados:", err?.message || err);
+  }
+  return null;
+}
+
+async function setupEcoShell() {
+  const microHost = document.getElementById("eco-microbar-host");
+  const utilsEl = el("div", { className: "eco-microbar-utils" });
+
+  const fontDecBtn = el("button", { type: "button", className: "eco-util-btn", "aria-label": "Diminuir fonte", text: "A−" });
+  const fontResetBtn = el("button", { type: "button", className: "eco-util-btn", "aria-label": "Fonte padrão", text: "A" });
+  const fontIncBtn = el("button", { type: "button", className: "eco-util-btn", "aria-label": "Aumentar fonte", text: "A+" });
+  const themeBtn = el("button", {
+    type: "button",
+    className: "eco-util-btn",
+    "aria-label": "Alternar tema claro, escuro ou automático",
+    text: "Tema: Auto",
+  });
+
+  utilsEl.appendChild(fontDecBtn);
+  utilsEl.appendChild(fontResetBtn);
+  utilsEl.appendChild(fontIncBtn);
+  utilsEl.appendChild(themeBtn);
+
+  initEcoPrefs({
+    cycle: "tri",
+    themeButton: themeBtn,
+    fontDecBtn,
+    fontResetBtn,
+    fontIncBtn,
+    doc: document,
+    win: window,
+  });
+
+  if (microHost) {
+    let registry = null;
+    try {
+      const resp = await fetch(new URL("vendor/ecobr/ecosystem.json", APP_ROOT_URL).href);
+      if (resp.ok) registry = await resp.json();
+    } catch {
+      registry = null;
+    }
+    renderEcoMicroBar(microHost, {
+      currentSiteId: "campo",
+      currentSiteHref: APP_ROOT_URL.href,
+      registry: registry || { sites: [{ id: "campo", navLabel: "Campo", url: APP_ROOT_URL.href }] },
+      includeDevLink: true,
+      utilsEl,
+      doc: document,
+    });
+  }
+
+  const cmdTrigger = document.getElementById("btn-cmd-palette");
+  createCommandPalette({
+    items: buildCommandPaletteItems(HUB_TOOLS, HUB_CATEGORIES),
+    onSelect: (item) => {
+      if (item?.id) switchTab(item.id);
+    },
+    placeholder: "Buscar ferramenta rural (ex.: FUNRURAL, ZARC, balança, calagem)...",
+    triggerEl: cmdTrigger,
+    shortcut: true,
+    doc: document,
+    win: window,
+  });
+}
+
+function normalizeRootRelativeLinks() {
+  const resolveFromRoot = (raw) => {
+    if (!raw || /^(?:https?:|mailto:|tel:|#|data:)/i.test(raw)) return null;
+    const stripped = raw.replace(/^(?:\.\.\/|\.\/)+/, "");
+    return new URL(stripped, APP_ROOT_URL).href;
+  };
+
+  for (const link of document.querySelectorAll('head link[rel="icon"], head link[rel="manifest"]')) {
+    const fixed = resolveFromRoot(link.getAttribute("href"));
+    if (fixed) link.setAttribute("href", fixed);
+  }
+
+  for (const img of document.querySelectorAll("img.brand-mark")) {
+    const fixed = resolveFromRoot(img.getAttribute("src"));
+    if (fixed) img.setAttribute("src", fixed);
+  }
+
+  const brandLink = document.getElementById("brand-home-link");
+  if (brandLink) {
+    brandLink.setAttribute("href", APP_ROOT_URL.href);
+  }
+
+  for (const a of document.querySelectorAll(".footer-links a[href]")) {
+    const rawHref = a.getAttribute("href") || "";
+    const fixed = resolveFromRoot(rawHref);
+    if (!fixed) continue;
+    a.setAttribute("href", fixed);
+    const slugMatch = rawHref.replace(/^(?:\.\.\/|\.\/)+/, "").replace(/\/$/, "");
+    if (VALID_TABS.includes(slugMatch)) {
+      a.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        switchTab(slugMatch);
+      });
+    }
   }
 }
 
 function setupHeaderControls() {
-  const themeBtn = document.getElementById("btn-theme");
-  if (themeBtn) {
-    themeBtn.addEventListener("click", () => {
-      const root = document.documentElement;
-      const cur = root.getAttribute("data-theme");
-      const effectiveDark =
-        cur === "dark" ||
-        (cur !== "light" &&
-          typeof window.matchMedia === "function" &&
-          window.matchMedia("(prefers-color-scheme: dark)").matches);
-      const next = effectiveDark ? "light" : "dark";
-      root.setAttribute("data-theme", next);
-      try {
-        window.localStorage.setItem("ecobr:theme", next);
-      } catch {
-        // Ignore storage restrictions
-      }
-    });
-  }
+  normalizeRootRelativeLinks();
   const statusPill = document.getElementById("offline-status");
   function syncOnline() {
     if (!statusPill) return;
@@ -4739,12 +5207,34 @@ function setupHeaderControls() {
   window.addEventListener("offline", syncOnline);
   syncOnline();
 
-  for (const btn of document.querySelectorAll(".track-btn[data-track]")) {
-    btn.addEventListener("click", () => {
-      appState.track = btn.dataset.track;
-      syncTrackButtons();
+  const brandLink = document.getElementById("brand-home-link");
+  if (brandLink) {
+    brandLink.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      switchTab("hub");
     });
   }
+
+  const backBtn = document.getElementById("btn-back-hub");
+  if (backBtn) {
+    backBtn.addEventListener("click", () => switchTab("hub"));
+  }
+
+  const jumpBtn = document.getElementById("btn-jump-result");
+  if (jumpBtn) {
+    jumpBtn.addEventListener("click", () => {
+      const target =
+        document.querySelector("#app-panels .result-sheet") ||
+        document.querySelector("#app-panels .result-area") ||
+        document.getElementById("app-panels");
+      if (target && typeof target.scrollIntoView === "function") {
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+  }
+
+  populateQuickToolSelect();
+  appState.sessionStore.subscribe(() => syncSessionBar());
 }
 
 async function registerServiceWorker() {
@@ -4758,20 +5248,17 @@ async function registerServiceWorker() {
 
 async function boot() {
   setupHeaderControls();
+  void setupEcoShell();
 
-  const initialTab = document.body.dataset.initialTab || "raio-x";
-  for (const btn of document.querySelectorAll(".tab-btn[data-tab]")) {
-    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
-  }
-
+  const initialTab = document.body.dataset.initialTab || "hub";
   const disclaimerEl = document.getElementById("footer-disclaimer-text");
   if (disclaimerEl) disclaimerEl.textContent = AVISO_LEGAL_CAMPO;
 
   const panelsHost = document.getElementById("app-panels");
-  if (panelsHost) {
+  if (panelsHost && initialTab !== "hub") {
     clear(panelsHost);
     panelsHost.appendChild(
-      el("div", { className: "panel" }, [el("p", { text: "Carregando parâmetros e base municipal offline (verificando SHA-256)..." })]),
+      el("div", { className: "panel" }, [el("p", { text: "Carregando parâmetros e base municipal offline..." })]),
     );
   }
 
@@ -4780,11 +5267,47 @@ async function boot() {
     appState.params = params;
     appState.munis = munis;
     appState.selectedMuni = munis.byCode.get(5107925) || munis.all[0]; // Sorriso/MT padrão
+
+    let targetTab = initialTab;
+    let targetMode = "";
     if (window.location.hash) {
-      applyHashState(window.location.hash);
+      const shareSlug = applyHashState(window.location.hash, initialTab);
+      if (shareSlug) {
+        targetTab = shareSlug;
+      } else {
+        const resolved = resolveLegacyHash(window.location.hash);
+        if (resolved) {
+          targetTab = resolved.slug;
+          targetMode = resolved.mode || "";
+          if (resolved.hubCategory && resolved.slug === "campo-util" && initialTab === "hub") {
+            appState.hubFilters.category = resolved.hubCategory;
+            targetTab = "hub";
+          }
+        }
+      }
     }
-    const tabFromHash = window.location.hash.replace(/^#/, "");
-    switchTab(VALID_TABS.includes(tabFromHash) ? tabFromHash : initialTab);
+
+    switchTab(targetTab, { mode: targetMode, updateUrl: false });
+
+    window.addEventListener("hashchange", () => {
+      const shareSlug = applyHashState(window.location.hash, appState.activeTab);
+      if (shareSlug) {
+        switchTab(shareSlug, { updateUrl: false });
+        return;
+      }
+      const resolved = resolveLegacyHash(window.location.hash);
+      if (resolved) {
+        switchTab(resolved.slug, { mode: resolved.mode || "", updateUrl: false });
+      }
+    });
+
+    window.addEventListener("popstate", (ev) => {
+      const tabFromState = ev.state?.tab;
+      if (tabFromState) {
+        switchTab(tabFromState, { updateUrl: false });
+      }
+    });
+
     registerCampoWebMcpTools(params, munis).catch(() => {});
   } catch (err) {
     if (panelsHost) {
