@@ -4897,7 +4897,8 @@ function buildPanelMedidasAgrarias() {
   };
 
   const pendingConvOrigem =
-    appState.pendingShareState?.format === "ecobr-v1"
+    appState.pendingShareState?.format === "ecobr-v1" &&
+    (!appState.pendingShareState.slug || appState.pendingShareState.slug === "medidas-agrarias")
       ? String(appState.pendingShareState.fields?.conv_origem || "").trim()
       : "";
 
@@ -4963,8 +4964,8 @@ function buildPanelCampoUtil() {
           },
         },
         [
-          el("div", { className: "hub-card-head" }, [
-            el("h3", { className: "hub-card-title", text: item.title }),
+          el("div", { className: "hub-card-top" }, [
+            el("span", { className: "hub-card-title", text: item.title }),
             el("span", { className: "badge", text: item.badge }),
           ]),
           el("p", { className: "hub-card-summary mt-sm", text: item.desc }),
