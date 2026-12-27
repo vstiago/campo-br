@@ -205,3 +205,31 @@ def test_wbs122_zero_storage_and_emergency_tel_invariants() -> None:
         src = (ROOT / rel).read_text(encoding="utf-8")
         assert "localStorage" not in src, f"localStorage encontrado em {rel}"
         assert "sessionStorage" not in src, f"sessionStorage encontrado em {rel}"
+
+
+def test_eco_footer_grouped_directory_and_sibling_portals() -> None:
+    index_html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    assert '<footer class="site-footer eco-footer no-print">' in index_html
+    assert 'class="tool-directory"' in index_html
+    assert index_html.count('class="tool-directory-group"') == 5
+    assert index_html.count('data-tool="') == 26
+    for portal_url in (
+        "https://vstiago.github.io/",
+        "https://vstiago.github.io/direitos-br/",
+        "https://vstiago.github.io/mei-br/",
+        "https://vstiago.github.io/estudante-br/",
+        "https://vstiago.github.io/saude-br/",
+        "https://vstiago.github.io/atlas-risco-br/",
+        "https://vstiago.github.io/dev/",
+        "https://github.com/vstiago/campo-br",
+    ):
+        assert portal_url in index_html, f"Link de portal ausente no rodapé: {portal_url}"
+    assert '<a href="./" aria-current="page">Campo</a>' in index_html
+    assert 'href="./llms.txt"' in index_html
+    assert 'href="./llms-full.txt"' in index_html
+
+    sub_html = (ROOT / "web" / "raio-x" / "index.html").read_text(encoding="utf-8")
+    assert '<footer class="site-footer eco-footer no-print">' in sub_html
+    assert '<a href="../" aria-current="page">Campo</a>' in sub_html
+    assert 'href="../calagem/" data-tool="calagem"' in sub_html
+    assert 'href="../llms-full.txt"' in sub_html

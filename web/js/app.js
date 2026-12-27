@@ -6257,16 +6257,26 @@ function normalizeRootRelativeLinks() {
     brandLink.setAttribute("href", APP_ROOT_URL.href);
   }
 
-  for (const a of document.querySelectorAll(".footer-links a[href]")) {
+  for (const a of document.querySelectorAll(
+    ".tool-directory-list a[href], .eco-footer-links a[href], .footer-links a[href]",
+  )) {
     const rawHref = a.getAttribute("href") || "";
     const fixed = resolveFromRoot(rawHref);
     if (!fixed) continue;
     a.setAttribute("href", fixed);
     const slugMatch = rawHref.replace(/^(?:\.\.\/|\.\/)+/, "").replace(/\/$/, "");
-    if (VALID_TABS.includes(slugMatch)) {
+    const targetSlug = a.getAttribute("data-tool") || slugMatch;
+    if (targetSlug && VALID_TABS.includes(targetSlug)) {
       a.addEventListener("click", (ev) => {
+        if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
         ev.preventDefault();
-        switchTab(slugMatch);
+        switchTab(targetSlug);
+      });
+    } else if (slugMatch === "" && a.getAttribute("aria-current") === "page") {
+      a.addEventListener("click", (ev) => {
+        if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+        ev.preventDefault();
+        switchTab("hub");
       });
     }
   }

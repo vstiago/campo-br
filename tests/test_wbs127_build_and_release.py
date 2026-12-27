@@ -135,7 +135,7 @@ def test_wbs127_static_artifacts_zero_pii_and_compat_page() -> None:
     assert "/garantia-safra/" in html_404
     assert "/calagem/" in html_404
     sw_js = (WEB_DIR / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "campo-br-v0.7.0-1"' in sw_js
+    assert f'CACHE_NAME = "campo-br-v{__version__}-' in sw_js
 
 
 def test_wbs127_catalog_has_no_fallback_panels_and_legacy_hashes_work() -> None:

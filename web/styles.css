@@ -849,28 +849,28 @@ tr:last-child td {
   color: var(--ink-secondary);
 }
 
-/* Footer */
-.site-footer {
-  border-top: 1px solid var(--border-hairline);
-  background: var(--bg-surface);
-  padding-block: 1.25rem 1.75rem;
-  font-size: 0.83rem;
-  color: var(--ink-secondary);
+/* Footer (complementa .eco-footer e .tool-directory de ecobr/components.css) */
+.site-footer.eco-footer {
+  padding-block: 1.5rem 2rem;
 }
 
 .footer-disclaimer {
-  margin: 0 0 0.75rem;
+  margin: 0 0 0.7rem;
   padding: 0.7rem 0.85rem;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-hairline);
   background: var(--bg-subtle);
 }
 
-.footer-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem 1rem;
-  margin-top: 0.5rem;
+.eco-footer-brand {
+  margin: 0 0 0.75rem;
+  line-height: 1.5;
+}
+
+.eco-footer-links a[aria-current="page"] {
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: underline;
 }
 
 /* Responsive (360px+ field mobile) */
@@ -1525,11 +1525,19 @@ tr:last-child td {
   padding-block: 0.25rem;
 }
 
-.footer-links a {
+.eco-footer-links a {
   display: inline-flex;
   align-items: center;
   min-height: 36px;
   padding-inline: 0.15rem;
+}
+
+@media (max-width: 640px) {
+  .tool-directory-list a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+  }
 }
 
 .checkbox-row {

@@ -108,44 +108,86 @@
     <section class="seo-faq" id="seo-faq-block"><h2>Perguntas frequentes — Canivete Agronômico — Ferramentas Separadas</h2><details><summary>Por que o Canivete Agronômico foi dividido em 4 ferramentas?</summary><p>Cada cálculo agora abre instantaneamente em sua própria tela com atualização automática ao digitar, resumo pronto para copiar e link compartilhável.</p></details><p class="small-muted mt-md"><strong>Base normativa:</strong> Lei nº 14.785/2023, Boletim Técnico 100 do IAC, 5ª Aproximação (CFSEMG) e Embrapa.</p></section>
   </main>
 
-  <footer class="site-footer">
+  <footer class="site-footer eco-footer no-print">
     <div class="wrap">
-      <p class="footer-disclaimer" id="footer-disclaimer-text">
-        Resultado informativo e educacional baseado na legislação federal vigente e dados públicos
-        oficiais. Não substitui engenheiro agrônomo, contador rural, EMATER/ATER ou instituição financeira.
-      </p>
-      <div>
-        <strong>campo-br v0.7.0</strong> — Código aberto sob licença MIT · Ecossistema Aberto BR
+      <nav class="tool-directory" aria-label="Mapa das 26 ferramentas">
+        <div class="tool-directory-grid">
+          <div class="tool-directory-group">
+            <h3>Diagnóstico, Terra &amp; Clima (5)</h3>
+            <ul class="tool-directory-list">
+              <li><a href="../raio-x/" data-tool="raio-x">Raio-X do Produtor em 60s</a></li>
+              <li><a href="../zarc/" data-tool="zarc">ZARC 2026/27 &amp; Risco Climático</a></li>
+              <li><a href="../delta-t-clima/" data-tool="delta-t-clima">Janela de Pulverização Delta-T 72h</a></li>
+              <li><a href="../terra-itr/" data-tool="terra-itr">Terra, ITR &amp; Código Florestal</a></li>
+              <li><a href="../calendario-campo/" data-tool="calendario-campo">Calendário Rural 2026/27 (.ics)</a></li>
+            </ul>
+          </div>
+          <div class="tool-directory-group">
+            <h3>Tributação &amp; Contratos (5)</h3>
+            <ul class="tool-directory-list">
+              <li><a href="../funrural/" data-tool="funrural">FUNRURAL 2027 (Folha × Receita)</a></li>
+              <li><a href="../reforma-rural/" data-tool="reforma-rural">Reforma Tributária 2027 (LC 214)</a></li>
+              <li><a href="../irpf-lcdpr/" data-tool="irpf-lcdpr">IRPF Rural &amp; LCDPR</a></li>
+              <li><a href="../pf-vs-pj-rural/" data-tool="pf-vs-pj-rural">PF vs. PJ Rural 2027</a></li>
+              <li><a href="../contratos-agrarios/" data-tool="contratos-agrarios">Contratos Agrários</a></li>
+            </ul>
+          </div>
+          <div class="tool-directory-group">
+            <h3>Crédito, Seguro &amp; Mercado (5)</h3>
+            <ul class="tool-directory-list">
+              <li><a href="../credito-safra/" data-tool="credito-safra">Plano Safra 26/27 &amp; PROAGRO</a></li>
+              <li><a href="../garantia-safra/" data-tool="garantia-safra">Garantia-Safra 2026/27</a></li>
+              <li><a href="../renegociacao-credito/" data-tool="renegociacao-credito">Renegociação de Crédito (MCR 2-6-4)</a></li>
+              <li><a href="../pgpm-pgpaf/" data-tool="pgpm-pgpaf">PGPM &amp; Bônus PGPAF (PRONAF)</a></li>
+              <li><a href="../compras-publicas/" data-tool="compras-publicas">PNAE 45%, PAA &amp; Editais PNCP</a></li>
+            </ul>
+          </div>
+          <div class="tool-directory-group">
+            <h3>Manejo, Balança &amp; Energia (6)</h3>
+            <ul class="tool-directory-list">
+              <li><a href="../romaneio-graos/" data-tool="romaneio-graos">Romaneio &amp; Desconto de Grãos</a></li>
+              <li><a href="../energia-irrigacao/" data-tool="energia-irrigacao">Energia Rural &amp; Irrigação Noturna</a></li>
+              <li><a href="../calagem/" data-tool="calagem">Calagem de Solo (V% / Al³⁺)</a></li>
+              <li><a href="../semeadura/" data-tool="semeadura">Taxa de Semeadura &amp; População</a></li>
+              <li><a href="../calibracao-pulverizador/" data-tool="calibracao-pulverizador">Calibração de Pulverizador (L/ha)</a></li>
+              <li><a href="../medidas-agrarias/" data-tool="medidas-agrarias">Medidas Agrárias Regionais</a></li>
+            </ul>
+          </div>
+          <div class="tool-directory-group">
+            <h3>Pecuária, Previdência &amp; Trabalho (5)</h3>
+            <ul class="tool-directory-list">
+              <li><a href="../pecuaria/" data-tool="pecuaria">Lotação de Pastagem &amp; ITR (UA/ha)</a></li>
+              <li><a href="../boi-gordo/" data-tool="boi-gordo">Boi Gordo (Arrobas &amp; Margem)</a></li>
+              <li><a href="../pecuaria-leite/" data-tool="pecuaria-leite">Pecuária Leiteira (Margem Mensal)</a></li>
+              <li><a href="../segurado-especial/" data-tool="segurado-especial">Segurado Especial INSS</a></li>
+              <li><a href="../trabalho-rural/" data-tool="trabalho-rural">Trabalho Rural &amp; Safra</a></li>
+            </ul>
+          </div>
+        </div>
+      </nav>
+
+      <div class="eco-footer-meta">
+        <p class="footer-disclaimer" id="footer-disclaimer-text">
+          Resultado informativo e educacional baseado na legislação federal vigente e dados públicos
+          oficiais. Não substitui engenheiro agrônomo, contador rural, EMATER/ATER ou instituição financeira.
+        </p>
+        <p class="eco-footer-brand">
+          <strong>campo-br v0.7.0</strong> · Software livre (MIT) · Dados públicos oficiais (IBGE, INCRA, MAPA/ZARC/SISSER, RFB/VTN, CMN/BACEN, ANEEL, PNCP). Cálculos 100% locais no navegador, sem cadastro e sem envio de dados pessoais.
+        </p>
       </div>
-      <nav class="footer-links" aria-label="Links do projeto">
-        <a href="../raio-x/">Raio-X</a>
-        <a href="../zarc/">ZARC</a>
-        <a href="../delta-t-clima/">Delta-T 72h</a>
-        <a href="../terra-itr/">Terra &amp; ITR</a>
-        <a href="../calendario-campo/">Calendário Rural</a>
-        <a href="../funrural/">FUNRURAL</a>
-        <a href="../reforma-rural/">Reforma Rural</a>
-        <a href="../irpf-lcdpr/">IRPF &amp; LCDPR</a>
-        <a href="../pf-vs-pj-rural/">PF vs. PJ Rural</a>
-        <a href="../contratos-agrarios/">Contratos Agrários</a>
-        <a href="../credito-safra/">Crédito Safra</a>
-        <a href="../garantia-safra/">Garantia-Safra</a>
-        <a href="../renegociacao-credito/">Renegociação Rural</a>
-        <a href="../pgpm-pgpaf/">PGPM &amp; PGPAF</a>
-        <a href="../compras-publicas/">PNAE &amp; PAA</a>
-        <a href="../romaneio-graos/">Romaneio de Grãos</a>
-        <a href="../energia-irrigacao/">Energia &amp; Irrigação</a>
-        <a href="../calagem/">Calagem</a>
-        <a href="../semeadura/">Semeadura</a>
-        <a href="../calibracao-pulverizador/">Pulverizador</a>
-        <a href="../medidas-agrarias/">Medidas Agrárias</a>
-        <a href="../pecuaria/">Lotação &amp; ITR</a>
-        <a href="../boi-gordo/">Boi Gordo</a>
-        <a href="../pecuaria-leite/">Pecuária Leiteira</a>
-        <a href="../segurado-especial/">Segurado Especial</a>
-        <a href="../trabalho-rural/">Trabalho Rural</a>
+
+      <nav class="eco-footer-links" aria-label="Portais do Ecossistema Aberto BR e links do projeto">
+        <a href="https://vstiago.github.io/">Início</a>
+        <a href="https://vstiago.github.io/direitos-br/">Direitos</a>
+        <a href="https://vstiago.github.io/mei-br/">MEI &amp; ME</a>
+        <a href="https://vstiago.github.io/estudante-br/">Estudante</a>
+        <a href="https://vstiago.github.io/saude-br/">Saúde</a>
+        <a href="../" aria-current="page">Campo</a>
+        <a href="https://vstiago.github.io/atlas-risco-br/">Atlas Risco</a>
+        <a href="https://vstiago.github.io/dev/">Dev &amp; MCP</a>
+        <a href="https://github.com/vstiago/campo-br" rel="noopener noreferrer">GitHub</a>
         <a href="../llms.txt">llms.txt</a>
-        <a href="https://github.com/vstiago/campo-br">GitHub</a>
+        <a href="../llms-full.txt">Referência completa</a>
       </nav>
     </div>
   </footer>
