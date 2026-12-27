@@ -277,7 +277,9 @@ function wrapReactivePanel({
     clearPendingShareState: () => {
       appState.pendingShareState = null;
     },
-    baseShareUrl: new URL(`${slug}/`, APP_ROOT_URL).href,
+    baseShareUrl: VALID_TABS.includes(slug)
+      ? new URL(`${slug}/`, APP_ROOT_URL).href
+      : APP_ROOT_URL.href,
     getCustomShareUrl,
     competencia: `Base ${appState.version}`,
     legalNotice,
@@ -1448,7 +1450,13 @@ function buildPanelCredito() {
 
 function buildPanelGarantiaSafra() {
   let reactiveCtrl = null;
-  const defaultSudene = appState.selectedMuni?.sudene
+  const gsParams = appState.params?.versions?.[appState.version]?.credito_safra?.garantia_safra || {};
+  const estadosForaSudene = Array.isArray(gsParams.estados_fora_sudene) ? gsParams.estados_fora_sudene : ["AM"];
+  const isMuniHabilitado = Boolean(
+    appState.selectedMuni &&
+      (appState.selectedMuni.sudene || estadosForaSudene.includes(appState.selectedMuni.uf)),
+  );
+  const defaultSudene = isMuniHabilitado
     ? appState.selectedMuni
     : appState.munis?.byCode.get(2303501) || appState.selectedMuni;
   const resultBox = el("div", { className: "result-area", id: "result-garantia-safra" });
@@ -1458,7 +1466,7 @@ function buildPanelGarantiaSafra() {
       el("div", {}, [
         el("h2", { text: "Garantia-Safra 2026/27 (Gatilho de Perda 40%)" }),
         el("p", {
-          text: "Verifique elegibilidade no Semiárido/SUDENE, área plantada (0,6 a 5,0 ha), teto de 1,5 salário mínimo (excluindo aposentadoria rural) e gatilho de 40% (Lei nº 15.236/2025).",
+          text: "Verifique elegibilidade no Semiárido/SUDENE ou Amazonas (AM), área plantada (0,6 a 5,0 ha), teto de 1,5 salário mínimo (excluindo aposentadoria rural) e gatilho de 40% (Lei nº 15.236/2025).",
         }),
       ]),
       el("span", { className: "badge", text: "Lei 15.236/2025" }),
@@ -1555,7 +1563,7 @@ function buildPanelGarantiaSafra() {
           makeKpi(
             "Situação Garantia-Safra",
             humanizeSlug("garantia_safra", gs.status_elegibilidade),
-            `${muni.name}/${muni.uf} · ${gs.municipio_elegivel ? "Área SUDENE/habilitada" : "Fora da área SUDENE"}`,
+            `${muni.name}/${muni.uf} · ${gs.municipio_elegivel ? "Área SUDENE/habilitada" : "Fora da área habilitada"}`,
             gs.elegivel,
           ),
           makeKpi(
@@ -1566,7 +1574,7 @@ function buildPanelGarantiaSafra() {
           makeKpi(
             "Renda considerada",
             gs.renda_considerada_mensal_brl !== null ? rFormatBrl(gs.renda_considerada_mensal_brl) : "Pendente",
-            `Teto 1,5 SM: ${rFormatBrl(gs.renda_max_mensal_brl)}`,
+            `Teto 1,5 SM: ${rFormatBrl(gs.renda_max_mensal_brl)}${gs.provisional ? " [Provisório]" : ""}`,
           ),
           makeKpi(
             "Gatilho de perda municipal",
@@ -1579,6 +1587,14 @@ function buildPanelGarantiaSafra() {
           ),
         ]),
       );
+      if (gs.municipio_elegivel) {
+        resultBox.appendChild(
+          el("div", {
+            className: "alert-box is-info mt-sm",
+            text: "Requisito institucional complementar: além dos critérios individuais acima, o município e o estado precisam ter aderido formalmente ao Fundo Garantia-Safra na safra vigente (Lei nº 10.420/2002; Lei nº 15.236/2025). Confirme na EMATER/ATER ou Secretaria Municipal de Agricultura.",
+          }),
+        );
+      }
       if (gs.motivos_inelegibilidade.length > 0) {
         resultBox.appendChild(
           el("div", { className: "alert-box is-warn mt-sm" }, [
@@ -1593,6 +1609,20 @@ function buildPanelGarantiaSafra() {
             el("strong", { text: "Critérios pendentes de confirmação:" }),
             el("ul", {}, gs.criterios_pendentes.map((p) => el("li", { text: p }))),
           ]),
+        );
+      }
+      const gsAlerts = (res.alertas || []).filter(
+        (a) => typeof a === "string" && /garantia-safra|provis[oó]rio|sal[aá]rio m[ií]nimo|sudene|40%/i.test(a),
+      );
+      if (gsAlerts.length > 0) {
+        const alertsEl = makeAlertsList(gsAlerts);
+        if (alertsEl) resultBox.appendChild(alertsEl);
+      } else if (gs.provisional) {
+        resultBox.appendChild(
+          el("div", {
+            className: "alert-box is-warn mt-sm",
+            text: "Parâmetro provisório (2027-01): o teto de 1,5 salário mínimo usa projeção provisória do salário mínimo 2027 até publicação do decreto oficial.",
+          }),
         );
       }
       const citEl = makeCitationsBlock(res.citacoes);
@@ -2407,7 +2437,7 @@ function buildPanelComprasPublicas() {
           el("option", { value: "grupo_formal", text: "Grupo formal (cooperativa/associação)" }),
         ]),
       ]),
-      el("div", { className: "field", "data-show-when": "perfil_fornecedor=grupo_informal,cooperativa_associacao" }, [
+      el("div", { className: "field", "data-show-when": "perfil_fornecedor=grupo_informal,grupo_formal" }, [
         el("label", { for: "pp-agris", text: "Nº de agricultores com CAF ativa" }),
         el("input", { id: "pp-agris", name: "numero_agricultores_caf", type: "number", min: "1", max: "10000", value: "1" }),
       ]),
@@ -2570,7 +2600,7 @@ function buildPanelComprasPublicas() {
     type: "button",
     className: "mode-toggle-btn",
     "aria-pressed": activeView === "pncp" ? "true" : "false",
-    text: "Radar Editais PNCP (35 editais)",
+    text: "Radar Editais PNCP",
   });
   const modeBar = el("div", { className: "mode-toggle", role: "group", "aria-label": "Visão de Compras Públicas" }, [
     btnPnae,

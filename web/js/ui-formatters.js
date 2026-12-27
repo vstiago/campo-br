@@ -62,6 +62,9 @@ export const CALENDAR_PRIORITY_LABELS = Object.freeze({
 });
 
 export const PGPM_STATUS_LABELS = Object.freeze({
+  abaixo: "Abaixo do preço mínimo",
+  acima: "Acima do preço mínimo",
+  igual: "Igual ao preço mínimo",
   abaixo_do_minimo: "Abaixo do preço mínimo",
   acima_do_minimo: "Acima do preço mínimo",
   igual_ao_minimo: "Igual ao preço mínimo",
@@ -132,7 +135,15 @@ const FIELD_HUMAN_LABELS = Object.freeze({
   calcular_funrural: "Cálculo do FUNRURAL",
   saldo_devedor_brl: "Saldo devedor (R$)",
   valor_financiado_brl: "Valor financiado (R$)",
+  valor_parcela_vencendo_brl: "Valor da parcela vencendo (R$)",
+  taxa_contratual_anual_pct: "Taxa contratual anual (%)",
+  taxa_inadimplencia_anual_pct: "Taxa de inadimplência anual (%)",
+  multa_atraso_pct: "Multa por atraso (%)",
+  data_vencimento_parcela: "Data de vencimento da parcela",
+  data_protocolo_previsto: "Data prevista do protocolo",
+  produto_pgpaf: "Produto PGPAF",
   prazo_total_meses: "Prazo total (meses)",
+  carencia_meses: "Carência (meses)",
   prazo_anos: "Prazo (anos)",
   carencia_anos: "Carência (anos)",
   rendimento_carcaca_pct: "Rendimento de carcaça (%)",
