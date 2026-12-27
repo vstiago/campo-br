@@ -43,10 +43,15 @@ import { calcularFunrural } from "./funrural.js";
 import { calcularIrpfLcdpr } from "./irpf-lcdpr.js";
 import {
   AVISO_LEGAL_CAMPO,
+  R_ZERO,
   fmtPctBr,
   formatDateBr,
   formatDecBr,
+  rCmp,
+  rFixed,
   rFormatBrl,
+  rMul,
+  rat,
 } from "./money.js";
 import { enhancePanelWithReactiveShell } from "./panel-enhancer.js";
 import {
@@ -287,14 +292,14 @@ function makeAlertsList(alertas) {
   const wrap = el("div", { className: "mt-sm" });
   for (const a of alertas) {
     if (typeof a === "string") {
-      wrap.appendChild(el("div", { className: "alert-box is-info", text: a }));
+      wrap.appendChild(el("div", { className: "alert-box is-info", text: humanizeErrorFields(a) }));
     } else {
       const sev = a.severidade || "info";
       const box = el("div", { className: `alert-box is-${sev}` }, [
         el("strong", {
-          text: `${a.titulo}${a.provisional ? " [Provisório]" : ""}${a.data_limite ? ` — até ${formatDateBr(a.data_limite)}` : ""}`,
+          text: `${humanizeErrorFields(a.titulo)}${a.provisional ? " [Provisório]" : ""}${a.data_limite ? ` — até ${formatDateBr(a.data_limite)}` : ""}`,
         }),
-        el("div", { text: a.detalhe }),
+        el("div", { text: humanizeErrorFields(a.detalhe) }),
       ]);
       if (a.deeplink && VALID_TABS.includes(a.modulo)) {
         box.appendChild(
@@ -401,6 +406,7 @@ function makeMuniPicker(idPrefix, initialMuni, onSelect) {
   const searchInput = el("input", {
     type: "text",
     id: `${idPrefix}-muni-search`,
+    "data-reactive-ignore": "1",
     placeholder: "Digite o município ou IBGE (ex.: Sorriso)",
     autocomplete: "off",
     value: initialMuni ? `${initialMuni.name}/${initialMuni.uf} (${initialMuni.code_muni})` : "",
@@ -1518,11 +1524,16 @@ function buildPanelTerra() {
                 onClick: () => {
                   const areaInp = form.querySelector('[name="area_total_ha"]');
                   const vtnInp = form.querySelector('[name="vtn_total_brl"]');
-                  const areaNum = Number(String(areaInp?.value || "0").replace(",", "."));
-                  const refNum = Number(String(refHa).replace(",", "."));
-                  if (vtnInp && Number.isFinite(areaNum) && areaNum > 0 && Number.isFinite(refNum)) {
-                    vtnInp.value = (areaNum * refNum).toFixed(2).replace(".", ",");
-                    if (reactiveCtrl) reactiveCtrl.trigger();
+                  if (!vtnInp) return;
+                  try {
+                    const areaRat = rat(String(areaInp?.value || "0"));
+                    const refRat = rat(String(refHa));
+                    if (rCmp(areaRat, R_ZERO) > 0 && rCmp(refRat, R_ZERO) > 0) {
+                      vtnInp.value = rFixed(rMul(areaRat, refRat), 2).replace(".", ",");
+                      if (reactiveCtrl) reactiveCtrl.trigger();
+                    }
+                  } catch {
+                    // Ignora área inválida ao clicar na referência VTN
                   }
                 },
               }),
@@ -5323,6 +5334,14 @@ function applyHashState(hashStr, currentTab = "hub") {
       return targetSlug;
     }
     if (decoded.format === "ecobr-v1") {
+      const codeMuni = String(decoded.fields?.code_muni || "").trim();
+      if (/^\d{7}$/.test(codeMuni) && appState.munis) {
+        const m = appState.munis.byCode.get(Number(codeMuni));
+        if (m) {
+          appState.selectedMuni = m;
+          appState.sessionStore.setMany({ municipio_ibge: String(m.code_muni), uf: String(m.uf) });
+        }
+      }
       appState.pendingShareState = decoded;
       return decoded.slug || null;
     }

@@ -14,26 +14,70 @@ import {
   mountCampoReportToolbar,
 } from "./session-share.js";
 
+const SAFE_FIELD_NAME_RE = /^[a-zA-Z0-9_-]+$/;
+
 /**
  * Mapeia parâmetros compactos legados do Raio-X (#s=m=...&a=...&r=...) para os nomes
- * de campos reais do formulário de Raio-X, garantindo hidratação 100% completa.
+ * de campos reais do formulário de destino (Raio-X ou módulos linkados pelos alertas),
+ * garantindo hidratação completa em todos os slugs suportados.
  * @param {Record<string, string> | null | undefined} params
+ * @param {string} [slug]
  * @returns {Record<string, string | boolean>}
  */
-export function mapLegacyRaioXParamsToFormFields(params) {
+export function mapLegacyRaioXParamsToFormFields(params, slug = "raio-x") {
   if (!params || typeof params !== "object") return {};
   /** @type {Record<string, string | boolean>} */
   const out = {};
+  const target = String(slug || "raio-x").trim();
+
+  if (target === "funrural") {
+    if (params.pf) out.perfil = String(params.pf);
+    if (params.yr) out.ano_referencia = String(params.yr);
+    if (params.r) out.receita_bruta_anual_brl = String(params.r);
+    if (params.f) out.folha_salarial_anual_brl = String(params.f);
+    return out;
+  }
+
+  if (target === "reforma-rural") {
+    if (params.tp) out.tipo_pessoa = String(params.tp);
+    if (params.r) out.receita_bruta_anual_brl = String(params.r);
+    return out;
+  }
+
+  if (target === "terra-itr") {
+    if (params.a) out.area_total_ha = String(params.a);
+    return out;
+  }
+
+  if (target === "zarc") {
+    if (params.c) out.cultura = String(params.c);
+    if (params.s) out.solo = String(params.s);
+    return out;
+  }
+
+  if (target === "credito-safra" || target === "garantia-safra") {
+    if (params.a) out.area_total_ha = String(params.a);
+    if (params.r) out.renda_bruta_anual_brl = String(params.r);
+    if (params.pr) out.pct_renda_agropecuaria = String(params.pr);
+    if (params.cfv !== undefined) out.possui_caf_ativo = params.cfv === "1";
+    if (params.crv !== undefined) out.possui_car_validado = params.crv === "1";
+    return out;
+  }
+
+  // Padrão: formulário real de /raio-x/
   if (params.a) out.area_total_ha = String(params.a);
   if (params.r) out.receita_bruta_anual_brl = String(params.r);
-  if (params.pr) out.percentual_receita_agropecuaria = String(params.pr);
+  if (params.pr) out.percentual_renda_agropecuaria_pct = String(params.pr);
   if (params.f) out.folha_salarial_anual_brl = String(params.f);
-  if (params.pf) out.perfil_funrural = String(params.pf);
-  if (params.tp) out.tipo_pessoa = String(params.tp);
-  if (params.cfv !== undefined) out.possui_caf_ativo = params.cfv === "1";
-  if (params.crv !== undefined) out.possui_car_validado = params.crv === "1";
+  if (params.tp === "pj" || params.pf === "pj_rural") {
+    out.perfil_produtor = "pj_rural";
+  } else if (params.cfv === "1" || params.pf === "segurado_especial") {
+    out.perfil_produtor = "pf_familiar_caf";
+  } else if (params.pf === "pf_contribuinte_individual" || params.tp === "pf") {
+    out.perfil_produtor = "pf_produtor";
+  }
   if (params.c) out.cultura_principal = String(params.c);
-  if (params.s) out.solo_ad = String(params.s);
+  if (params.s) out.solo = String(params.s);
   return out;
 }
 
@@ -46,6 +90,7 @@ export function applyFieldsToForm(form, fields) {
   if (!form || !fields) return 0;
   let applied = 0;
   for (const [name, value] of Object.entries(fields)) {
+    if (!SAFE_FIELD_NAME_RE.test(name)) continue;
     if (value === null || value === undefined || value === "") continue;
     const ctrl = form.querySelector(`[name="${name}"]`);
     if (!ctrl) continue;
@@ -138,8 +183,8 @@ export function enhancePanelWithReactiveShell(opts) {
 
   // 2) Hidratação de link compartilhado #s= (Raio-X legado ou ecobr-v1)
   if (opts.pendingShareState && (!opts.pendingShareState.slug || opts.pendingShareState.slug === opts.slug)) {
-    if (opts.pendingShareState.format === "raio-x-legacy" && opts.slug === "raio-x") {
-      applyFieldsToForm(form, mapLegacyRaioXParamsToFormFields(opts.pendingShareState.params));
+    if (opts.pendingShareState.format === "raio-x-legacy") {
+      applyFieldsToForm(form, mapLegacyRaioXParamsToFormFields(opts.pendingShareState.params, opts.slug));
     } else if (opts.pendingShareState.format === "ecobr-v1" && opts.pendingShareState.fields) {
       applyFieldsToForm(form, opts.pendingShareState.fields);
     }
@@ -190,6 +235,7 @@ export function enhancePanelWithReactiveShell(opts) {
     /** @type {Record<string, string>} */
     const patch = {};
     for (const [sessionKey, formFieldName] of Object.entries(opts.sessionBindings)) {
+      if (!SAFE_FIELD_NAME_RE.test(formFieldName)) continue;
       const ctrl = form.querySelector(`[name="${formFieldName}"]`);
       if (!ctrl || ctrl.disabled) continue;
       const val = String(ctrl.value ?? "").trim();
