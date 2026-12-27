@@ -11,7 +11,8 @@ Licença: MIT
 - [ZARC 2026/27 & Risco Climático](https://vstiago.github.io/campo-br/zarc/): Consulte offline os 36 decêndios do ZARC 2026/27 por município, cultura e solo (AD1-AD6), histórico S2iD/DOU de estiagem e projeções AdaptaBrasil 2030/2050.
 - [FUNRURAL 2027 (Comercialização x Folha)](https://vstiago.github.io/campo-br/funrural/): Compare comercialização e folha no ano híbrido 2027 (LC 224 jan-fev e LC 239 mar-dez provisório), manutenção do SENAR e prazo irretratável até 19/02/2027.
 - [Reforma Tributária Rural (LC 214/2025)](https://vstiago.github.io/campo-br/reforma-rural/): Simule o corte de R$ 3,6 milhões/ano, dispensa de CNPJ técnico PF até 2028, adiamento STF 2027 e crédito presumido CP = VO x C / (1 + C).
-- [Plano Safra 2026/27, PROAGRO & Garantia-Safra](https://vstiago.github.io/campo-br/credito-safra/): Enquadramento PRONAF/PRONAMP/Empresarial, descontos sustentáveis, simulador SAC e Price com carência, checklist PROAGRO e Garantia-Safra (gatilho 40%).
+- [Plano Safra 2026/27 & PROAGRO](https://vstiago.github.io/campo-br/credito-safra/): Enquadramento PRONAF/PRONAMP/Empresarial, descontos sustentáveis, simulador SAC e Price com carência, histórico SISSER/PSR e checklist PROAGRO.
+- [Garantia-Safra (Gatilho 40%)](https://vstiago.github.io/campo-br/garantia-safra/): Verifique elegibilidade no Semiárido/SUDENE e Amazonas (AM), área plantada (0,6 a 5,0 ha), teto de 1,5 salário mínimo sem aposentadoria rural e gatilho de 40%.
 - [Terra, ITR, Módulos Fiscais & Reserva Legal](https://vstiago.github.io/campo-br/terra-itr/): Converta hectares em módulos fiscais nos 5.573 municípios IBGE, verifique imunidade de pequena gleba (30/50/100 ha), Reserva Legal e matriz 6x5 do ITR.
 - [IRPF Rural (Real x 20%) & LCDPR](https://vstiago.github.io/campo-br/irpf-lcdpr/): Compare Resultado Real (sem trava de 30% no prejuízo) e Arbitramento de 20%, simule a redução anual da Lei nº 15.270/2025 e verifique o limite de R$ 4,8M do LCDPR.
 - [Calendário Rural Offline (.ics)](https://vstiago.github.io/campo-br/calendario-campo/): Gere offline seu arquivo .ics compatível com Google/Apple/Outlook contendo FUNRURAL, CBS/CNPJ técnico (provisório), IRPF/LCDPR, Plano Safra, DITR e eSocial.
@@ -23,8 +24,13 @@ Licença: MIT
 - [PF vs. PJ Rural 2027](https://vstiago.github.io/campo-br/pf-vs-pj-rural/): Compare a carga tributária total anual entre PF Rural (IRPF, FUNRURAL e IBS/CBS), PJ Lucro Presumido (LC nº 224/2025 acima de R$ 5M) e PJ Lucro Real, incluindo pró-labore/INSS e dividendos da Lei nº 15.270/2025.
 - [Renegociação Rural (MCR 2-6-4)](https://vstiago.github.io/campo-br/renegociacao-credito/): Validador dos requisitos do MCR 2-6-4 e Súmula 298 do STJ com cruzamento offline S2iD/DOU, simulador SAC/Price de cronograma alongado, comparativo com encargos de inadimplência e checklist documental pré-vencimento.
 - [Conferência de Romaneio & Desconto de Grãos](https://vstiago.github.io/campo-br/romaneio-graos/): Confira na fila da balança os descontos de umidade, impureza, avariados e quebra técnica mensal em soja, milho, arroz, feijão e trigo, comparando cascata vs. soma linear e o peso líquido em kg, sacas de 60 kg e R$.
-- [Pecuária (Corte & Leite) + Lotação ITR](https://vstiago.github.io/campo-br/pecuaria/): Calcule lotação em UA/ha (Embrapa, 450 kg PV) vs. cabeças ajustadas do ITR (IN SRF nº 256/2002), verifique dispensa regional (1.000/500/200 ha), impacto no GU/alíquota do ITR, arrobas de boi gordo e margem mensal do leite.
-- [Canivete Agronômico Offline](https://vstiago.github.io/campo-br/campo-util/): Calcule necessidade de calagem (IAC e 5ª Aproximação), densidade e gasto de sementes (VC%, kg/ha), calibração física/hidráulica de pulverizador (L/ha, Lei nº 14.785/2023) e conversão de alqueires, tarefas, quadra gaúcha e arrobas.
+- [Lotação de Pastagem (UA/ha) & ITR](https://vstiago.github.io/campo-br/pecuaria/): Calcule lotação em UA/ha (Embrapa, 450 kg PV) vs. cabeças ajustadas do ITR (IN SRF nº 256/2002), verifique dispensa regional (1.000/500/200 ha) e impacto no Grau de Utilização (GU) e alíquota do ITR.
+- [Boi Gordo — Arrobas & Margem](https://vstiago.github.io/campo-br/boi-gordo/): Calcule arrobas líquidas por cabeça e por lote (1 @ = 15 kg de carcaça), quebra de transporte, receita bruta, margem do lote e produtividade por hectare.
+- [Pecuária Leiteira — Margem & Equilíbrio](https://vstiago.github.io/campo-br/pecuaria-leite/): Simule produção mensal (base 30 dias), receita bruta, margem por litro, resultado líquido mensal e volume mínimo diário (L/dia) para cobrir custos fixos.
+- [Calagem de Solo (IAC & 5ª Aproximação)](https://vstiago.github.io/campo-br/calagem/): Calcule a necessidade de calcário em t/ha e total no talhão pelo método de saturação por bases (Boletim Técnico 100 IAC) ou Al³⁺ / Ca+Mg (5ª Aproximação).
+- [Taxa de Semeadura & População](https://vstiago.github.io/campo-br/semeadura/): Calcule valor cultural (VC%), sementes brutas e viáveis por metro linear, população esperada por hectare e total de sementes em kg/ha pela massa de mil sementes.
+- [Calibração Hidráulica de Pulverizador](https://vstiago.github.io/campo-br/calibracao-pulverizador/): Calcule volume de calda (L/ha), autonomia do tanque e número de viagens de forma estritamente física/hidráulica, conforme a Lei nº 14.785/2023.
+- [Medidas Agrárias Regionais](https://vstiago.github.io/campo-br/medidas-agrarias/): Converta hectares, alqueire paulista, mineiro/goiano, baiano, do norte, tarefas (BA/SE/CE), quadra gaúcha, arrobas e sacas de 60 kg com precisão exata.
 - [Energia Elétrica Rural & Irrigação](https://vstiago.github.io/campo-br/energia-irrigacao/): Simule descontos oficiais TUSD+TE de 60% a 90% em 8h30/dia para irrigação e aquicultura (REN ANEEL nº 1.000/2021, art. 186), flexibilização de horários (Portaria MME nº 137/2026), payback de automação e checklist regulatório 2026.
 - [Janela de Pulverização 72h (Delta-T)](https://vstiago.github.io/campo-br/delta-t-clima/): Calcule o Delta-T (temperatura seca menos bulbo úmido, aproximação de Stull 2011) offline ou consulte a previsão horária 72h no centróide municipal IBGE (Open-Meteo) com limiares educativos Embrapa/FAO e alerta de vento/chuva.
 
@@ -37,6 +43,6 @@ Licença: MIT
 - Catálogo de cultivares SISZARC (MAPA CC-BY) com ETL limpo e manifesto honesto em aguardando_coleta.
 - Versões normativas: 2026-12 e 2027-01 (provisório onde pendente de ato).
 
-## Interfaces e agentes (v0.6.0)
-- PWA offline-first com **20 módulos / rotas SEO**, **21 imagens OG** e **22 tools WebMCP**.
+## Interfaces e agentes (v0.7.0)
+- PWA offline-first com **26 módulos / rotas SEO** (+ compatibilidade `/campo-util/`), **27 imagens OG** e **22 tools WebMCP**.
 - Servidor MCP v2 read-only (`uvx campo-br serve`, `openWorldHint=false`): **26 tools MCP**, **7 prompts** e **5 resources** (`campo://parametros/vigentes`, `campo://zarc/manifesto`, `campo://sisser/manifesto`, `campo://vtn/manifesto`, `campo://glossario`).

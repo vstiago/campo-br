@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "web"
 OG_DIR = WEB_DIR / "og"
 BASE_URL: Final[str] = "https://vstiago.github.io/campo-br"
-SITEMAP_LASTMOD: Final[str] = "2026-12-26"
+SITEMAP_LASTMOD: Final[str] = "2026-12-27"
 CSP_CONTENT: Final[str] = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
     "font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com; "
@@ -182,22 +182,53 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
     ),
     RouteSpec(
         slug="credito-safra",
-        short_title="Plano Safra 2026/27, PROAGRO & Garantia-Safra",
+        short_title="Plano Safra 2026/27 & PROAGRO",
         category="Crédito & Seguro",
-        title="Plano Safra 2026/27, SAC/Price, PROAGRO e Garantia-Safra — campo-br",
+        title="Plano Safra 2026/27, SAC/Price e PROAGRO — campo-br",
         description=(
             "Enquadramento PRONAF/PRONAMP/Empresarial, descontos sustentáveis, simulador "
-            "SAC e Price com carência, checklist PROAGRO e Garantia-Safra (gatilho 40%)."
+            "SAC e Price com carência, histórico SISSER/PSR e checklist PROAGRO."
         ),
-        hero_title="Crédito Rural, PROAGRO e Garantia-Safra 2026/2027",
+        hero_title="Plano Safra 2026/2027, SAC/Price e PROAGRO",
         hero_description=(
             "Simulação exata com juros compostos equivalentes em BigInt, carência (pagar ou "
-            "capitalizar), descontos sustentáveis e elegibilidade municipal SUDENE/AM."
+            "capitalizar), descontos de CAR validado e práticas sustentáveis."
         ),
-        pills=("PRONAF / PRONAMP", "SAC & Price Exato", "Garantia-Safra 40%"),
+        pills=("PRONAF / PRONAMP", "SAC & Price Exato", "PROAGRO & SISSER"),
         legal_summary=(
-            "Lei nº 11.326/2006, Res. CMN nº 5.314/5.315/5.324/2026, Lei nº 10.420/2002, "
-            "Lei nº 15.236/2025 e Decreto nº 12.889/2026."
+            "Lei nº 11.326/2006, Res. CMN nº 5.314/5.315/5.324/2026 e Decreto nº 12.889/2026."
+        ),
+        faqs=(
+            (
+                "Qual a diferença entre pagar ou capitalizar juros na carência?",
+                "Ao pagar juros na carência, o saldo devedor permanece constante até o início "
+                "da amortização. Ao capitalizar, os juros são incorporados ao saldo devedor.",
+            ),
+            (
+                "O CAR validado reduz a taxa de juros do Plano Safra?",
+                "Sim, linhas elegíveis preveem redutor adicional de 0,5 ponto percentual para "
+                "imóveis com CAR analisado e práticas sustentáveis comprovadas.",
+            ),
+        ),
+    ),
+    RouteSpec(
+        slug="garantia-safra",
+        short_title="Garantia-Safra (Gatilho 40%)",
+        category="Crédito & Seguro",
+        title="Garantia-Safra 2026/27: Elegibilidade, Semiárido/AM e Gatilho 40% — campo-br",
+        description=(
+            "Verifique elegibilidade no Semiárido/SUDENE e Amazonas (AM), área plantada "
+            "(0,6 a 5,0 ha), teto de 1,5 salário mínimo sem aposentadoria rural e gatilho de 40%."
+        ),
+        hero_title="Garantia-Safra 2026/2027 (Gatilho de Perda 40%)",
+        hero_description=(
+            "Confira todos os critérios individuais do Garantia-Safra offline, incluindo "
+            "exclusão da aposentadoria rural e gatilho reduzido pela Lei nº 15.236/2025."
+        ),
+        pills=("Lei nº 15.236/2025", "Gatilho 40%", "SUDENE & Amazonas"),
+        legal_summary=(
+            "Lei nº 10.420/2002, Lei nº 15.236/2025 (gatilho de perda de 40%) e "
+            "Decreto nº 12.889/2026."
         ),
         faqs=(
             (
@@ -587,24 +618,23 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
     ),
     RouteSpec(
         slug="pecuaria",
-        short_title="Pecuária (Corte & Leite) + Lotação ITR",
+        short_title="Lotação de Pastagem (UA/ha) & ITR",
         category="Pecuária & Fundiário",
-        title="Pecuária (Corte & Leite) e Taxa de Lotação do ITR (UA/ha) — campo-br",
+        title="Lotação de Pastagem (UA/ha) e Índice do ITR (IN SRF nº 256/2002) — campo-br",
         description=(
             "Calcule lotação em UA/ha (Embrapa, 450 kg PV) vs. cabeças ajustadas do ITR "
-            "(IN SRF nº 256/2002), verifique dispensa regional (1.000/500/200 ha), impacto "
-            "no GU/alíquota do ITR, arrobas de boi gordo e margem mensal do leite."
+            "(IN SRF nº 256/2002), verifique dispensa regional (1.000/500/200 ha) e impacto "
+            "no Grau de Utilização (GU) e alíquota do ITR."
         ),
-        hero_title="Pecuária (Corte & Leite) e Taxa de Lotação do ITR",
+        hero_title="Lotação de Pastagem (UA/ha) e Índice do ITR",
         hero_description=(
-            "Compare manejo zootécnico (UA Embrapa) e cálculo fiscal da DITR (cabeças "
-            "ajustadas 1,00 / 0,25), simule queda de faixa de Grau de Utilização (GU) e "
-            "estime receita e ponto de equilíbrio de boi gordo e pecuária leiteira offline."
+            "Compare manejo de pastagem (UA Embrapa) e cálculo fiscal da DITR (cabeças "
+            "ajustadas 1,00 / 0,25) e simule eventual queda de faixa do Grau de Utilização (GU)."
         ),
-        pills=("IN SRF nº 256/2002", "UA vs. Cab. Ajust.", "Corte & Leite"),
+        pills=("IN SRF nº 256/2002", "UA vs. Cab. Ajust.", "Dispensa Regional"),
         legal_summary=(
             "Lei nº 9.393/1996 (art. 10, § 1º, V, b e Anexo), IN SRF nº 256/2002 (Anexo I), "
-            "Manual DITR 2026 da Receita Federal (17/03/2026) e referenciais Embrapa."
+            "Manual DITR 2026 da Receita Federal e referenciais Embrapa."
         ),
         faqs=(
             (
@@ -622,38 +652,194 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         ),
     ),
     RouteSpec(
-        slug="campo-util",
-        short_title="Canivete Agronômico Offline",
-        category="Manejo & Campo",
-        title="Canivete Agronômico Offline (Calagem, Semeadura, Calibração e Medidas) — campo-br",
+        slug="boi-gordo",
+        short_title="Boi Gordo — Arrobas & Margem",
+        category="Pecuária & Corte",
+        title="Calculadora de Boi Gordo: Arrobas, Carcaça e Margem do Lote — campo-br",
         description=(
-            "Calcule necessidade de calagem (IAC e 5ª Aproximação), densidade e gasto de "
-            "sementes (VC%, kg/ha), calibração física/hidráulica de pulverizador (L/ha, "
-            "Lei nº 14.785/2023) e conversão de alqueires, tarefas, quadra gaúcha e arrobas."
+            "Calcule arrobas líquidas por cabeça e por lote (1 @ = 15 kg de carcaça), "
+            "quebra de transporte, receita bruta, margem do lote e produtividade por hectare."
         ),
-        hero_title="Canivete Agronômico Offline: Calagem, Semeadura, Calibração e Medidas",
+        hero_title="Boi Gordo — Arrobas, Carcaça & Margem do Lote",
         hero_description=(
-            "Ferramentas rápidas e exatas no celular, sem internet e sem cadastro: "
-            "saturação por bases ou Al³⁺/Ca+Mg, sementes por metro e kg/ha, volume de calda "
-            "estritamente hidráulico (L/ha) e conversor de medidas agrárias regionais."
+            "Simulação rápida e exata direto no celular: peso vivo pós-quebra, rendimento "
+            "de carcaça, arrobas líquidas, receita bruta e margem por arroba e por hectare."
         ),
-        pills=("Calagem IAC / 5ª Aprox.", "Semeadura & VC%", "Calibração L/ha · Lei 14.785"),
+        pills=("1 @ = 15 kg Carcaça", "Quebra de Transporte", "Margem do Lote"),
         legal_summary=(
-            "Lei nº 14.785/2023 (Receita Agronômica obrigatória para defensivos), "
-            "Boletim Técnico 100 do IAC, 5ª Aproximação (CFSEMG) e Embrapa Solos."
+            "Referenciais técnicos zootécnicos Embrapa Gado de Corte e conversão padrão "
+            "de arroba comercial brasileira (15 kg de carcaça)."
         ),
         faqs=(
             (
-                "A calculadora de calibração indica dose de defensivo ou produto comercial?",
-                "Não. O cálculo é exclusivamente físico e hidráulico (volume de calda em L/ha, "
-                "autonomia do tanque e número de viagens). Conforme a Lei nº 14.785/2023, "
-                "a aplicação de defensivos exige Receita Agronômica por profissional habilitado.",
+                "Como a quebra de transporte entra no cálculo das arrobas?",
+                "O percentual de quebra reduz primeiro o peso vivo médio antes da aplicação "
+                "do rendimento de carcaça e da divisão por 15 kg por arroba.",
             ),
+            (
+                "Este cálculo considera tributação de FUNRURAL ou ICMS?",
+                "Não. Ele apura a receita bruta e a margem operacional do lote; para tributos "
+                "sobre a comercialização, utilize a calculadora de FUNRURAL 2027.",
+            ),
+        ),
+    ),
+    RouteSpec(
+        slug="pecuaria-leite",
+        short_title="Pecuária Leiteira — Margem & Equilíbrio",
+        category="Pecuária & Leite",
+        title="Calculadora de Pecuária Leiteira: Margem Mensal e Ponto de Equilíbrio — campo-br",
+        description=(
+            "Simule produção mensal (base 30 dias), receita bruta, margem por litro, "
+            "resultado líquido mensal e volume mínimo diário (L/dia) para cobrir custos fixos."
+        ),
+        hero_title="Pecuária Leiteira — Margem Mensal & Equilíbrio",
+        hero_description=(
+            "Acompanhe sua margem de contribuição por litro e descubra quantos litros por "
+            "dia são necessários para empatar os custos fixos da atividade leiteira."
+        ),
+        pills=("Base 30 Dias/Mês", "Margem por Litro", "Ponto de Equilíbrio"),
+        legal_summary=(
+            "Referenciais zootécnicos e econômicos Embrapa Gado de Leite (padronização "
+            "mensal de 30 dias)."
+        ),
+        faqs=(
+            (
+                "Como é calculado o ponto de equilíbrio em litros por dia?",
+                "Divide-se o custo fixo mensal pela margem unitária (preço recebido menos "
+                "custo variável por litro) multiplicada por 30 dias.",
+            ),
+            (
+                "Por que o ponto de equilíbrio fica indisponível se o preço for menor que o custo?",
+                "Quando o preço recebido não supera o custo variável por litro, cada litro "
+                "vendido gera margem nula ou negativa e não amortiza o custo fixo.",
+            ),
+        ),
+    ),
+    RouteSpec(
+        slug="calagem",
+        short_title="Calagem de Solo (IAC & 5ª Aproximação)",
+        category="Manejo & Campo",
+        title="Calculadora de Calagem de Solo (V% IAC e Al³⁺ / Ca+Mg) — campo-br",
+        description=(
+            "Calcule a necessidade de calcário em t/ha e total no talhão pelo método de "
+            "saturação por bases (Boletim Técnico 100 IAC) ou Al³⁺ / Ca+Mg (5ª Aproximação)."
+        ),
+        hero_title="Calagem de Solo — Saturação por Bases & 5ª Aproximação",
+        hero_description=(
+            "Cálculo exato com PRNT, V1 → V2, CTC em cmolc/dm³ ou Al³⁺ / Ca+Mg direto no "
+            "aparelho, 100% offline e sem cadastro."
+        ),
+        pills=("Boletim 100 IAC", "5ª Aproximação", "PRNT & Total (t)"),
+        legal_summary=("Boletim Técnico 100 do IAC, 5ª Aproximação (CFSEMG) e Embrapa Solos."),
+        faqs=(
+            (
+                "A calculadora substitui a análise laboratorial de solo?",
+                "Não. Os valores de V1, CTC, Al³⁺ e Ca+Mg devem vir de análise laboratorial "
+                "atualizada e interpretação de engenheiro agrônomo.",
+            ),
+            (
+                "Qual a diferença entre os métodos IAC e 5ª Aproximação?",
+                "O método IAC usa elevação da saturação por bases (V1 para V2) sobre a CTC; "
+                "a 5ª Aproximação estima a neutralização de Al³⁺ e elevação de Ca²⁺+Mg²⁺.",
+            ),
+        ),
+    ),
+    RouteSpec(
+        slug="semeadura",
+        short_title="Taxa de Semeadura & População",
+        category="Manejo & Campo",
+        title="Calculadora de Taxa de Semeadura (VC%, Sementes/m e kg/ha) — campo-br",
+        description=(
+            "Calcule valor cultural (VC%), sementes brutas e viáveis por metro linear, "
+            "população esperada por hectare e total de sementes em kg/ha pela massa de "
+            "mil sementes."
+        ),
+        hero_title="Taxa de Semeadura — Valor Cultural, Sementes/m & kg/ha",
+        hero_description=(
+            "Regule a plantadeira a partir da população desejada (plantas/ha) ou de "
+            "sementes por metro linear com germinação, pureza e PMS."
+        ),
+        pills=("Valor Cultural (VC%)", "Sementes/m Linear", "PMS & kg/ha"),
+        legal_summary=(
+            "Fórmulas agronômicas clássicas da Embrapa para regulagem de semeadoras e "
+            "cálculo de Valor Cultural (Germinação x Pureza / 100)."
+        ),
+        faqs=(
+            (
+                "Como é calculado o Valor Cultural (VC%) da semente?",
+                "VC% = (Germinação % x Pureza %) / 100, indicando o percentual real de "
+                "sementes puras e viáveis no lote.",
+            ),
+            (
+                "Posso calcular informando sementes por metro em vez de população/ha?",
+                "Sim. Basta alternar o modo de entrada para informar sementes brutas por "
+                "metro linear e obter a população esperada e o gasto em kg/ha.",
+            ),
+        ),
+    ),
+    RouteSpec(
+        slug="calibracao-pulverizador",
+        short_title="Calibração Hidráulica de Pulverizador",
+        category="Manejo & Campo",
+        title="Calibração Hidráulica de Pulverizador (L/ha e Tanque) — campo-br",
+        description=(
+            "Calcule volume de calda (L/ha), autonomia do tanque e número de viagens "
+            "de forma estritamente física/hidráulica, conforme a Lei nº 14.785/2023."
+        ),
+        hero_title="Calibração Hidráulica de Pulverizador (Volume de Calda)",
+        hero_description=(
+            "Fórmula física Q x 600 / (V x E) com autonomia do tanque e viagens inteiras, "
+            "sem prescrição de defensivos ou doses (Lei nº 14.785/2023)."
+        ),
+        pills=("Lei nº 14.785/2023", "Físico/Hidráulico", "Autonomia Tanque"),
+        legal_summary=(
+            "Lei nº 14.785/2023 (Receita Agronômica obrigatória para defensivos) e "
+            "calibração hidráulica padrão Embrapa (L/ha)."
+        ),
+        faqs=(
+            (
+                "A calculadora indica defensivos, princípios ativos ou doses comerciais?",
+                "Não. O cálculo é exclusivamente físico e hidráulico (volume de calda em L/ha, "
+                "autonomia do tanque e viagens). Toda aplicação de defensivos exige Receita "
+                "Agronômica emitida por profissional habilitado (Lei nº 14.785/2023).",
+            ),
+            (
+                "Qual é a fórmula usada para o volume de calda em L/ha?",
+                "Volume de calda (L/ha) = (vazão por bico em L/min x 600) / (velocidade em "
+                "km/h x espaçamento entre bicos em metros).",
+            ),
+        ),
+    ),
+    RouteSpec(
+        slug="medidas-agrarias",
+        short_title="Medidas Agrárias Regionais",
+        category="Manejo & Campo",
+        title="Conversor de Medidas Agrárias Regionais (Alqueires, Tarefas, Sacas) — campo-br",
+        description=(
+            "Converta hectares, alqueire paulista, mineiro/goiano, baiano, do norte, "
+            "tarefas (BA/SE/CE), quadra gaúcha, arrobas e sacas de 60 kg com precisão exata."
+        ),
+        hero_title="Conversor de Medidas Agrárias Regionais",
+        hero_description=(
+            "Tabela completa de equivalências exatas de área e massa usadas no campo "
+            "brasileiro, sem arredondamento em ponto flutuante e 100% offline."
+        ),
+        pills=("Alqueires Regionais", "Tarefas & Quadra RS", "Arroba & Saca 60 kg"),
+        legal_summary=(
+            "Conversões agrárias tradicionais brasileiras e sistema métrico decimal "
+            "(1 ha = 10.000 m²; 1 arroba = 15 kg; 1 saca = 60 kg)."
+        ),
+        faqs=(
             (
                 "Qual é a diferença entre alqueire paulista, mineiro/goiano, baiano e do norte?",
                 "Alqueire paulista = 2,42 ha; mineiro/goiano = 4,84 ha; baiano = 9,68 ha; "
                 "do norte = 2,7225 ha. Também convertemos tarefas (BA/SE/CE) e quadra gaúcha "
-                "(87,12 ha), além de kg, arroba (15 kg), saca (60 kg) e tonelada.",
+                "(87,12 ha).",
+            ),
+            (
+                "Também converte unidades de massa como arroba e saca de 60 kg?",
+                "Sim. Alterne a categoria para Massa/peso para converter entre quilograma, "
+                "arroba (15 kg), saca (60 kg) e tonelada (1.000 kg).",
             ),
         ),
     ),
@@ -732,6 +918,37 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
 )
 
 
+COMPAT_ROUTES: Final[tuple[RouteSpec, ...]] = (
+    RouteSpec(
+        slug="campo-util",
+        short_title="Canivete Agronômico — Ferramentas Separadas",
+        category="Compatibilidade",
+        title="Canivete Agronômico — Calagem, Semeadura, Pulverizador e Medidas — campo-br",
+        description=(
+            "O Canivete Agronômico do campo-br agora está dividido em 4 ferramentas "
+            "independentes e reativas: Calagem, Semeadura, Calibração de Pulverizador e "
+            "Medidas Agrárias."
+        ),
+        hero_title="Canivete Agronômico — agora em 4 ferramentas dedicadas",
+        hero_description=(
+            "Acesse diretamente Calagem de Solo, Taxa de Semeadura, Calibração Hidráulica "
+            "de Pulverizador ou Conversor de Medidas Agrárias Regionais."
+        ),
+        pills=("Calagem", "Semeadura", "Pulverizador", "Medidas"),
+        legal_summary=(
+            "Lei nº 14.785/2023, Boletim Técnico 100 do IAC, 5ª Aproximação (CFSEMG) e Embrapa."
+        ),
+        faqs=(
+            (
+                "Por que o Canivete Agronômico foi dividido em 4 ferramentas?",
+                "Cada cálculo agora abre instantaneamente em sua própria tela com atualização "
+                "automática ao digitar, resumo pronto para copiar e link compartilhável.",
+            ),
+        ),
+    ),
+)
+
+
 def _replace_meta_tag(html_text: str, pattern: str, replacement: str) -> str:
     return re.sub(pattern, replacement, html_text, count=1, flags=re.IGNORECASE)
 
@@ -749,9 +966,9 @@ def _render_faq_html(route: RouteSpec) -> str:
     return "".join(items)
 
 
-def _build_route_html(base_html: str, route: RouteSpec) -> str:
+def _build_route_html(base_html: str, route: RouteSpec, *, noindex: bool = False) -> str:
     url = f"{BASE_URL}/{route.slug}/"
-    og_url = f"{BASE_URL}/og/{route.slug}.png"
+    og_url = f"{BASE_URL}/og-image.png" if noindex else f"{BASE_URL}/og/{route.slug}.png"
     out = rewrite_relative_asset_urls(base_html, prefix="../")
     out = out.replace(
         'data-initial-tab="hub"',
@@ -771,6 +988,12 @@ def _build_route_html(base_html: str, route: RouteSpec) -> str:
         r'<link\s+rel="canonical"\s+href="[^"]*"\s*/>',
         f'<link rel="canonical" href="{html_lib.escape(url, quote=True)}" />',
     )
+    if noindex:
+        out = out.replace(
+            '<meta name="theme-color"',
+            '<meta name="robots" content="noindex, follow" />\n  <meta name="theme-color"',
+            1,
+        )
     out = _replace_meta_tag(
         out,
         r'<meta\s+property="og:title"\s+content="[^"]*"\s*/>',
@@ -797,28 +1020,26 @@ def _build_route_html(base_html: str, route: RouteSpec) -> str:
         out, "hero-description", html_lib.escape(route.hero_description)
     )
     out = replace_element_inner_html(out, "seo-faq-block", _render_faq_html(route))
-
-    # Atualiza estado inicial das abas para SSR consistente
-    out = out.replace('aria-selected="true"', 'aria-selected="false"')
-    out = out.replace(
-        f'data-tab="{route.slug}" aria-selected="false"',
-        f'data-tab="{route.slug}" aria-selected="true"',
-    )
     return out
 
 
 def _generate_og_images() -> list[Path]:
     OG_DIR.mkdir(parents=True, exist_ok=True)
+    active_slugs = {route.slug for route in ROUTES}
+    for stale in OG_DIR.glob("*.png"):
+        if stale.stem not in active_slugs:
+            stale.unlink()
+
     generated: list[Path] = []
     home_spec = OgCardSpec(
         slug="home",
         title="campo-br — Calculadoras do Produtor Rural",
         subtitle=(
-            "ZARC, FUNRURAL 2027, LC 214, Plano Safra, ITR/VTN, IRPF/LCDPR, "
-            "Contratos, PF vs. PJ, MCR 2-6-4, Grãos, Pecuária, Campo Útil, Energia e Delta-T 72h."
+            "26 ferramentas offline: Raio-X, ZARC, FUNRURAL 2027, LC 214, Plano Safra, "
+            "Garantia-Safra, ITR, IRPF, Contratos, PF vs. PJ, MCR 2-6-4, Pecuária e Manejo."
         ),
-        category="Ecossistema Aberto BR · v0.6.0",
-        pills=("20 Calculadoras", "5.573 Municípios", "ZARC & PNCP SHA-256"),
+        category="Ecossistema Aberto BR · v0.7.0",
+        pills=("26 Ferramentas", "5.573 Municípios", "ZARC & PNCP SHA-256"),
         brand_name="campo-br",
         accent_hex=ACCENT_HEX,
         accent_soft_hex=ACCENT_SOFT_HEX,
@@ -887,9 +1108,9 @@ def _build_llms_txt() -> str:
             "em aguardando_coleta.",
             "- Versões normativas: 2026-12 e 2027-01 (provisório onde pendente de ato).",
             "",
-            "## Interfaces e agentes (v0.6.0)",
-            "- PWA offline-first com **20 módulos / rotas SEO**, **21 imagens OG** e "
-            "**22 tools WebMCP**.",
+            "## Interfaces e agentes (v0.7.0)",
+            "- PWA offline-first com **26 módulos / rotas SEO** "
+            "(+ compatibilidade `/campo-util/`), **27 imagens OG** e **22 tools WebMCP**.",
             "- Servidor MCP v2 read-only (`uvx campo-br serve`, `openWorldHint=false`): "
             "**26 tools MCP**, **7 prompts** e **5 resources** "
             "(`campo://parametros/vigentes`, `campo://zarc/manifesto`, "
@@ -935,14 +1156,23 @@ def build_all() -> None:
     index_path = WEB_DIR / "index.html"
     base_html = index_path.read_text(encoding="utf-8")
 
-    # 1. Rotas SEO estáticas
+    # 1. Rotas SEO estáticas (26 ativas) + rotas legadas de compatibilidade (noindex)
     for route in ROUTES:
         route_dir = WEB_DIR / route.slug
         route_dir.mkdir(parents=True, exist_ok=True)
-        rendered = _build_route_html(base_html, route)
+        rendered = _build_route_html(base_html, route, noindex=False)
         tag_errors = check_balanced_tags(rendered)
         if tag_errors:
             raise RuntimeError(f"HTML desbalanceado em {route.slug}: {tag_errors}")
+        (route_dir / "index.html").write_text(rendered, encoding="utf-8")
+
+    for compat in COMPAT_ROUTES:
+        route_dir = WEB_DIR / compat.slug
+        route_dir.mkdir(parents=True, exist_ok=True)
+        rendered = _build_route_html(base_html, compat, noindex=True)
+        tag_errors = check_balanced_tags(rendered)
+        if tag_errors:
+            raise RuntimeError(f"HTML desbalanceado em {compat.slug}: {tag_errors}")
         (route_dir / "index.html").write_text(rendered, encoding="utf-8")
 
     # 2. Cartões OG 1200x630
@@ -997,8 +1227,9 @@ def build_all() -> None:
         raise RuntimeError(f"Auditoria web falhou:\n{msg}")
 
     print(
-        f"Build concluído: {len(ROUTES)} rotas SEO, {len(og_files)} imagens OG, "
-        "sitemap.xml, 404.html, robots.txt, llms.txt e llms-full.txt gerados."
+        f"Build concluído: {len(ROUTES)} rotas SEO (+ {len(COMPAT_ROUTES)} compat), "
+        f"{len(og_files)} imagens OG, sitemap.xml, 404.html, robots.txt, "
+        "llms.txt e llms-full.txt gerados."
     )
 
 

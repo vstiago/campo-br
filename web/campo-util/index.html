@@ -7,19 +7,20 @@
     http-equiv="Content-Security-Policy"
     content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com; base-uri 'self'; form-action 'self'"
   />
+  <meta name="robots" content="noindex, follow" />
   <meta name="theme-color" content="#8a5a12" />
-  <title>Canivete Agronômico Offline (Calagem, Semeadura, Calibração e Medidas) — campo-br</title>
-  <meta name="description" content="Calcule necessidade de calagem (IAC e 5ª Aproximação), densidade e gasto de sementes (VC%, kg/ha), calibração física/hidráulica de pulverizador (L/ha, Lei nº 14.785/2023) e conversão de alqueires, tarefas, quadra gaúcha e arrobas." />
+  <title>Canivete Agronômico — Calagem, Semeadura, Pulverizador e Medidas — campo-br</title>
+  <meta name="description" content="O Canivete Agronômico do campo-br agora está dividido em 4 ferramentas independentes e reativas: Calagem, Semeadura, Calibração de Pulverizador e Medidas Agrárias." />
   <link rel="canonical" href="https://vstiago.github.io/campo-br/campo-util/" />
   <link rel="manifest" href="../manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="../icons/icon.svg" />
   <link rel="icon" type="image/png" sizes="192x192" href="../icons/icon-192.png" />
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="pt_BR" />
-  <meta property="og:title" content="Canivete Agronômico Offline (Calagem, Semeadura, Calibração e Medidas) — campo-br" />
-  <meta property="og:description" content="Calcule necessidade de calagem (IAC e 5ª Aproximação), densidade e gasto de sementes (VC%, kg/ha), calibração física/hidráulica de pulverizador (L/ha, Lei nº 14.785/2023) e conversão de alqueires, tarefas, quadra gaúcha e arrobas." />
+  <meta property="og:title" content="Canivete Agronômico — Calagem, Semeadura, Pulverizador e Medidas — campo-br" />
+  <meta property="og:description" content="O Canivete Agronômico do campo-br agora está dividido em 4 ferramentas independentes e reativas: Calagem, Semeadura, Calibração de Pulverizador e Medidas Agrárias." />
   <meta property="og:url" content="https://vstiago.github.io/campo-br/campo-util/" />
-  <meta property="og:image" content="https://vstiago.github.io/campo-br/og/campo-util.png" />
+  <meta property="og:image" content="https://vstiago.github.io/campo-br/og-image.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <script src="../vendor/ecobr/theme-init.js"></script>
@@ -52,7 +53,7 @@
           <div>
             <div class="brand-title-row">
               <h1 class="brand-title">campo-br</h1>
-              <span class="brand-tag">v0.6.0</span>
+              <span class="brand-tag">v0.7.0</span>
             </div>
             <p class="brand-sub">Ferramentas gratuitas e offline para o produtor rural brasileiro</p>
           </div>
@@ -94,8 +95,8 @@
     <div id="print-dossier-header" class="print-only"></div>
 
     <section class="hero-card" id="hero-intro">
-      <h2 id="hero-title">Canivete Agronômico Offline: Calagem, Semeadura, Calibração e Medidas</h2>
-      <p id="hero-description">Ferramentas rápidas e exatas no celular, sem internet e sem cadastro: saturação por bases ou Al³⁺/Ca+Mg, sementes por metro e kg/ha, volume de calda estritamente hidráulico (L/ha) e conversor de medidas agrárias regionais.</p>
+      <h2 id="hero-title">Canivete Agronômico — agora em 4 ferramentas dedicadas</h2>
+      <p id="hero-description">Acesse diretamente Calagem de Solo, Taxa de Semeadura, Calibração Hidráulica de Pulverizador ou Conversor de Medidas Agrárias Regionais.</p>
     </section>
 
     <section id="hub-view" class="hub-view" aria-label="Catálogo de ferramentas rurais"></section>
@@ -104,7 +105,7 @@
 
     <div id="print-dossier-footer" class="print-only"></div>
 
-    <section class="seo-faq" id="seo-faq-block"><h2>Perguntas frequentes — Canivete Agronômico Offline</h2><details><summary>A calculadora de calibração indica dose de defensivo ou produto comercial?</summary><p>Não. O cálculo é exclusivamente físico e hidráulico (volume de calda em L/ha, autonomia do tanque e número de viagens). Conforme a Lei nº 14.785/2023, a aplicação de defensivos exige Receita Agronômica por profissional habilitado.</p></details><details><summary>Qual é a diferença entre alqueire paulista, mineiro/goiano, baiano e do norte?</summary><p>Alqueire paulista = 2,42 ha; mineiro/goiano = 4,84 ha; baiano = 9,68 ha; do norte = 2,7225 ha. Também convertemos tarefas (BA/SE/CE) e quadra gaúcha (87,12 ha), além de kg, arroba (15 kg), saca (60 kg) e tonelada.</p></details><p class="small-muted mt-md"><strong>Base normativa:</strong> Lei nº 14.785/2023 (Receita Agronômica obrigatória para defensivos), Boletim Técnico 100 do IAC, 5ª Aproximação (CFSEMG) e Embrapa Solos.</p></section>
+    <section class="seo-faq" id="seo-faq-block"><h2>Perguntas frequentes — Canivete Agronômico — Ferramentas Separadas</h2><details><summary>Por que o Canivete Agronômico foi dividido em 4 ferramentas?</summary><p>Cada cálculo agora abre instantaneamente em sua própria tela com atualização automática ao digitar, resumo pronto para copiar e link compartilhável.</p></details><p class="small-muted mt-md"><strong>Base normativa:</strong> Lei nº 14.785/2023, Boletim Técnico 100 do IAC, 5ª Aproximação (CFSEMG) e Embrapa.</p></section>
   </main>
 
   <footer class="site-footer">
@@ -114,29 +115,35 @@
         oficiais. Não substitui engenheiro agrônomo, contador rural, EMATER/ATER ou instituição financeira.
       </p>
       <div>
-        <strong>campo-br v0.6.0</strong> — Código aberto sob licença MIT · Ecossistema Aberto BR
+        <strong>campo-br v0.7.0</strong> — Código aberto sob licença MIT · Ecossistema Aberto BR
       </div>
       <nav class="footer-links" aria-label="Links do projeto">
         <a href="../raio-x/">Raio-X</a>
         <a href="../zarc/">ZARC</a>
+        <a href="../delta-t-clima/">Delta-T 72h</a>
+        <a href="../terra-itr/">Terra &amp; ITR</a>
+        <a href="../calendario-campo/">Calendário Rural</a>
         <a href="../funrural/">FUNRURAL</a>
         <a href="../reforma-rural/">Reforma Rural</a>
-        <a href="../credito-safra/">Crédito Safra</a>
-        <a href="../terra-itr/">Terra &amp; ITR</a>
         <a href="../irpf-lcdpr/">IRPF &amp; LCDPR</a>
-        <a href="../calendario-campo/">Calendário Rural</a>
+        <a href="../pf-vs-pj-rural/">PF vs. PJ Rural</a>
+        <a href="../contratos-agrarios/">Contratos Agrários</a>
+        <a href="../credito-safra/">Crédito Safra</a>
+        <a href="../garantia-safra/">Garantia-Safra</a>
+        <a href="../renegociacao-credito/">Renegociação Rural</a>
+        <a href="../pgpm-pgpaf/">PGPM &amp; PGPAF</a>
+        <a href="../compras-publicas/">PNAE &amp; PAA</a>
+        <a href="../romaneio-graos/">Romaneio de Grãos</a>
+        <a href="../energia-irrigacao/">Energia &amp; Irrigação</a>
+        <a href="../calagem/">Calagem</a>
+        <a href="../semeadura/">Semeadura</a>
+        <a href="../calibracao-pulverizador/">Pulverizador</a>
+        <a href="../medidas-agrarias/">Medidas Agrárias</a>
+        <a href="../pecuaria/">Lotação &amp; ITR</a>
+        <a href="../boi-gordo/">Boi Gordo</a>
+        <a href="../pecuaria-leite/">Pecuária Leiteira</a>
         <a href="../segurado-especial/">Segurado Especial</a>
         <a href="../trabalho-rural/">Trabalho Rural</a>
-        <a href="../compras-publicas/">PNAE &amp; PAA</a>
-        <a href="../pgpm-pgpaf/">PGPM &amp; PGPAF</a>
-        <a href="../contratos-agrarios/">Contratos Agrários</a>
-        <a href="../pf-vs-pj-rural/">PF vs. PJ Rural</a>
-        <a href="../renegociacao-credito/">Renegociação Rural</a>
-        <a href="../romaneio-graos/">Romaneio de Grãos</a>
-        <a href="../pecuaria/">Pecuária</a>
-        <a href="../campo-util/">Canivete Agronômico</a>
-        <a href="../energia-irrigacao/">Energia &amp; Irrigação</a>
-        <a href="../delta-t-clima/">Delta-T 72h</a>
         <a href="../llms.txt">llms.txt</a>
         <a href="https://github.com/vstiago/campo-br">GitHub</a>
       </nav>

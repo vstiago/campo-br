@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-eco-site="campo">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com; base-uri 'self'; form-action 'self'"
+  />
+  <meta name="theme-color" content="#8a5a12" />
+  <title>Calibração Hidráulica de Pulverizador (L/ha e Tanque) — campo-br</title>
+  <meta name="description" content="Calcule volume de calda (L/ha), autonomia do tanque e número de viagens de forma estritamente física/hidráulica, conforme a Lei nº 14.785/2023." />
+  <link rel="canonical" href="https://vstiago.github.io/campo-br/calibracao-pulverizador/" />
+  <link rel="manifest" href="../manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="../icons/icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="../icons/icon-192.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="pt_BR" />
+  <meta property="og:title" content="Calibração Hidráulica de Pulverizador (L/ha e Tanque) — campo-br" />
+  <meta property="og:description" content="Calcule volume de calda (L/ha), autonomia do tanque e número de viagens de forma estritamente física/hidráulica, conforme a Lei nº 14.785/2023." />
+  <meta property="og:url" content="https://vstiago.github.io/campo-br/calibracao-pulverizador/" />
+  <meta property="og:image" content="https://vstiago.github.io/campo-br/og/calibracao-pulverizador.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <script src="../vendor/ecobr/theme-init.js"></script>
+  <link rel="stylesheet" href="../vendor/ecobr/tokens.css" />
+  <link rel="stylesheet" href="../vendor/ecobr/components.css" />
+  <link rel="stylesheet" href="../styles.css" />
+</head>
+<body data-initial-tab="calibracao-pulverizador" class="is-tool-mode">
+  <a class="skip-link" href="#main-content">Ir para o conteúdo principal</a>
+
+  <div class="eco-microbar" id="eco-microbar-host" aria-label="Navegação do Ecossistema Aberto BR"></div>
+
+  <div class="emergency-bar" aria-label="Telefones úteis e emergência no campo">
+    <div class="wrap emergency-bar-inner">
+      <span class="emergency-label">Canais úteis:</span>
+      <a class="emergency-link" href="tel:199">Defesa Civil 199</a>
+      <a class="emergency-link" href="tel:193">Bombeiros 193</a>
+      <a class="emergency-link" href="tel:192">SAMU 192</a>
+      <a class="emergency-link" href="tel:135">INSS 135</a>
+      <a class="emergency-link" href="tel:167">ANEEL 167</a>
+      <a class="emergency-link" href="https://falabr.cgu.gov.br/" rel="noopener noreferrer">Ouvidoria MAPA</a>
+    </div>
+  </div>
+
+  <header class="site-header">
+    <div class="wrap">
+      <div class="header-row">
+        <a class="brand-group" href="../" id="brand-home-link">
+          <img class="brand-mark" src="../icons/icon.svg" alt="" width="44" height="44" />
+          <div>
+            <div class="brand-title-row">
+              <h1 class="brand-title">campo-br</h1>
+              <span class="brand-tag">v0.7.0</span>
+            </div>
+            <p class="brand-sub">Ferramentas gratuitas e offline para o produtor rural brasileiro</p>
+          </div>
+        </a>
+        <div class="header-controls">
+          <span class="status-pill" id="offline-status">Offline-first pronto</span>
+          <button type="button" class="icon-btn" id="btn-cmd-palette" aria-label="Buscar ferramenta (Ctrl+K)">
+            Buscar (Ctrl+K)
+          </button>
+        </div>
+      </div>
+      <div class="trust-strip" aria-label="Garantias do aplicativo">
+        <span class="badge">100% no aparelho</span>
+        <span class="badge">Sem cadastro</span>
+        <span class="badge">Dados anônimos</span>
+        <span class="badge badge-info">Base 2026-12 / 2027-01</span>
+      </div>
+    </div>
+  </header>
+
+  <nav class="active-tool-bar is-hidden" id="active-tool-bar" aria-label="Navegação rápida entre ferramentas">
+    <div class="wrap active-tool-bar-inner">
+      <button type="button" class="icon-btn back-hub-btn" id="btn-back-hub" aria-label="Voltar ao início com todas as ferramentas">
+        ← Início
+      </button>
+      <label class="sr-only" for="quick-tool-select">Trocar de calculadora</label>
+      <select id="quick-tool-select" class="quick-tool-select" aria-label="Trocar de calculadora"></select>
+      <button type="button" class="btn-secondary jump-result-btn" id="btn-jump-result" aria-label="Ir direto para o resultado">
+        Resultado ↓
+      </button>
+    </div>
+  </nav>
+
+  <div class="wrap">
+    <div class="session-sync-bar is-hidden" id="session-sync-bar" aria-live="polite"></div>
+  </div>
+
+  <main id="main-content" class="wrap">
+    <div id="print-dossier-header" class="print-only"></div>
+
+    <section class="hero-card" id="hero-intro">
+      <h2 id="hero-title">Calibração Hidráulica de Pulverizador (Volume de Calda)</h2>
+      <p id="hero-description">Fórmula física Q x 600 / (V x E) com autonomia do tanque e viagens inteiras, sem prescrição de defensivos ou doses (Lei nº 14.785/2023).</p>
+    </section>
+
+    <section id="hub-view" class="hub-view" aria-label="Catálogo de ferramentas rurais"></section>
+
+    <div id="app-panels"></div>
+
+    <div id="print-dossier-footer" class="print-only"></div>
+
+    <section class="seo-faq" id="seo-faq-block"><h2>Perguntas frequentes — Calibração Hidráulica de Pulverizador</h2><details><summary>A calculadora indica defensivos, princípios ativos ou doses comerciais?</summary><p>Não. O cálculo é exclusivamente físico e hidráulico (volume de calda em L/ha, autonomia do tanque e viagens). Toda aplicação de defensivos exige Receita Agronômica emitida por profissional habilitado (Lei nº 14.785/2023).</p></details><details><summary>Qual é a fórmula usada para o volume de calda em L/ha?</summary><p>Volume de calda (L/ha) = (vazão por bico em L/min x 600) / (velocidade em km/h x espaçamento entre bicos em metros).</p></details><p class="small-muted mt-md"><strong>Base normativa:</strong> Lei nº 14.785/2023 (Receita Agronômica obrigatória para defensivos) e calibração hidráulica padrão Embrapa (L/ha).</p></section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p class="footer-disclaimer" id="footer-disclaimer-text">
+        Resultado informativo e educacional baseado na legislação federal vigente e dados públicos
+        oficiais. Não substitui engenheiro agrônomo, contador rural, EMATER/ATER ou instituição financeira.
+      </p>
+      <div>
+        <strong>campo-br v0.7.0</strong> — Código aberto sob licença MIT · Ecossistema Aberto BR
+      </div>
+      <nav class="footer-links" aria-label="Links do projeto">
+        <a href="../raio-x/">Raio-X</a>
+        <a href="../zarc/">ZARC</a>
+        <a href="../delta-t-clima/">Delta-T 72h</a>
+        <a href="../terra-itr/">Terra &amp; ITR</a>
+        <a href="../calendario-campo/">Calendário Rural</a>
+        <a href="../funrural/">FUNRURAL</a>
+        <a href="../reforma-rural/">Reforma Rural</a>
+        <a href="../irpf-lcdpr/">IRPF &amp; LCDPR</a>
+        <a href="../pf-vs-pj-rural/">PF vs. PJ Rural</a>
+        <a href="../contratos-agrarios/">Contratos Agrários</a>
+        <a href="../credito-safra/">Crédito Safra</a>
+        <a href="../garantia-safra/">Garantia-Safra</a>
+        <a href="../renegociacao-credito/">Renegociação Rural</a>
+        <a href="../pgpm-pgpaf/">PGPM &amp; PGPAF</a>
+        <a href="../compras-publicas/">PNAE &amp; PAA</a>
+        <a href="../romaneio-graos/">Romaneio de Grãos</a>
+        <a href="../energia-irrigacao/">Energia &amp; Irrigação</a>
+        <a href="../calagem/">Calagem</a>
+        <a href="../semeadura/">Semeadura</a>
+        <a href="../calibracao-pulverizador/">Pulverizador</a>
+        <a href="../medidas-agrarias/">Medidas Agrárias</a>
+        <a href="../pecuaria/">Lotação &amp; ITR</a>
+        <a href="../boi-gordo/">Boi Gordo</a>
+        <a href="../pecuaria-leite/">Pecuária Leiteira</a>
+        <a href="../segurado-especial/">Segurado Especial</a>
+        <a href="../trabalho-rural/">Trabalho Rural</a>
+        <a href="../llms.txt">llms.txt</a>
+        <a href="https://github.com/vstiago/campo-br">GitHub</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script type="module" src="../js/app.js"></script>
+</body>
+</html>
