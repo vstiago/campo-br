@@ -150,7 +150,6 @@ const TAB_LABELS = {
 const MESES_SIGLA = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
 const SPLIT_FALLBACK_PANELS = {
-  "garantia-safra": "credito-safra",
   "boi-gordo": "pecuaria",
   "pecuaria-leite": "pecuaria",
   calagem: "campo-util",
@@ -1254,6 +1253,7 @@ function buildPanelReforma() {
 }
 
 function buildPanelCredito() {
+  let reactiveCtrl = null;
   const resultBox = el("div", { className: "result-area", id: "result-credito-safra" });
   const form = el("form", { className: "panel" });
   form.appendChild(
@@ -1267,7 +1267,9 @@ function buildPanelCredito() {
 
   form.appendChild(
     el("div", { className: "form-grid" }, [
-      makeMuniPicker("cred", appState.selectedMuni),
+      makeMuniPicker("cred", appState.selectedMuni, () => {
+        if (reactiveCtrl) reactiveCtrl.trigger();
+      }),
       el("div", { className: "field" }, [
         el("label", { for: "cred-area", text: "Área total (ha)" }),
         el("input", { id: "cred-area", name: "area_total_ha", type: "text", value: "40" }),
@@ -1317,8 +1319,7 @@ function buildPanelCredito() {
     ]),
   );
 
-  form.addEventListener("submit", (ev) => {
-    ev.preventDefault();
+  const runCompute = () => {
     const piiErr = guardFormTextInputs(form);
     if (piiErr) return showPiiError(resultBox, piiErr);
     const muni = getSelectedMuniFromForm(form);
@@ -1413,12 +1414,208 @@ function buildPanelCredito() {
         .catch(() => {
           sisserBox.remove();
         });
+      resultBox.appendChild(
+        el("div", { className: "actions-row mt-sm" }, [
+          el("button", {
+            type: "button",
+            className: "btn-secondary",
+            text: "Abrir simulador completo do Garantia-Safra (Semiárido / 40%) →",
+            onClick: () => switchTab("garantia-safra"),
+          }),
+        ]),
+      );
     } catch (err) {
       showFormError(resultBox, err);
     }
+  };
+
+  const enhanced = wrapReactivePanel({
+    slug: "credito-safra",
+    title: "Plano Safra 2026/27 & PROAGRO",
+    resultTitle: "Financiamento e PROAGRO",
+    badgeText: "SAC & Price exato",
+    form,
+    resultBox,
+    sessionBindings: {
+      area_total_ha: "area_total_ha",
+      receita_bruta_anual: "renda_bruta_anual_brl",
+    },
+    onTriggerCompute: runCompute,
+  });
+  reactiveCtrl = enhanced.controller;
+  return enhanced.section;
+}
+
+function buildPanelGarantiaSafra() {
+  let reactiveCtrl = null;
+  const defaultSudene = appState.selectedMuni?.sudene
+    ? appState.selectedMuni
+    : appState.munis?.byCode.get(2303501) || appState.selectedMuni;
+  const resultBox = el("div", { className: "result-area", id: "result-garantia-safra" });
+  const form = el("form", { className: "panel" });
+  form.appendChild(
+    el("div", { className: "panel-header" }, [
+      el("div", {}, [
+        el("h2", { text: "Garantia-Safra 2026/27 (Gatilho de Perda 40%)" }),
+        el("p", {
+          text: "Verifique elegibilidade no Semiárido/SUDENE, área plantada (0,6 a 5,0 ha), teto de 1,5 salário mínimo (excluindo aposentadoria rural) e gatilho de 40% (Lei nº 15.236/2025).",
+        }),
+      ]),
+      el("span", { className: "badge", text: "Lei 15.236/2025" }),
+    ]),
+  );
+
+  const muniPicker = makeMuniPicker("gs", defaultSudene, () => {
+    if (reactiveCtrl) reactiveCtrl.trigger();
   });
 
-  return el("section", { id: "panel-credito-safra" }, [form, resultBox]);
+  form.appendChild(
+    el("div", { className: "form-grid" }, [
+      muniPicker,
+      el("div", { className: "field" }, [
+        el("label", { for: "gs-area-total", text: "Área total do imóvel (ha, até 4 MF)" }),
+        el("input", { id: "gs-area-total", name: "area_total_ha", type: "text", value: "12" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "gs-area-plant", text: "Área plantada coberta (ha, 0,6 a 5,0)" }),
+        el("input", { id: "gs-area-plant", name: "area_plantada_garantia_safra_ha", type: "text", value: "2,5" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "gs-cultura", text: "Cultura plantada" }),
+        el("select", { id: "gs-cultura", name: "cultura_garantia_safra" }, [
+          el("option", { value: "Feijão", text: "Feijão", selected: true }),
+          el("option", { value: "Milho", text: "Milho" }),
+          el("option", { value: "Mandioca", text: "Mandioca" }),
+          el("option", { value: "Arroz", text: "Arroz" }),
+          el("option", { value: "Algodão", text: "Algodão" }),
+        ]),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "gs-renda", text: "Renda familiar mensal bruta (R$)" }),
+        el("input", { id: "gs-renda", name: "renda_familiar_mensal_brl", type: "text", value: "2200,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "gs-apos", text: "Aposentadoria rural incluída na renda (R$, excluída do teto)" }),
+        el("input", { id: "gs-apos", name: "aposentadoria_rural_mensal_brl", type: "text", value: "0,00" }),
+      ]),
+      el("div", { className: "field" }, [
+        el("label", { for: "gs-perda", text: "Perda municipal estimada (% — gatilho 40%)" }),
+        el("input", { id: "gs-perda", name: "perda_municipal_estimada_pct", type: "text", value: "45" }),
+      ]),
+      el("label", { className: "checkbox-row" }, [
+        el("input", { type: "checkbox", name: "possui_caf_ativo", checked: true }),
+        "Possui CAF/DAP ativo de agricultor familiar (não informe o número)",
+      ]),
+    ]),
+  );
+
+  form.appendChild(
+    el("div", { className: "actions-row" }, [
+      el("button", { type: "submit", className: "btn-primary", text: "Verificar Garantia-Safra" }),
+    ]),
+  );
+
+  const runCompute = () => {
+    const piiErr = guardFormTextInputs(form);
+    if (piiErr) return showPiiError(resultBox, piiErr);
+    const muni = getSelectedMuniFromForm(form);
+    if (!muni) return showFormError(resultBox, new Error("Selecione um município IBGE válido."));
+    const fd = new FormData(form);
+    try {
+      const optStr = (k) => {
+        const v = String(fd.get(k) || "").trim();
+        return v || null;
+      };
+      const res = calcularCreditoSafra(
+        {
+          code_muni: muni.code_muni,
+          area_total_ha: String(fd.get("area_total_ha") || "0"),
+          renda_bruta_anual_brl: "30000",
+          pct_renda_agropecuaria: "100",
+          possui_caf_ativo: fd.get("possui_caf_ativo") === "on",
+          valor_financiado_brl: "5000",
+          prazo_total_meses: 12,
+          carencia_meses: 0,
+          sistema_amortizacao: "sac",
+          juros_na_carencia: "pagar",
+          area_plantada_garantia_safra_ha: optStr("area_plantada_garantia_safra_ha"),
+          renda_familiar_mensal_brl: optStr("renda_familiar_mensal_brl"),
+          aposentadoria_rural_mensal_brl: optStr("aposentadoria_rural_mensal_brl") || "0",
+          cultura_garantia_safra: optStr("cultura_garantia_safra"),
+          perda_municipal_estimada_pct: optStr("perda_municipal_estimada_pct"),
+        },
+        muni,
+        appState.params,
+        appState.version,
+      );
+      const gs = res.garantia_safra;
+      clear(resultBox);
+      resultBox.appendChild(
+        el("div", { className: "kpi-grid" }, [
+          makeKpi(
+            "Situação Garantia-Safra",
+            humanizeSlug("garantia_safra", gs.status_elegibilidade),
+            `${muni.name}/${muni.uf} · ${gs.municipio_elegivel ? "Área SUDENE/habilitada" : "Fora da área SUDENE"}`,
+            gs.elegivel,
+          ),
+          makeKpi(
+            "Benefício e cota do agricultor",
+            rFormatBrl(gs.beneficio_valor_brl),
+            `Adesão: ${rFormatBrl(gs.contribuicao_agricultor_brl)} (retorno ${gs.retorno_sobre_cota_agricultor || "—"}×)`,
+          ),
+          makeKpi(
+            "Renda considerada",
+            gs.renda_considerada_mensal_brl !== null ? rFormatBrl(gs.renda_considerada_mensal_brl) : "Pendente",
+            `Teto 1,5 SM: ${rFormatBrl(gs.renda_max_mensal_brl)}`,
+          ),
+          makeKpi(
+            "Gatilho de perda municipal",
+            gs.gatilho_acionado === true
+              ? "Acionado (≥ 40%)"
+              : gs.gatilho_acionado === false
+                ? "Abaixo de 40%"
+                : `Mínimo ${fmtPctBr(gs.gatilho_perda_pct)}%`,
+            `Culturas: ${gs.culturas_cobertas.join(", ")}`,
+          ),
+        ]),
+      );
+      if (gs.motivos_inelegibilidade.length > 0) {
+        resultBox.appendChild(
+          el("div", { className: "alert-box is-warn mt-sm" }, [
+            el("strong", { text: "Pontos impeditivos identificados:" }),
+            el("ul", {}, gs.motivos_inelegibilidade.map((m) => el("li", { text: m }))),
+          ]),
+        );
+      }
+      if (gs.criterios_pendentes.length > 0) {
+        resultBox.appendChild(
+          el("div", { className: "alert-box is-info mt-sm" }, [
+            el("strong", { text: "Critérios pendentes de confirmação:" }),
+            el("ul", {}, gs.criterios_pendentes.map((p) => el("li", { text: p }))),
+          ]),
+        );
+      }
+      const citEl = makeCitationsBlock(res.citacoes);
+      if (citEl) resultBox.appendChild(citEl);
+    } catch (err) {
+      showFormError(resultBox, err);
+    }
+  };
+
+  const enhanced = wrapReactivePanel({
+    slug: "garantia-safra",
+    title: "Garantia-Safra (Gatilho 40%)",
+    resultTitle: "Elegibilidade Garantia-Safra",
+    badgeText: "Lei 15.236/2025",
+    form,
+    resultBox,
+    sessionBindings: {
+      area_total_ha: "area_total_ha",
+    },
+    onTriggerCompute: runCompute,
+  });
+  reactiveCtrl = enhanced.controller;
+  return enhanced.section;
 }
 
 function buildPanelTerra() {
@@ -2210,7 +2407,7 @@ function buildPanelComprasPublicas() {
           el("option", { value: "grupo_formal", text: "Grupo formal (cooperativa/associação)" }),
         ]),
       ]),
-      el("div", { className: "field" }, [
+      el("div", { className: "field", "data-show-when": "perfil_fornecedor=grupo_informal,cooperativa_associacao" }, [
         el("label", { for: "pp-agris", text: "Nº de agricultores com CAF ativa" }),
         el("input", { id: "pp-agris", name: "numero_agricultores_caf", type: "number", min: "1", max: "10000", value: "1" }),
       ]),
@@ -2246,8 +2443,7 @@ function buildPanelComprasPublicas() {
     ]),
   );
 
-  form.addEventListener("submit", async (ev) => {
-    ev.preventDefault();
+  const runCompute = async () => {
     const piiErr = guardFormTextInputs(form);
     if (piiErr) return showPiiError(resultBox, piiErr);
     const fd = new FormData(form);
@@ -2269,7 +2465,7 @@ function buildPanelComprasPublicas() {
       const res = simularPnaePaa(
         {
           perfil_fornecedor: String(fd.get("perfil_fornecedor") || "individual"),
-          numero_agricultores_caf: parseFormStrictInt(fd.get("numero_agricultores_caf"), "nº de agricultores CAF"),
+          numero_agricultores_caf: parseFormStrictInt(fd.get("numero_agricultores_caf") || "1", "nº de agricultores CAF"),
           num_entidades_executoras: parseFormStrictInt(fd.get("num_entidades_executoras"), "nº de entidades executoras"),
           recurso_federal_entidade_anual: String(fd.get("recurso_federal_entidade_anual") || "0"),
           preco_convencional_kg: String(fd.get("preco_convencional_kg") || "0"),
@@ -2361,9 +2557,53 @@ function buildPanelComprasPublicas() {
     } catch (err) {
       showFormError(resultBox, err);
     }
-  });
+  };
 
-  return el("section", { id: "panel-compras-publicas" }, [form, resultBox]);
+  let activeView = appState.activeMode === "pncp" ? "pncp" : "pnae";
+  const btnPnae = el("button", {
+    type: "button",
+    className: "mode-toggle-btn",
+    "aria-pressed": activeView === "pnae" ? "true" : "false",
+    text: "Simulador PNAE 45% & PAA",
+  });
+  const btnPncp = el("button", {
+    type: "button",
+    className: "mode-toggle-btn",
+    "aria-pressed": activeView === "pncp" ? "true" : "false",
+    text: "Radar Editais PNCP (35 editais)",
+  });
+  const modeBar = el("div", { className: "mode-toggle", role: "group", "aria-label": "Visão de Compras Públicas" }, [
+    btnPnae,
+    btnPncp,
+  ]);
+  const applyModeFocus = (mode) => {
+    activeView = mode;
+    btnPnae.setAttribute("aria-pressed", mode === "pnae" ? "true" : "false");
+    btnPncp.setAttribute("aria-pressed", mode === "pncp" ? "true" : "false");
+    if (mode === "pncp") {
+      const ufEl = form.querySelector("#pp-uf");
+      if (ufEl && typeof ufEl.focus === "function") ufEl.focus();
+    }
+  };
+  btnPnae.addEventListener("click", () => applyModeFocus("pnae"));
+  btnPncp.addEventListener("click", () => applyModeFocus("pncp"));
+
+  const enhanced = wrapReactivePanel({
+    slug: "compras-publicas",
+    title: "Compras Públicas (PNAE 45%, PAA & PNCP)",
+    resultTitle: "Cota 45%, Tetos e Radar PNCP",
+    badgeText: "Lei 15.226/2025",
+    form,
+    resultBox,
+    sessionBindings: {
+      uf: "uf",
+    },
+    onTriggerCompute: () => {
+      void runCompute();
+    },
+  });
+  enhanced.formCol.prepend(modeBar);
+  return enhanced.section;
 }
 
 function buildPanelPgpmPgpaf() {
@@ -2483,7 +2723,7 @@ function buildPanelPgpmPgpaf() {
         el("label", { for: "pg-usado", text: "Desconto PGPAF já usado no ano (R$)" }),
         el("input", { id: "pg-usado", name: "bonus_ja_utilizado_ano_brl", type: "text", inputmode: "decimal", value: "0,00" }),
       ]),
-      el("div", { className: "field" }, [
+      el("div", { className: "field", "data-show-when": "modalidade=investimento" }, [
         el("label", { for: "pg-part", text: "% do produto na renda (investimento)" }),
         el("input", { id: "pg-part", name: "participacao_produto_renda_pct", type: "text", inputmode: "decimal", value: "100,00" }),
       ]),
@@ -2508,7 +2748,7 @@ function buildPanelPgpmPgpaf() {
         el("label", { for: "pg-rec-pgpaf", text: "Preço recebido PGPAF (opcional, R$/un.)" }),
         el("input", { id: "pg-rec-pgpaf", name: "preco_recebido_pgpaf_brl", type: "text", inputmode: "decimal", placeholder: "ex.: 18,50" }),
       ]),
-      el("label", { className: "checkbox-row" }, [
+      el("label", { className: "checkbox-row", "data-show-when": "modalidade=investimento" }, [
         el("input", { type: "checkbox", name: "usar_cesta_investimento" }),
         "Usar cesta oficial de 4 produtos no investimento (Feijão, Milho, Leite, Mandioca)",
       ]),
@@ -2532,7 +2772,7 @@ function buildPanelPgpmPgpaf() {
   );
 
   form.appendChild(
-    el("details", { className: "details-block mt-sm", open: false }, [
+    el("details", { className: "details-block mt-sm", id: "pg-pgpm-details", open: appState.activeMode === "pgpm" }, [
       el("summary", { text: "Comparador PGPM — Preço Mínimo Oficial (opcional)" }),
       el("div", { className: "form-grid mt-xs" }, [
         el("div", { className: "field" }, [
@@ -2558,8 +2798,7 @@ function buildPanelPgpmPgpaf() {
     ]),
   );
 
-  form.addEventListener("submit", (ev) => {
-    ev.preventDefault();
+  const runCompute = () => {
     const piiErr = guardFormTextInputs(form);
     if (piiErr) return showPiiError(resultBox, piiErr);
     const fd = new FormData(form);
@@ -2717,9 +2956,49 @@ function buildPanelPgpmPgpaf() {
     } catch (err) {
       showFormError(resultBox, err);
     }
-  });
+  };
 
-  return el("section", { id: "panel-pgpm-pgpaf" }, [form, resultBox]);
+  let pgMode = appState.activeMode === "pgpm" ? "pgpm" : "pgpaf";
+  const btnPgpaf = el("button", {
+    type: "button",
+    className: "mode-toggle-btn",
+    "aria-pressed": pgMode === "pgpaf" ? "true" : "false",
+    text: "Bônus PGPAF (PRONAF)",
+  });
+  const btnPgpm = el("button", {
+    type: "button",
+    className: "mode-toggle-btn",
+    "aria-pressed": pgMode === "pgpm" ? "true" : "false",
+    text: "Preço Mínimo PGPM (CONAB)",
+  });
+  const modeBar = el("div", { className: "mode-toggle", role: "group", "aria-label": "Modo PGPAF ou PGPM" }, [
+    btnPgpaf,
+    btnPgpm,
+  ]);
+  const setPgMode = (next) => {
+    pgMode = next;
+    btnPgpaf.setAttribute("aria-pressed", next === "pgpaf" ? "true" : "false");
+    btnPgpm.setAttribute("aria-pressed", next === "pgpm" ? "true" : "false");
+    const pgpmDetails = form.querySelector("#pg-pgpm-details");
+    if (pgpmDetails) pgpmDetails.open = next === "pgpm";
+  };
+  btnPgpaf.addEventListener("click", () => setPgMode("pgpaf"));
+  btnPgpm.addEventListener("click", () => setPgMode("pgpm"));
+
+  const enhanced = wrapReactivePanel({
+    slug: "pgpm-pgpaf",
+    title: "PGPAF (Bônus PRONAF) & Preço Mínimo PGPM",
+    resultTitle: "Desconto PGPAF e Garantia PGPM",
+    badgeText: "Portarias DOU",
+    form,
+    resultBox,
+    sessionBindings: {
+      uf: "uf",
+    },
+    onTriggerCompute: runCompute,
+  });
+  enhanced.formCol.prepend(modeBar);
+  return enhanced.section;
 }
 
 function buildPanelContratosAgrarios() {
@@ -3315,9 +3594,11 @@ function buildPanelRenegociacaoCredito() {
     }),
   );
 
+  let reactiveCtrl = null;
   const picker = makeMuniPicker("rc", localMuni, (m) => {
     localMuni = m;
     appState.selectedMuni = m;
+    if (reactiveCtrl) reactiveCtrl.trigger();
   });
   form.appendChild(el("div", { className: "form-grid" }, [picker]));
 
@@ -3413,8 +3694,7 @@ function buildPanelRenegociacaoCredito() {
     ]),
   );
 
-  form.addEventListener("submit", (ev) => {
-    ev.preventDefault();
+  const runCompute = () => {
     const piiErr = guardFormTextInputs(form);
     if (piiErr) {
       showPiiError(resultBox, piiErr);
@@ -3532,9 +3812,19 @@ function buildPanelRenegociacaoCredito() {
     } catch (err) {
       showFormError(resultBox, err);
     }
-  });
+  };
 
-  return el("section", { id: "panel-renegociacao-credito" }, [form, resultBox]);
+  const enhanced = wrapReactivePanel({
+    slug: "renegociacao-credito",
+    title: "Renegociação de Crédito Rural (MCR 2-6-4)",
+    resultTitle: "Alongamento e Súmula 298 STJ",
+    badgeText: "MCR 2-6-4",
+    form,
+    resultBox,
+    onTriggerCompute: runCompute,
+  });
+  reactiveCtrl = enhanced.controller;
+  return enhanced.section;
 }
 
 function buildPanelRomaneioGraos() {
@@ -5198,12 +5488,13 @@ function renderHubView() {
 }
 
 function buildToolPanelBySlug(slug) {
-  const target = VALID_TABS.includes(slug) ? slug : SPLIT_FALLBACK_PANELS[slug] || "raio-x";
+  const target = slug === "garantia-safra" || VALID_TABS.includes(slug) ? slug : SPLIT_FALLBACK_PANELS[slug] || "raio-x";
   if (target === "raio-x") return buildPanelRaioX();
   if (target === "zarc") return buildPanelZarc();
   if (target === "funrural") return buildPanelFunrural();
   if (target === "reforma-rural") return buildPanelReforma();
   if (target === "credito-safra") return buildPanelCredito();
+  if (target === "garantia-safra") return buildPanelGarantiaSafra();
   if (target === "terra-itr") return buildPanelTerra();
   if (target === "irpf-lcdpr") return buildPanelIrpfLcdpr();
   if (target === "calendario-campo") return buildPanelCalendarioCampo();
