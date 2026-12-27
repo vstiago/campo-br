@@ -17,7 +17,7 @@ from campo_br.models.terra_itr import StrictDecimalInput
 PerfilFornecedorPnae = Literal["individual", "grupo_informal", "grupo_formal"]
 VersaoNormativaPnaePaa = Literal["2026-12", "2027-01"]
 
-CROSS_LINK_DIREITOS_BR_PAA = "https://vstiago.github.io/direitos-br/"
+CROSS_LINK_DIREITOS_BR_PAA = "https://vstiago.github.io/direitos-br/paa/"
 
 
 class PnaePaaInput(StrictInputModel):

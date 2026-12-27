@@ -16,7 +16,7 @@ import {
   selectParamsVersion,
 } from "./money.js";
 
-export const CROSS_LINK_DIREITOS_BR_PAA = "https://vstiago.github.io/direitos-br/";
+export const CROSS_LINK_DIREITOS_BR_PAA = "https://vstiago.github.io/direitos-br/paa/";
 
 const URL_LEI_11947 = "https://www.planalto.gov.br/ccivil_03/_ato2007-2010/2009/lei/l11947.htm";
 const URL_LEI_15226 = "https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2025/lei/l15226.htm";
