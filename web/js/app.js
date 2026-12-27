@@ -26,8 +26,14 @@ import {
   AVISO_LEGAL_CAMPO,
   fmtPctBr,
   formatDateBr,
+  formatDecBr,
   rFormatBrl,
 } from "./money.js";
+import {
+  classifyUiError,
+  createKpiElement,
+  humanizeSlug,
+} from "./ui-formatters.js";
 import { compararPfVsPjRural } from "./pf-vs-pj-rural.js";
 import { detectRuralPiiInString } from "./pii.js";
 import {
@@ -161,6 +167,21 @@ function showPiiError(container, message) {
   );
 }
 
+function showFormError(container, err) {
+  const classified = classifyUiError(err);
+  if (classified.kind === "pii") {
+    showPiiError(container, classified.message);
+    return;
+  }
+  clear(container);
+  container.appendChild(
+    el("div", { className: "alert-box is-warn", role: "alert" }, [
+      el("strong", { text: classified.prefix }),
+      classified.message,
+    ]),
+  );
+}
+
 function guardFormTextInputs(form) {
   const inputs = form.querySelectorAll("input[type='text'], input[type='search'], textarea");
   for (const inp of inputs) {
@@ -174,11 +195,7 @@ function guardFormTextInputs(form) {
 }
 
 function makeKpi(label, value, sub = "", highlight = false) {
-  return el("div", { className: highlight ? "kpi-card is-highlight" : "kpi-card" }, [
-    el("div", { className: "kpi-label", text: label }),
-    el("div", { className: "kpi-value", text: value }),
-    sub ? el("div", { className: "kpi-sub", text: sub }) : null,
-  ]);
+  return createKpiElement(document, label, value, sub, highlight);
 }
 
 function makeAlertsList(alertas) {
@@ -671,10 +688,10 @@ function buildPanelRaioX() {
       clear(resultBox);
       resultBox.appendChild(
         el("div", { className: "kpi-grid" }, [
-          makeKpi("Trilha recomendada", res.trilha_recomendada.replace("_", " "), res.trilha_motivo, true),
-          makeKpi("Módulos fiscais", `${fmtPctBr(res.terra_itr.modulos_fiscais)} MF`, `Porte: ${res.terra_itr.porte_fundiario}`),
-          makeKpi("FUNRURAL mais econômico", res.funrural.opcao_mais_economica, `Economia: ${rFormatBrl(res.funrural.economia_anual_brl)}/ano`),
-          makeKpi("Reforma LC 214/2025", res.reforma_rural.enquadramento.replaceAll("_", " "), `Corte: ${rFormatBrl(res.reforma_rural.limite_nao_contribuinte_brl)}`),
+          makeKpi("Trilha recomendada", humanizeSlug("track", res.trilha_recomendada), res.trilha_motivo, true),
+          makeKpi("Módulos fiscais", `${fmtPctBr(res.terra_itr.modulos_fiscais)} MF`, `Porte: ${humanizeSlug("porte", res.terra_itr.porte_fundiario)}`),
+          makeKpi("FUNRURAL mais econômico", humanizeSlug("funrural", res.funrural.opcao_mais_economica), `Economia: ${rFormatBrl(res.funrural.economia_anual_brl)}/ano`),
+          makeKpi("Reforma LC 214/2025", humanizeSlug("reforma_status", res.reforma_rural.enquadramento), `Corte: ${rFormatBrl(res.reforma_rural.limite_nao_contribuinte_brl)}`),
           makeKpi("Plano Safra 26/27", res.credito_safra.enquadramento_plano_safra.toUpperCase(), res.credito_safra.simulacao.linha_nome),
           makeKpi("Histórico seca S2iD", `${res.historico_climatico.s2id_seca_count} decreto(s)`, `${muni.name}/${muni.uf}`),
         ]),
@@ -688,7 +705,7 @@ function buildPanelRaioX() {
           { className: "kpi-grid" },
           res.modulos_complementares_v2.map((op) =>
             el("div", { className: "kpi-card" }, [
-              el("div", { className: "kpi-label", text: op.modulo }),
+              el("div", { className: "kpi-label", text: humanizeSlug("module", op.modulo) }),
               el("div", { className: "kpi-value", text: op.titulo }),
               el("p", { className: "small-muted", text: op.resumo }),
               VALID_TABS.includes(op.modulo)
@@ -716,7 +733,7 @@ function buildPanelRaioX() {
       resultBox.appendChild(makeShareBox(res.share_hash));
       window.history.replaceState(null, "", res.share_hash);
     } catch (err) {
-      showPiiError(resultBox, err.message);
+      showFormError(resultBox, err);
     }
   });
 
@@ -870,7 +887,7 @@ function buildPanelZarc() {
           cultivaresBox.remove();
         });
     } catch (err) {
-      showPiiError(resultBox, err.message);
+      showFormError(resultBox, err);
     }
   });
 
@@ -949,7 +966,7 @@ function buildPanelFunrural() {
       clear(resultBox);
       resultBox.appendChild(
         el("div", { className: "kpi-grid" }, [
-          makeKpi("Opção mais econômica", res.opcao_mais_economica, `Economia: ${rFormatBrl(res.economia_anual_brl)}/ano`, true),
+          makeKpi("Opção mais econômica", humanizeSlug("funrural", res.opcao_mais_economica), `Economia: ${rFormatBrl(res.economia_anual_brl)}/ano`, true),
           makeKpi("Total Comercialização", rFormatBrl(res.comercializacao_total_brl), `Alíquota efetiva: ${fmtPctBr(res.aliquota_efetiva_comercializacao_pct)}%`),
           makeKpi("Total Folha (+ SENAR)", res.folha_elegivel_opcao ? rFormatBrl(res.folha_total_brl) : "Não aplicável", res.folha_elegivel_opcao ? `SENAR mantido: ${rFormatBrl(res.folha_senar_sobre_comercializacao_brl)}` : "Somente comercialização"),
           makeKpi("Ponto de equilíbrio da folha", res.ponto_equilibrio_folha_brl ? rFormatBrl(res.ponto_equilibrio_folha_brl) : "n/a", res.ponto_equilibrio_folha_pct_receita ? `${fmtPctBr(res.ponto_equilibrio_folha_pct_receita)}% da receita` : ""),
@@ -960,7 +977,7 @@ function buildPanelFunrural() {
       const citEl = makeCitationsBlock(res.citacoes);
       if (citEl) resultBox.appendChild(citEl);
     } catch (err) {
-      showPiiError(resultBox, err.message);
+      showFormError(resultBox, err);
     }
   });
 
@@ -1052,10 +1069,10 @@ function buildPanelReforma() {
       clear(resultBox);
       resultBox.appendChild(
         el("div", { className: "kpi-grid" }, [
-          makeKpi("Enquadramento", res.enquadramento.replaceAll("_", " "), `${fmtPctBr(res.percentual_limite_utilizado_pct)}% do corte`, true),
+          makeKpi("Enquadramento", humanizeSlug("reforma_status", res.enquadramento), `${fmtPctBr(res.percentual_limite_utilizado_pct)}% do corte`, true),
           makeKpi("Dispensa CNPJ técnico", res.dispensa_cnpj_aplicavel ? `Até ${formatDateBr(res.dispensa_cnpj_ate)}` : "Não aplicável", res.exige_cnpj_tecnico ? "Exige CNPJ técnico" : ""),
           makeKpi("Crédito presumido (op.)", res.credito_presumido_operacao_brl ? rFormatBrl(res.credito_presumido_operacao_brl) : rFormatBrl(res.credito_presumido_b2b_anual_brl), `C = ${fmtPctBr(res.credito_presumido_c_pct)}%`),
-          makeKpi("Impacto líquido opção", rFormatBrl(res.impacto_liquido_opcao_brl), `Recomendação: ${res.recomendacao_regime.replaceAll("_", " ")}`),
+          makeKpi("Impacto líquido opção", rFormatBrl(res.impacto_liquido_opcao_brl), `Recomendação: ${humanizeSlug("reforma_rec", res.recomendacao_regime)}`),
         ]),
       );
       const alertsEl = makeAlertsList(res.alertas);
@@ -1063,7 +1080,7 @@ function buildPanelReforma() {
       const citEl = makeCitationsBlock(res.citacoes);
       if (citEl) resultBox.appendChild(citEl);
     } catch (err) {
-      showPiiError(resultBox, err.message);
+      showFormError(resultBox, err);
     }
   });
 
@@ -1169,7 +1186,7 @@ function buildPanelCredito() {
           makeKpi("Taxa efetiva a.a.", `${fmtPctBr(s.taxa_efetiva_anual_pct)}%`, `Mensal: ${fmtPctBr(s.taxa_efetiva_mensal_pct)}% a.m.`),
           makeKpi("Total de juros", rFormatBrl(s.total_juros_brl), `Total pago: ${rFormatBrl(s.total_pago_brl)}`),
           makeKpi("1ª parcela amort.", rFormatBrl(s.primeira_prestacao_amortizacao_brl), `Última: ${rFormatBrl(s.ultima_prestacao_brl)}`),
-          makeKpi("Garantia-Safra", res.garantia_safra.status_elegibilidade.replaceAll("_", " "), res.garantia_safra.municipio_elegivel ? `Gatilho ${fmtPctBr(res.garantia_safra.gatilho_perda_pct)}% · Benefício ${rFormatBrl(res.garantia_safra.beneficio_valor_brl)}` : "Município fora do escopo"),
+          makeKpi("Garantia-Safra", humanizeSlug("garantia_safra", res.garantia_safra.status_elegibilidade), res.garantia_safra.municipio_elegivel ? `Gatilho ${fmtPctBr(res.garantia_safra.gatilho_perda_pct)}% · Benefício ${rFormatBrl(res.garantia_safra.beneficio_valor_brl)}` : "Município fora do escopo"),
         ]),
       );
 
@@ -1231,7 +1248,7 @@ function buildPanelCredito() {
           sisserBox.remove();
         });
     } catch (err) {
-      showPiiError(resultBox, err.message);
+      showFormError(resultBox, err);
     }
   });
 
@@ -1302,7 +1319,7 @@ function buildPanelTerra() {
       clear(resultBox);
       resultBox.appendChild(
         el("div", { className: "kpi-grid" }, [
-          makeKpi("Módulos Fiscais", `${fmtPctBr(res.modulos_fiscais)} MF`, `Porte: ${res.porte_fundiario}`, true),
+          makeKpi("Módulos Fiscais", `${fmtPctBr(res.modulos_fiscais)} MF`, `Porte: ${humanizeSlug("porte", res.porte_fundiario)}`, true),
           makeKpi("Reserva Legal mín.", `${fmtPctBr(res.rl_percentual_obrigatorio)}%`, `${fmtPctBr(res.rl_area_obrigatoria_ha)} ha`),
           makeKpi("Grau de Utilização", `${fmtPctBr(res.grau_utilizacao_pct)}%`, `Alíquota ITR: ${fmtPctBr(res.aliquota_itr_pct)}%`),
           makeKpi("ITR devido", res.itr_devido_brl ? rFormatBrl(res.itr_devido_brl) : "n/a", res.pequena_gleba_imune ? "Imune (pequena gleba)" : res.vtnt_brl ? `VTNt: ${rFormatBrl(res.vtnt_brl)}` : ""),
@@ -1349,7 +1366,7 @@ function buildPanelTerra() {
           vtnBox.remove();
         });
     } catch (err) {
-      showPiiError(resultBox, err.message);
+      showFormError(resultBox, err);
     }
   });
 
@@ -1470,7 +1487,7 @@ function buildPanelIrpfLcdpr() {
       const citEl = makeCitationsBlock(res.citacoes);
       if (citEl) resultBox.appendChild(citEl);
     } catch (err) {
-      showPiiError(resultBox, err.message);
+      showFormError(resultBox, err);
     }
   });
 
@@ -1581,7 +1598,7 @@ function buildPanelCalendarioCampo() {
         el("div", { className: "kpi-grid" }, [
           makeKpi("Total de eventos", String(res.total_eventos), `Ano ${res.ano_calendario}`, true),
           makeKpi("Marcos críticos", String(res.eventos_criticos), "Prioridade máxima"),
-          makeKpi("Perfil", res.perfil_produtor.replace(/_/g, " "), `UF: ${res.uf}`),
+          makeKpi("Perfil", humanizeSlug("calendar_profile", res.perfil_produtor), `UF: ${res.uf}`),
           makeKpi("Arquivo .ics", "RFC 5545", res.provisional ? "Contém marcos provisórios" : "Base consolidada"),
         ]),
       );
@@ -1601,7 +1618,7 @@ function buildPanelCalendarioCampo() {
           el("td", {}, [
             el("span", {
               className: item.criticidade === "critica" ? "badge badge-warn" : "badge",
-              text: item.criticidade.toUpperCase(),
+              text: humanizeSlug("calendar_priority", item.criticidade),
             }),
           ]),
           el("td", { text: item.titulo }),
@@ -1628,7 +1645,7 @@ function buildPanelCalendarioCampo() {
       const citEl = makeCitationsBlock(res.citacoes);
       if (citEl) resultBox.appendChild(citEl);
     } catch (err) {
-      showPiiError(resultBox, err.message);
+      showFormError(resultBox, err);
     }
   });
 
@@ -1800,7 +1817,7 @@ function buildPanelSeguradoEspecial() {
       const citEl = makeCitationsBlock(res.citacoes);
       if (citEl) resultBox.appendChild(citEl);
     } catch (err) {
-      showPiiError(resultBox, err.message);
+      showFormError(resultBox, err);
     }
   });
 
@@ -1933,7 +1950,7 @@ function buildPanelTrabalhoRural() {
       const citEl = makeCitationsBlock(res.citacoes);
       if (citEl) resultBox.appendChild(citEl);
     } catch (err) {
-      showPiiError(resultBox, err.message);
+      showFormError(resultBox, err);
     }
   });
 
@@ -2114,7 +2131,7 @@ function buildPanelComprasPublicas() {
       const citEl = makeCitationsBlock(res.citacoes);
       if (citEl) resultBox.appendChild(citEl);
     } catch (err) {
-      showPiiError(resultBox, err.message);
+      showFormError(resultBox, err);
     }
   });
 
@@ -2382,7 +2399,7 @@ function buildPanelPgpmPgpaf() {
 
       if (p.motivos_inelegibilidade.length > 0) {
         resultBox.appendChild(
-          el("div", { className: "alert-box is-danger mt-sm" }, [
+          el("div", { className: "alert-box is-error mt-sm" }, [
             el("strong", { text: "Motivos de inelegibilidade ao PGPAF:" }),
             el("ul", { className: "mt-xs" }, p.motivos_inelegibilidade.map((m) => el("li", { text: m }))),
           ]),
@@ -2426,7 +2443,7 @@ function buildPanelPgpmPgpaf() {
         resultBox.appendChild(
           el("details", { className: "details-block mt-sm", open: true }, [
             el("summary", {
-              text: `PGPM — ${g.produto} (${g.regiao}) — ${g.situacao.toUpperCase()}`,
+              text: `PGPM — ${g.produto} (${g.regiao}) — ${humanizeSlug("pgpm_status", g.situacao)}`,
             }),
             el("div", { className: "kpi-grid mt-xs" }, [
               makeKpi("Preço mínimo PGPM", rFormatBrl(g.preco_minimo_brl), `${g.unidade} · ${g.portaria}`),
@@ -2470,7 +2487,7 @@ function buildPanelPgpmPgpaf() {
       const citEl = makeCitationsBlock(res.citacoes);
       if (citEl) resultBox.appendChild(citEl);
     } catch (err) {
-      showPiiError(resultBox, err.message);
+      showFormError(resultBox, err);
     }
   });
 
@@ -2633,7 +2650,7 @@ function buildPanelContratosAgrarios() {
           ),
           makeKpi(
             "Risco de falsa parceria",
-            rs.nivel_risco.toUpperCase(),
+            humanizeSlug("contract_risk", rs.nivel_risco),
             `${rs.pontuacao_fatores} fator(es) de atenção`,
           ),
           makeKpi(
@@ -2710,7 +2727,7 @@ function buildPanelContratosAgrarios() {
       );
 
       resultBox.appendChild(
-        el("div", { className: "alerts-box mt-sm" }, [
+        el("div", { className: "alerts-stack mt-sm" }, [
           el("strong", { text: "Condição obrigatória para tributação como atividade rural:" }),
           el("p", { text: cp.aviso_condicional_parceria }),
         ]),
@@ -2727,7 +2744,7 @@ function buildPanelContratosAgrarios() {
 
       if (rs.motivos.length > 0) {
         resultBox.appendChild(
-          el("div", { className: "alerts-box mt-sm" }, [
+          el("div", { className: "alerts-stack mt-sm" }, [
             el("strong", { text: "Fatores de risco de falsa parceria:" }),
             el("ul", {}, rs.motivos.map((m) => el("li", { text: m }))),
           ]),
@@ -2742,7 +2759,7 @@ function buildPanelContratosAgrarios() {
       const citEl = makeCitationsBlock(res.citacoes);
       if (citEl) resultBox.appendChild(citEl);
     } catch (err) {
-      showPiiError(resultBox, err.message);
+      showFormError(resultBox, err);
     }
   });
 
@@ -2823,15 +2840,15 @@ function buildPanelPfVsPjRural() {
         ]),
       ]),
       el("div", { className: "field" }, [
-        el("label", { for: "pvp-zero-pis", text: "PIS/COFINS (apenas cenário 2026)" }),
-        el("label", { className: "checkbox-row" }, [
+        el("span", { className: "field-caption small-muted", text: "PIS/COFINS (apenas cenário 2026)" }),
+        el("label", { className: "checkbox-row", for: "pvp-zero-pis" }, [
           el("input", { id: "pvp-zero-pis", name: "aliquota_zero_pis_cofins", type: "checkbox", disabled: true }),
           el("span", { text: "Receita com alíquota zero / exportação" }),
         ]),
       ]),
       el("div", { className: "field" }, [
-        el("label", { for: "pvp-distribuir", text: "Dividendos (Lei 15.270/2025)" }),
-        el("label", { className: "checkbox-row" }, [
+        el("span", { className: "field-caption small-muted", text: "Dividendos (Lei 15.270/2025)" }),
+        el("label", { className: "checkbox-row", for: "pvp-distribuir" }, [
           el("input", { id: "pvp-distribuir", name: "distribuir_lucros_mensalmente", type: "checkbox", checked: true }),
           el("span", { text: "Distribuir lucro mensalmente aos sócios" }),
         ]),
@@ -2860,6 +2877,8 @@ function buildPanelPfVsPjRural() {
 
   form.addEventListener("submit", (evt) => {
     evt.preventDefault();
+    const piiErr = guardFormTextInputs(form);
+    if (piiErr) return showPiiError(resultBox, piiErr);
     clear(resultBox);
     try {
       const fd = new FormData(form);
@@ -2971,9 +2990,9 @@ function buildPanelPfVsPjRural() {
           ]),
           el("tr", {}, [
             el("td", { text: "FUNRURAL (melhor opção)" }),
-            el("td", { text: `${rFormatBrl(pf.funrural_melhor_brl)} (${pf.opcao_funrural})` }),
-            el("td", { text: `${rFormatBrl(lp.funrural_melhor_brl)} (${lp.opcao_funrural})` }),
-            el("td", { text: `${rFormatBrl(lr.funrural_melhor_brl)} (${lr.opcao_funrural})` }),
+            el("td", { text: `${rFormatBrl(pf.funrural_melhor_brl)} (${humanizeSlug("funrural", pf.opcao_funrural)})` }),
+            el("td", { text: `${rFormatBrl(lp.funrural_melhor_brl)} (${humanizeSlug("funrural", lp.opcao_funrural)})` }),
+            el("td", { text: `${rFormatBrl(lr.funrural_melhor_brl)} (${humanizeSlug("funrural", lr.opcao_funrural)})` }),
           ]),
           el("tr", {}, [
             el("td", { text: "Consumo (IBS/CBS ou PIS/COFINS)" }),
@@ -3012,7 +3031,7 @@ function buildPanelPfVsPjRural() {
       resultBox.appendChild(el("p", { className: "small-muted mt-sm", text: pe.nota }));
 
       resultBox.appendChild(
-        el("div", { className: "alerts-box mt-sm" }, [
+        el("div", { className: "alerts-stack mt-sm" }, [
           el("strong", { text: "Custos não tributários omitidos nesta estimativa:" }),
           el("ul", {}, res.custos_omitidos.map((item) => el("li", { text: item }))),
         ]),
@@ -3024,7 +3043,7 @@ function buildPanelPfVsPjRural() {
       const citEl = makeCitationsBlock(res.citacoes);
       if (citEl) resultBox.appendChild(citEl);
     } catch (err) {
-      showPiiError(resultBox, err.message);
+      showFormError(resultBox, err);
     }
   });
 
@@ -3053,7 +3072,7 @@ function buildPanelRenegociacaoCredito() {
     localMuni = m;
     appState.selectedMuni = m;
   });
-  form.appendChild(el("div", { className: "form-grid" }, [picker.element]));
+  form.appendChild(el("div", { className: "form-grid" }, [picker]));
 
   form.appendChild(
     el("div", { className: "form-grid mt-sm" }, [
@@ -3118,7 +3137,7 @@ function buildPanelRenegociacaoCredito() {
   );
 
   const mkCheck = (id, name, label, checked = false) =>
-    el("label", { className: "check-row", for: id }, [
+    el("label", { className: "checkbox-row", for: id }, [
       el("input", { id, name, type: "checkbox", checked }),
       el("span", { text: label }),
     ]);
@@ -3242,7 +3261,7 @@ function buildPanelRenegociacaoCredito() {
 
       card.appendChild(el("div", { className: "alert-box is-info mt-sm", text: res.resumo_sumula_298 }));
       card.appendChild(el("div", { className: "alert-box is-info mt-sm", text: `Contexto climático S2iD/DOU: ${ctx.resumo_contexto}` }));
-      card.appendChild(el("div", { className: "alert-box is-warning mt-sm", text: res.nota_extraordinaria_2026.resumo }));
+      card.appendChild(el("div", { className: "alert-box is-warn mt-sm", text: res.nota_extraordinaria_2026.resumo }));
 
       card.appendChild(el("h4", { className: "mt-md", text: "Checklist documental (protocolar ANTES do vencimento)" }));
       card.appendChild(
@@ -3264,7 +3283,7 @@ function buildPanelRenegociacaoCredito() {
 
       resultBox.appendChild(card);
     } catch (err) {
-      showPiiError(resultBox, err.message);
+      showFormError(resultBox, err);
     }
   });
 
@@ -3392,6 +3411,8 @@ function buildPanelRomaneioGraos() {
 
   form.addEventListener("submit", (ev) => {
     ev.preventDefault();
+    const piiErr = guardFormTextInputs(form);
+    if (piiErr) return showPiiError(resultBox, piiErr);
     const fd = new FormData(form);
     const optStr = (k) => {
       const v = String(fd.get(k) || "").trim();
@@ -3472,7 +3493,7 @@ function buildPanelRomaneioGraos() {
       card.appendChild(el("div", { className: "kpi-grid" }, kpis));
 
       if (res.conferencia.status_conferencia !== "nao_informado") {
-        const cls = res.conferencia.status_conferencia === "desconto_maior_no_romaneio" ? "alert-box is-warning mt-sm" : "alert-box is-info mt-sm";
+        const cls = res.conferencia.status_conferencia === "desconto_maior_no_romaneio" ? "alert-box is-warn mt-sm" : "alert-box is-info mt-sm";
         const extraBrl = res.conferencia.divergencia_brl !== null ? ` (diferença financeira: ${rFormatBrl(res.conferencia.divergencia_brl)})` : "";
         card.appendChild(el("div", { className: cls, text: `${res.conferencia.resumo}${extraBrl}` }));
       }
@@ -3524,7 +3545,7 @@ function buildPanelRomaneioGraos() {
       if (cits) card.appendChild(cits);
       resultBox.appendChild(card);
     } catch (err) {
-      showPiiError(resultBox, err.message);
+      showFormError(resultBox, err);
     }
   });
 
@@ -3552,7 +3573,7 @@ function buildPanelPecuaria() {
       }),
     ]);
 
-  const form = el("form", { className: "panel-card" }, [
+  const form = el("form", { className: "panel" }, [
     el("h2", { text: "Pecuária (Corte & Leite) + Taxa de Lotação do ITR (UA/ha)" }),
     el("p", {
       className: "small-muted",
@@ -3560,10 +3581,7 @@ function buildPanelPecuaria() {
     }),
     el("h3", { className: "mt-md", text: "1. Imóvel e Área de Pastagem" }),
     el("div", { className: "form-grid" }, [
-      el("div", { className: "field" }, [
-        el("label", { for: "pec-muni-search", text: "Município (opcional — define região ITR)" }),
-        muniPicker,
-      ]),
+      muniPicker,
       el("div", { className: "field" }, [
         el("label", { for: "pec-regiao", text: "Região ITR (fallback sem município)" }),
         el("select", { id: "pec-regiao", name: "regiao_itr" }, [
@@ -3786,12 +3804,12 @@ function buildPanelPecuaria() {
       ]);
 
       for (const aviso of uiAvisos) {
-        card.appendChild(el("div", { className: "alert-box is-warning mt-sm", text: aviso }));
+        card.appendChild(el("div", { className: "alert-box is-warn mt-sm", text: aviso }));
       }
 
       if (res.impacto_gu_itr) {
         const imp = res.impacto_gu_itr;
-        const impCls = imp.queda_faixa_gu ? "alert-box is-warning mt-sm" : "alert-box is-info mt-sm";
+        const impCls = imp.queda_faixa_gu ? "alert-box is-warn mt-sm" : "alert-box is-info mt-sm";
         let impTxt = `GU declarado: ${imp.gu_declarado_pct.replace(".", ",")}% (faixa ${imp.faixa_gu_declarada}) → GU aceito no ITR: ${imp.gu_aceito_itr_pct.replace(".", ",")}% (faixa ${imp.faixa_gu_aceita_itr}).`;
         if (imp.aliquota_itr_declarada_pct && imp.aliquota_itr_aceita_itr_pct) {
           impTxt += ` Alíquota ITR: ${imp.aliquota_itr_declarada_pct.replace(".", ",")}% → ${imp.aliquota_itr_aceita_itr_pct.replace(".", ",")}%.`;
@@ -3841,7 +3859,7 @@ function buildPanelPecuaria() {
       } else {
         clear(resultBox);
         resultBox.appendChild(
-          el("div", { className: "alert-box is-warning", role: "alert" }, [
+          el("div", { className: "alert-box is-warn", role: "alert" }, [
             el("strong", { text: "Verifique os dados informados: " }),
             msg,
           ]),
@@ -3980,7 +3998,7 @@ function buildPanelCampoUtil() {
       el("summary", { text: "3. Calibração hidráulica de pulverizador (Lei nº 14.785/2023)" }),
       el("div", { className: "mt-sm" }, [
         el("div", {
-          className: "alert-box is-warning mb-sm",
+          className: "alert-box is-warn mb-sm",
           text: "Atenção: cálculo exclusivamente físico/hidráulico (volume de calda em L/ha e autonomia). Não recomenda defensivos nem doses — a aplicação exige Receita Agronômica por profissional habilitado (Lei nº 14.785/2023).",
         }),
         el("label", { className: "checkbox-row" }, [
@@ -4023,6 +4041,8 @@ function buildPanelCampoUtil() {
 
   form.addEventListener("submit", (ev) => {
     ev.preventDefault();
+    const piiErr = guardFormTextInputs(form);
+    if (piiErr) return showPiiError(resultBox, piiErr);
     clear(resultBox);
     try {
       const fd = new FormData(form);
@@ -4150,9 +4170,11 @@ function buildPanelCampoUtil() {
           );
         }
         card.appendChild(
-          el("table", { className: "data-table mt-sm" }, [
-            el("thead", {}, [el("tr", {}, [el("th", { text: "Unidade" }), el("th", { text: "Equivalência exata" })])]),
-            tbody,
+          el("div", { className: "table-wrap mt-sm" }, [
+            el("table", { className: "data-table" }, [
+              el("thead", {}, [el("tr", {}, [el("th", { text: "Unidade" }), el("th", { text: "Equivalência exata" })])]),
+              tbody,
+            ]),
           ]),
         );
       }
@@ -4174,7 +4196,7 @@ function buildPanelCampoUtil() {
       } else {
         clear(resultBox);
         resultBox.appendChild(
-          el("div", { className: "alert-box is-warning", role: "alert" }, [
+          el("div", { className: "alert-box is-warn", role: "alert" }, [
             el("strong", { text: "Verifique os dados informados: " }),
             msg,
           ]),
@@ -4195,7 +4217,7 @@ function buildPanelEnergiaIrrigacao() {
       el("span", { text: label }),
     ]);
 
-  const form = el("form", { className: "card form-card" }, [
+  const form = el("form", { className: "panel" }, [
     el("h3", { text: "Energia Elétrica Rural & Irrigação (REN ANEEL nº 1.000/2021)" }),
     el("p", { className: "small-muted" }, [
       "Simule o desconto oficial sobre TUSD + TE para ",
@@ -4317,6 +4339,8 @@ function buildPanelEnergiaIrrigacao() {
 
   form.addEventListener("submit", (ev) => {
     ev.preventDefault();
+    const piiErr = guardFormTextInputs(form);
+    if (piiErr) return showPiiError(resultBox, piiErr);
     clear(resultBox);
     try {
       const fd = new FormData(form);
@@ -4413,9 +4437,11 @@ function buildPanelEnergiaIrrigacao() {
         );
       }
       card.appendChild(
-        el("table", { className: "data-table mt-sm" }, [
-          el("thead", {}, [el("tr", {}, [el("th", { text: "Status" }), el("th", { text: "Requisito / Orientação" })])]),
-          checkBody,
+        el("div", { className: "table-wrap mt-sm" }, [
+          el("table", { className: "data-table" }, [
+            el("thead", {}, [el("tr", {}, [el("th", { text: "Status" }), el("th", { text: "Requisito / Orientação" })])]),
+            checkBody,
+          ]),
         ]),
       );
 
@@ -4436,7 +4462,7 @@ function buildPanelEnergiaIrrigacao() {
       } else {
         clear(resultBox);
         resultBox.appendChild(
-          el("div", { className: "alert-box is-warning", role: "alert" }, [
+          el("div", { className: "alert-box is-warn", role: "alert" }, [
             el("strong", { text: "Verifique os dados informados: " }),
             msg,
           ]),
@@ -4466,7 +4492,7 @@ function buildPanelDeltaTClima() {
   const resultBox = el("div", { id: "dt-result", "aria-live": "polite" });
   const forecastBox = el("div", { id: "dt-forecast-result", "aria-live": "polite" });
 
-  const form = el("form", { className: "card mt-md", id: "form-delta-t-clima" }, [
+  const form = el("form", { className: "panel mt-md", id: "form-delta-t-clima" }, [
     el("h3", { text: "Janela Meteorológica de Pulverização — Delta-T (100% offline)" }),
     el("p", {
       className: "small-muted",
@@ -4516,7 +4542,7 @@ function buildPanelDeltaTClima() {
     text: "Consultar previsão 72h (centróide IBGE)",
   });
 
-  const onlineCard = el("div", { className: "card mt-md", id: "dt-online-card" }, [
+  const onlineCard = el("div", { className: "panel mt-md", id: "dt-online-card" }, [
     el("h3", { text: "Previsão 72h no centróide municipal IBGE (opcional)" }),
     el("p", {
       className: "small-muted",
@@ -4563,7 +4589,7 @@ function buildPanelDeltaTClima() {
             res.classificacao === "ideal",
           ),
           makeKpi("Delta-T (T − Tw)", `${fmtBr(res.delta_t_c)} °C`, `Bulbo úmido (Tw): ${fmtBr(res.temperatura_bulbo_umido_c)} °C`),
-          makeKpi("Temperatura / Umidade", `${fmtBr(res.temperatura_c)} °C`, `RH ${fmtBr(res.umidade_relativa_pct)}%`),
+          makeKpi("Temperatura / Umidade", `${fmtBr(res.temperatura_c)} °C`, `Umidade relativa ${fmtBr(res.umidade_relativa_pct)}%`),
           makeKpi("Vento / Chuva", `${fmtBr(res.vento_kmh)} km/h`, `Chuva ${fmtBr(res.precipitacao_mm_h)} mm/h`),
         ]),
         el("h4", { className: "mt-md", text: "Motivos da classificação" }),
@@ -4586,7 +4612,7 @@ function buildPanelDeltaTClima() {
         showPiiError(resultBox, msg);
       } else {
         resultBox.appendChild(
-          el("div", { className: "alert-box is-warning", role: "alert" }, [
+          el("div", { className: "alert-box is-warn", role: "alert" }, [
             el("strong", { text: "Verifique os dados informados: " }),
             msg,
           ]),
@@ -4599,7 +4625,7 @@ function buildPanelDeltaTClima() {
     clear(forecastBox);
     if (!pickedMuni) {
       forecastBox.appendChild(
-        el("div", { className: "alert-box is-warning mt-sm", role: "alert" }, [
+        el("div", { className: "alert-box is-warn mt-sm", role: "alert" }, [
           "Selecione um município IBGE acima antes de consultar a previsão 72h.",
         ]),
       );
@@ -4669,7 +4695,7 @@ function buildPanelDeltaTClima() {
       forecastBox.appendChild(summary);
     } catch (err) {
       forecastBox.appendChild(
-        el("div", { className: "alert-box is-warning mt-sm", role: "alert" }, [
+        el("div", { className: "alert-box is-warn mt-sm", role: "alert" }, [
           el("strong", { text: "Previsão online indisponível: " }),
           `${String(err?.message || err)} Use normalmente a calculadora manual offline acima.`,
         ]),
