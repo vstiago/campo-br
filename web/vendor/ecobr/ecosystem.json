@@ -44,7 +44,7 @@
       "navLabel": "MEI & ME",
       "url": "https://vstiago.github.io/mei-br/",
       "repoUrl": "https://github.com/vstiago/mei-br",
-      "version": "0.12.0",
+      "version": "0.13.0",
       "mcpRegistryName": "io.github.vstiago/mei-br",
       "mcpCommand": "uvx mei-br serve",
       "modulesCount": 28,
@@ -60,15 +60,15 @@
       "navLabel": "Estudante",
       "url": "https://vstiago.github.io/estudante-br/",
       "repoUrl": "https://github.com/vstiago/estudante-br",
-      "version": "0.13.0",
+      "version": "0.14.0",
       "mcpRegistryName": "io.github.vstiago/estudante-br",
       "mcpCommand": "uvx estudante-br serve",
-      "modulesCount": 27,
+      "modulesCount": 28,
       "modulesUnit": "ferramentas",
-      "mcpToolsCount": 36,
+      "mcpToolsCount": 41,
       "accentLight": "#234fa8",
       "accentDark": "#7db1ff",
-      "description": "27 ferramentas 100% offline e privadas para estudantes: SISU, Cotas, FIES, ProUni, Seriados, Olimpíadas, Graduação (CR/IRA, ACC, ABNT), Pós/Sucupira, IF/ETEC/CNCT, TRI/.ics, Redação, EJA, Básica (IDEB/Creche), Estágio e Meia-Entrada."
+      "description": "28 ferramentas 100% offline e privadas para estudantes: SISU, ENEM fora do SISU (USP, Unicamp, Unesp), Cotas, FIES, ProUni, Seriados, Olimpíadas, Graduação (CR/IRA, ACC, ABNT), Pós/Sucupira, IF/ETEC/CNCT, TRI/.ics, Redação, EJA, Básica (IDEB/Creche), Estágio e Meia-Entrada."
     },
     {
       "id": "saude",
