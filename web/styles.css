@@ -1560,14 +1560,6 @@ tr:last-child td {
   padding-inline: 0.15rem;
 }
 
-@media (max-width: 640px) {
-  .tool-directory-list a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 36px;
-  }
-}
-
 .checkbox-row {
   min-height: 36px;
 }
@@ -1667,6 +1659,10 @@ body.is-tool-mode .trust-strip {
 /* ==========================================================================
    WBS 13.3 — Alvos de toque >= 36px (global) e >= 44px (mobile <= 640px)
    ========================================================================== */
+
+.brand-group {
+  min-height: 36px;
+}
 
 .eco-pill {
   display: inline-flex;
