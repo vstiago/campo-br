@@ -4,7 +4,6 @@
  */
 
 import {
-  bindHubSearchShortcuts,
   createCommandPalette,
   renderEcoMicroBar,
 } from "../vendor/ecobr/eco-shell.js";
@@ -55,7 +54,7 @@ import {
   rat,
 } from "./money.js";
 import { enhancePanelWithReactiveShell } from "./panel-enhancer.js";
-import { bindCampoKeyboardShortcuts } from "./reactive-shell.js";
+import { bindCampoKeyboardShortcuts, closeCampoPopovers } from "./reactive-shell.js";
 import {
   classifyUiError,
   createKpiElement,
@@ -435,15 +434,24 @@ function makeMuniPicker(idPrefix, initialMuni, onSelect) {
     id: `${idPrefix}-code-muni`,
     value: initialMuni ? String(initialMuni.code_muni) : "",
   });
+  const listId = `${idPrefix}-muni-suggestions`;
   const searchInput = el("input", {
     type: "text",
     id: `${idPrefix}-muni-search`,
+    role: "combobox",
+    "aria-autocomplete": "list",
+    "aria-expanded": "false",
+    "aria-controls": listId,
     "data-reactive-ignore": "1",
     placeholder: "Digite o município ou IBGE (ex.: Sorriso)",
     autocomplete: "off",
     value: initialMuni ? `${initialMuni.name}/${initialMuni.uf} (${initialMuni.code_muni})` : "",
   });
-  const list = el("ul", { className: "muni-suggestions is-hidden", role: "listbox" });
+  const list = el("ul", { id: listId, className: "muni-suggestions is-hidden", role: "listbox" });
+  const setExpanded = (expanded) => {
+    list.classList.toggle("is-hidden", !expanded);
+    searchInput.setAttribute("aria-expanded", expanded ? "true" : "false");
+  };
   const metaHint = el("span", {
     className: "field-hint",
     text: initialMuni
@@ -456,14 +464,14 @@ function makeMuniPicker(idPrefix, initialMuni, onSelect) {
     const piiHit = detectRuralPiiInString(val);
     if (piiHit) {
       metaHint.textContent = piiHit;
-      list.classList.add("is-hidden");
+      setExpanded(false);
       return;
     }
     if (!appState.munis) return;
     const matches = searchMunicipiosInMemory(appState.munis.all, val, 10);
     clear(list);
     if (matches.length === 0) {
-      list.classList.add("is-hidden");
+      setExpanded(false);
       return;
     }
     for (const m of matches) {
@@ -475,22 +483,22 @@ function makeMuniPicker(idPrefix, initialMuni, onSelect) {
             hiddenInput.value = String(m.code_muni);
             searchInput.value = `${m.name}/${m.uf} (${m.code_muni})`;
             metaHint.textContent = `MF: ${m.mf_ha} ha · Bioma: ${m.bioma}${m.sudene ? " · SUDENE" : ""}`;
-            list.classList.add("is-hidden");
+            setExpanded(false);
             appState.selectedMuni = m;
             if (appState.sessionStore && m?.code_muni) {
-        appState.sessionStore.setMany({
-          municipio_ibge: String(m.code_muni),
-          uf: String(m.uf || ""),
-        });
-      }
-      if (onSelect) onSelect(m);
+              appState.sessionStore.setMany({
+                municipio_ibge: String(m.code_muni),
+                uf: String(m.uf || ""),
+              });
+            }
+            if (onSelect) onSelect(m);
           },
         },
         `${m.name}/${m.uf} — IBGE ${m.code_muni} (MF ${m.mf_ha} ha)`,
       );
       list.appendChild(el("li", { role: "option" }, btn));
     }
-    list.classList.remove("is-hidden");
+    setExpanded(true);
   }
 
   searchInput.addEventListener("input", updateSuggestions);
@@ -502,7 +510,7 @@ function makeMuniPicker(idPrefix, initialMuni, onSelect) {
     updateSuggestions();
   });
   searchInput.addEventListener("blur", () => {
-    setTimeout(() => list.classList.add("is-hidden"), 180);
+    setTimeout(() => setExpanded(false), 180);
   });
 
   return el("div", { className: "field muni-picker" }, [
@@ -1157,7 +1165,7 @@ function buildPanelFunrural() {
   return wrapReactivePanel({
     slug: "funrural",
     title: "FUNRURAL 2027 (Comercialização × Folha)",
-    subtitle: "Comparativo comercialização × folha com SENAR mantido (LC nº 239)",
+    subtitle: "Comparativo comercialização × folha com SENAR mantido (LC nº 239/2026 prov., mar–dez/2027)",
     enableShareCard: true,
     resultTitle: "Comparativo ao vivo",
     badgeText: "Prazo 19/02/2027",
@@ -6049,8 +6057,16 @@ function renderHubView() {
   renderHubResults();
   if (appState.hubSearchBinding && typeof appState.hubSearchBinding.destroy === "function") {
     appState.hubSearchBinding.destroy();
+    appState.hubSearchBinding = null;
   }
-  appState.hubSearchBinding = bindHubSearchShortcuts(searchInput, { doc: document });
+  searchInput.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && searchInput.value.length > 0) {
+      ev.preventDefault();
+      searchInput.value = "";
+      appState.hubFilters.query = "";
+      renderHubResults();
+    }
+  });
 }
 
 function buildToolPanelBySlug(slug) {
@@ -6144,6 +6160,11 @@ function switchTab(tabId, { mode = "", updateUrl = true } = {}) {
   const quickSelect = document.getElementById("quick-tool-select");
 
   document.body.classList.toggle("is-tool-mode", resolvedSlug !== "hub");
+  const cmdTriggerBtn = document.getElementById("btn-cmd-palette");
+  cmdTriggerBtn?.setAttribute(
+    "aria-keyshortcuts",
+    resolvedSlug === "hub" ? "Control+K Meta+K" : "Control+K Meta+K /",
+  );
 
   if (resolvedSlug === "hub") {
     if (activeBar) activeBar.classList.add("is-hidden");
@@ -6301,7 +6322,10 @@ async function setupEcoShell() {
   }
 
   const cmdTrigger = document.getElementById("btn-cmd-palette");
-  cmdTrigger?.setAttribute("aria-keyshortcuts", "Control+K Meta+K /");
+  cmdTrigger?.setAttribute(
+    "aria-keyshortcuts",
+    appState.activeTab === "hub" ? "Control+K Meta+K" : "Control+K Meta+K /",
+  );
   const paletteCtrl = createCommandPalette({
     items: buildCommandPaletteItems(HUB_TOOLS, HUB_CATEGORIES),
     onSelect: (item) => {
@@ -6333,41 +6357,7 @@ async function setupEcoShell() {
         cmdTrigger?.click?.();
       }
     },
-    closePopovers: () => {
-      let closedAny = false;
-      let focusRestored = false;
-      for (const pop of document.querySelectorAll(".share-qr-popover:not(.is-hidden)")) {
-        pop.classList.add("is-hidden");
-        closedAny = true;
-        if (pop.id) {
-          const opener = document.querySelector(`[aria-controls="${pop.id}"]`);
-          if (opener) {
-            opener.setAttribute("aria-expanded", "false");
-            if (!focusRestored) {
-              opener.focus?.();
-              focusRestored = true;
-            }
-          }
-        }
-      }
-      for (const list of document.querySelectorAll(".muni-suggestions:not(.is-hidden)")) {
-        const hadFocusInside = Boolean(
-          document.activeElement && list.contains?.(document.activeElement),
-        );
-        list.classList.add("is-hidden");
-        closedAny = true;
-        if (!focusRestored && hadFocusInside) {
-          const picker = list.closest?.(".muni-picker");
-          const input = picker?.querySelector?.('input[type="text"]');
-          if (input) {
-            input.dataset.suppressFocusOpen = "1";
-            input.focus?.();
-            focusRestored = true;
-          }
-        }
-      }
-      return closedAny;
-    },
+    closePopovers: () => closeCampoPopovers(document),
   });
 }
 

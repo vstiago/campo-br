@@ -476,6 +476,7 @@ export function exportCampoShareCard({
  *   getShareUrl: () => string | null,
  *   legalNotice?: string,
  * }} options
+ * @returns {HTMLDivElement | null}
  */
 export function mountCampoReportToolbar(toolbarHost, options) {
   const doc = options.doc || toolbarHost.ownerDocument;
@@ -490,6 +491,8 @@ export function mountCampoReportToolbar(toolbarHost, options) {
   const qrBox = doc.createElement("div");
   qrBox.id = `share-qr-${safeSlug}`;
   qrBox.className = "share-qr-popover is-hidden";
+  qrBox.setAttribute("role", "region");
+  qrBox.setAttribute("aria-label", "QR Code do link da simulação");
   qrBox.setAttribute("data-report-toolbar", "true");
 
   const statusEl = doc.createElement("span");
@@ -657,22 +660,6 @@ export function mountCampoReportToolbar(toolbarHost, options) {
         btn.setAttribute("aria-controls", qrBox.id);
       }
     });
-  }
-
-  if (typeof doc.addEventListener === "function") {
-    /** @param {KeyboardEvent} ev */
-    const onEscape = (ev) => {
-      if (typeof qrBox.isConnected === "boolean" && !qrBox.isConnected) {
-        doc.removeEventListener?.("keydown", onEscape);
-        return;
-      }
-      if (ev?.key !== "Escape") return;
-      if (doc.querySelector?.("dialog[open]")) return;
-      if (qrBox.classList.contains("is-hidden")) return;
-      ev.preventDefault?.();
-      closeQr(true);
-    };
-    doc.addEventListener("keydown", onEscape);
   }
 
   toolbarHost.appendChild(statusEl);
