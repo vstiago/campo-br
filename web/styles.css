@@ -1663,3 +1663,59 @@ body.is-tool-mode .trust-strip {
     display: block;
   }
 }
+
+/* ==========================================================================
+   WBS 13.3 — Alvos de toque >= 36px (global) e >= 44px (mobile <= 640px)
+   ========================================================================== */
+
+.eco-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+}
+
+.eco-util-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  min-width: 36px;
+}
+
+.icon-btn {
+  min-height: 36px;
+}
+
+.eco-dialog-close {
+  min-height: 36px;
+  min-width: 36px;
+}
+
+.tool-directory-list a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+}
+
+summary {
+  min-height: 36px;
+  padding-block: 0.45rem;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .btn-primary,
+  .btn-secondary,
+  .jump-result-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+  }
+
+  .field input:not([type="checkbox"]):not([type="radio"]),
+  .field select {
+    min-height: 44px;
+  }
+}
