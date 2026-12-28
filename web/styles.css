@@ -1135,9 +1135,9 @@ tr:last-child td {
 
 .emergency-link:hover,
 .emergency-link:focus-visible {
-  background: var(--accent);
+  background: var(--civic-green-btn);
   color: #ffffff;
-  border-color: var(--accent);
+  border-color: var(--civic-green-btn);
 }
 
 /* Sticky compact active-tool bar */
@@ -1661,5 +1661,111 @@ body.is-tool-mode .trust-strip {
 
   .split-grid {
     display: block;
+  }
+}
+
+/* ==========================================================================
+   WBS 13.2 — Alto contraste, forced-colors e movimento reduzido
+   ========================================================================== */
+
+@media (prefers-contrast: more) {
+  :root {
+    --ink-secondary: #1f2b37;
+    --ink-muted: #2d3b49;
+    --border-hairline: #7a6f5d;
+    --border-strong: #4a4134;
+    --accent-border: #8a5a12;
+    --civic-green-border: #8a5a12;
+  }
+
+  :root[data-theme="dark"] {
+    --ink-secondary: #e2eaf2;
+    --ink-muted: #cedae6;
+    --border-hairline: #7a8fa8;
+    --border-strong: #a7b9cf;
+    --accent-border: #f0b857;
+    --civic-green-border: #f0b857;
+  }
+
+  a {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ink-secondary: #e2eaf2;
+    --ink-muted: #cedae6;
+    --border-hairline: #7a8fa8;
+    --border-strong: #a7b9cf;
+    --accent-border: #f0b857;
+    --civic-green-border: #f0b857;
+  }
+}
+
+@media (forced-colors: active) {
+  .tab-btn[aria-selected="true"],
+  .hub-pill-btn[aria-pressed="true"],
+  .hub-pill-btn.is-active,
+  .track-btn.is-active,
+  .mode-toggle-btn[aria-pressed="true"],
+  .triage-card[aria-pressed="true"] {
+    border: 2px solid Highlight;
+    outline: 1px solid Highlight;
+  }
+
+  .badge,
+  .status-pill,
+  .dt-badge-ideal,
+  .dt-badge-atencao,
+  .dt-badge-evitar,
+  .dec-cell {
+    border: 1px solid ButtonText;
+    forced-color-adjust: auto;
+  }
+
+  .dt-row-ideal td:first-child,
+  .dt-row-atencao td:first-child,
+  .dt-row-evitar td:first-child {
+    border-left: 4px solid ButtonText;
+  }
+
+  .emergency-link:hover,
+  .emergency-link:focus-visible {
+    border-color: Highlight;
+  }
+
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -1,6 +1,6 @@
 importScripts("./vendor/ecobr/sw-runtime.js");
 
-const CACHE_NAME = "campo-br-v0.7.0-4";
+const CACHE_NAME = "campo-br-v0.7.0-5";
 const ZARC_CACHE_NAME = "campo-br-zarc-runtime";
 const PNCP_CACHE_NAME = "campo-br-pncp-runtime";
 const VTN_CACHE_NAME = "campo-br-vtn-runtime";

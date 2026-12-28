@@ -207,3 +207,130 @@ export function pulseJumpResultButton(jumpBtn) {
     setTimeout(() => jumpBtn.classList.remove("has-fresh-result"), 1200);
   }
 }
+
+/**
+ * Registra atalhos globais de teclado acessíveis:
+ * - `/` fora de campos editáveis e sem `<dialog open>`: foca busca no hub ou abre paleta nas ferramentas.
+ * - `Escape` sem `<dialog open>`: fecha popovers abertos (QR Code e autocomplete de municípios).
+ * @param {{
+ *   doc?: Document | null,
+ *   win?: Window | null,
+ *   getActiveTab?: () => string,
+ *   focusHubSearch?: () => void,
+ *   openCommandPalette?: () => void,
+ *   closePopovers?: () => boolean | void,
+ * }} [options]
+ * @returns {() => void} Função de limpeza que remove os listeners registrados.
+ */
+export function bindCampoKeyboardShortcuts({
+  doc = null,
+  win = null,
+  getActiveTab = () => "hub",
+  focusHubSearch = () => {},
+  openCommandPalette = () => {},
+  closePopovers = () => {},
+} = {}) {
+  const eventTarget =
+    doc && typeof doc.addEventListener === "function"
+      ? doc
+      : win && typeof win.addEventListener === "function"
+        ? win
+        : null;
+  if (!eventTarget) return () => {};
+
+  const queryDoc = doc || (win && win.document ? win.document : null);
+
+  /** @param {KeyboardEvent} ev */
+  const onKeydown = (ev) => {
+    if (!ev || ev.defaultPrevented) return;
+    const hasOpenDialog = Boolean(queryDoc?.querySelector?.("dialog[open]"));
+    if (hasOpenDialog) return;
+
+    if (ev.key === "Escape") {
+      const closed = closePopovers();
+      if (closed) ev.preventDefault?.();
+      return;
+    }
+
+    if (ev.key !== "/" || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+
+    const target = /** @type {HTMLElement | null} */ (ev.target);
+    const tag = String(target?.tagName || "").toUpperCase();
+    const rawCE =
+      typeof target?.getAttribute === "function" ? target.getAttribute("contenteditable") : null;
+    const isEditableAttr =
+      rawCE !== null && !["false", "inherit"].includes(rawCE.toLowerCase());
+    const insideEditable =
+      typeof target?.closest === "function" &&
+      Boolean(
+        target.closest(
+          '[contenteditable=""], [contenteditable="true" i], [contenteditable="plaintext-only" i]',
+        ),
+      );
+    if (
+      tag === "INPUT" ||
+      tag === "TEXTAREA" ||
+      tag === "SELECT" ||
+      Boolean(target?.isContentEditable) ||
+      isEditableAttr ||
+      insideEditable
+    ) {
+      return;
+    }
+
+    ev.preventDefault?.();
+    if (getActiveTab() === "hub") {
+      focusHubSearch();
+    } else {
+      openCommandPalette();
+    }
+  };
+
+  eventTarget.addEventListener("keydown", onKeydown);
+  return () => {
+    eventTarget.removeEventListener?.("keydown", onKeydown);
+  };
+}
+
+/**
+ * Fecha popovers abertos (QR Code e autocomplete de municípios), mantendo `aria-expanded`
+ * sincronizado e devolvendo o foco ao controle de abertura quando aplicável.
+ * @param {Document | null | undefined} doc
+ * @returns {boolean} `true` se algum popover foi fechado.
+ */
+export function closeCampoPopovers(doc) {
+  if (!doc || typeof doc.querySelectorAll !== "function") return false;
+  let closedAny = false;
+  let focusRestored = false;
+  for (const pop of doc.querySelectorAll(".share-qr-popover:not(.is-hidden)")) {
+    const hadFocusInside = Boolean(doc.activeElement && pop.contains?.(doc.activeElement));
+    pop.classList.add("is-hidden");
+    closedAny = true;
+    if (pop.id && typeof doc.querySelector === "function") {
+      const opener = doc.querySelector(`[aria-controls="${pop.id}"]`);
+      if (opener) {
+        opener.setAttribute("aria-expanded", "false");
+        if (!focusRestored && (hadFocusInside || doc.activeElement === opener)) {
+          opener.focus?.();
+          focusRestored = true;
+        }
+      }
+    }
+  }
+  for (const list of doc.querySelectorAll(".muni-suggestions:not(.is-hidden)")) {
+    const hadFocusInside = Boolean(doc.activeElement && list.contains?.(doc.activeElement));
+    list.classList.add("is-hidden");
+    closedAny = true;
+    const picker = list.closest?.(".muni-picker");
+    const input = picker?.querySelector?.('input[type="text"]');
+    if (input) {
+      input.setAttribute("aria-expanded", "false");
+      if (!focusRestored && hadFocusInside) {
+        input.dataset.suppressFocusOpen = "1";
+        input.focus?.();
+        focusRestored = true;
+      }
+    }
+  }
+  return closedAny;
+}
