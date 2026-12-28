@@ -55,6 +55,7 @@ import {
   rat,
 } from "./money.js";
 import { enhancePanelWithReactiveShell } from "./panel-enhancer.js";
+import { bindCampoKeyboardShortcuts } from "./reactive-shell.js";
 import {
   classifyUiError,
   createKpiElement,
@@ -188,6 +189,7 @@ const appState = {
   version: "2027-01",
   pendingShareState: null,
   hubSearchBinding: null,
+  keyboardShortcutsCleanup: null,
   sessionStore: createCampoSessionStore(),
   hubFilters: {
     query: "",
@@ -492,7 +494,13 @@ function makeMuniPicker(idPrefix, initialMuni, onSelect) {
   }
 
   searchInput.addEventListener("input", updateSuggestions);
-  searchInput.addEventListener("focus", updateSuggestions);
+  searchInput.addEventListener("focus", () => {
+    if (searchInput.dataset.suppressFocusOpen === "1") {
+      delete searchInput.dataset.suppressFocusOpen;
+      return;
+    }
+    updateSuggestions();
+  });
   searchInput.addEventListener("blur", () => {
     setTimeout(() => list.classList.add("is-hidden"), 180);
   });
@@ -5832,6 +5840,7 @@ function renderHubView() {
     className: "hub-search-input",
     placeholder: "Buscar calculadora ou assunto (ex.: FUNRURAL, ZARC, balança, calagem, INSS)...",
     "aria-label": "Buscar calculadora rural",
+    "aria-keyshortcuts": "/",
     value: appState.hubFilters.query,
   });
 
@@ -6292,7 +6301,8 @@ async function setupEcoShell() {
   }
 
   const cmdTrigger = document.getElementById("btn-cmd-palette");
-  createCommandPalette({
+  cmdTrigger?.setAttribute("aria-keyshortcuts", "Control+K Meta+K /");
+  const paletteCtrl = createCommandPalette({
     items: buildCommandPaletteItems(HUB_TOOLS, HUB_CATEGORIES),
     onSelect: (item) => {
       if (item?.id) switchTab(item.id);
@@ -6302,6 +6312,62 @@ async function setupEcoShell() {
     shortcut: true,
     doc: document,
     win: window,
+  });
+
+  if (typeof appState.keyboardShortcutsCleanup === "function") {
+    appState.keyboardShortcutsCleanup();
+  }
+  appState.keyboardShortcutsCleanup = bindCampoKeyboardShortcuts({
+    doc: document,
+    win: window,
+    getActiveTab: () => appState.activeTab,
+    focusHubSearch: () => {
+      const input =
+        document.getElementById("hub-search-input") || document.getElementById("hub-search");
+      input?.focus?.();
+    },
+    openCommandPalette: () => {
+      if (typeof paletteCtrl?.open === "function") {
+        paletteCtrl.open();
+      } else {
+        cmdTrigger?.click?.();
+      }
+    },
+    closePopovers: () => {
+      let closedAny = false;
+      let focusRestored = false;
+      for (const pop of document.querySelectorAll(".share-qr-popover:not(.is-hidden)")) {
+        pop.classList.add("is-hidden");
+        closedAny = true;
+        if (pop.id) {
+          const opener = document.querySelector(`[aria-controls="${pop.id}"]`);
+          if (opener) {
+            opener.setAttribute("aria-expanded", "false");
+            if (!focusRestored) {
+              opener.focus?.();
+              focusRestored = true;
+            }
+          }
+        }
+      }
+      for (const list of document.querySelectorAll(".muni-suggestions:not(.is-hidden)")) {
+        const hadFocusInside = Boolean(
+          document.activeElement && list.contains?.(document.activeElement),
+        );
+        list.classList.add("is-hidden");
+        closedAny = true;
+        if (!focusRestored && hadFocusInside) {
+          const picker = list.closest?.(".muni-picker");
+          const input = picker?.querySelector?.('input[type="text"]');
+          if (input) {
+            input.dataset.suppressFocusOpen = "1";
+            input.focus?.();
+            focusRestored = true;
+          }
+        }
+      }
+      return closedAny;
+    },
   });
 }
 

@@ -207,3 +207,83 @@ export function pulseJumpResultButton(jumpBtn) {
     setTimeout(() => jumpBtn.classList.remove("has-fresh-result"), 1200);
   }
 }
+
+/**
+ * Registra atalhos globais de teclado acessíveis:
+ * - `/` fora de campos editáveis e sem `<dialog open>`: foca busca no hub ou abre paleta nas ferramentas.
+ * - `Escape` sem `<dialog open>`: fecha popovers abertos (QR Code e autocomplete de municípios).
+ * @param {{
+ *   doc?: Document | null,
+ *   win?: Window | null,
+ *   getActiveTab?: () => string,
+ *   focusHubSearch?: () => void,
+ *   openCommandPalette?: () => void,
+ *   closePopovers?: () => boolean | void,
+ * }} [options]
+ * @returns {() => void} Função de limpeza que remove os listeners registrados.
+ */
+export function bindCampoKeyboardShortcuts({
+  doc = null,
+  win = null,
+  getActiveTab = () => "hub",
+  focusHubSearch = () => {},
+  openCommandPalette = () => {},
+  closePopovers = () => {},
+} = {}) {
+  const eventTarget =
+    doc && typeof doc.addEventListener === "function"
+      ? doc
+      : win && typeof win.addEventListener === "function"
+        ? win
+        : null;
+  if (!eventTarget) return () => {};
+
+  const queryDoc = doc || (win && win.document ? win.document : null);
+
+  /** @param {KeyboardEvent} ev */
+  const onKeydown = (ev) => {
+    if (!ev || ev.defaultPrevented) return;
+    const hasOpenDialog = Boolean(queryDoc?.querySelector?.("dialog[open]"));
+    if (hasOpenDialog) return;
+
+    if (ev.key === "Escape") {
+      const closed = closePopovers();
+      if (closed) ev.preventDefault?.();
+      return;
+    }
+
+    if (ev.key !== "/" || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+
+    const target = /** @type {HTMLElement | null} */ (ev.target);
+    const tag = String(target?.tagName || "").toUpperCase();
+    const isEditableAttr =
+      typeof target?.getAttribute === "function" &&
+      (target.getAttribute("contenteditable") === "" ||
+        target.getAttribute("contenteditable") === "true");
+    const insideEditable =
+      typeof target?.closest === "function" &&
+      Boolean(target.closest('[contenteditable=""], [contenteditable="true"]'));
+    if (
+      tag === "INPUT" ||
+      tag === "TEXTAREA" ||
+      tag === "SELECT" ||
+      Boolean(target?.isContentEditable) ||
+      isEditableAttr ||
+      insideEditable
+    ) {
+      return;
+    }
+
+    ev.preventDefault?.();
+    if (getActiveTab() === "hub") {
+      focusHubSearch();
+    } else {
+      openCommandPalette();
+    }
+  };
+
+  eventTarget.addEventListener("keydown", onKeydown);
+  return () => {
+    eventTarget.removeEventListener?.("keydown", onKeydown);
+  };
+}
