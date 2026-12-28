@@ -10,6 +10,11 @@ from functools import lru_cache
 from importlib.resources import files
 from typing import Annotated, Literal
 
+from ecobr_core.params import (
+    is_competencia_toml,
+    load_toml_versions,
+    select_params_by_version_or_date,
+)
 from pydantic import BeforeValidator, Field, StrictInt, model_validator
 
 from campo_br.models._base import StrictOutputModel, UfBrasil
@@ -959,25 +964,18 @@ def load_pgpm_pgpaf_params(version: str = "pgpm-pgpaf-2026-12") -> PgpmPgpafCata
 @lru_cache(maxsize=1)
 def load_all_parameter_versions() -> tuple[StatutoryParams, ...]:
     """Carrega todas as tabelas TOML de ``campo_br.data`` ordenadas por ``effective_from``."""
-    data_pkg = files("campo_br.data")
-    loaded: list[StatutoryParams] = []
-    for entry in sorted(data_pkg.iterdir(), key=lambda p: p.name):
-        if entry.name.endswith(".toml") and not entry.name.startswith("pgpm-pgpaf-"):
-            raw = tomllib.loads(entry.read_text(encoding="utf-8"))
-            loaded.append(StatutoryParams.model_validate(raw))
-    loaded.sort(key=lambda item: item.meta.effective_from)
-    if not loaded:
-        raise RuntimeError("Nenhuma tabela TOML encontrada em 'campo_br.data'.")
+    loaded = load_toml_versions(
+        "campo_br.data",
+        StatutoryParams,
+        get_effective_from=lambda item: item.meta.effective_from,
+        filename_filter=is_competencia_toml,
+    )
     seen_versions: set[str] = set()
-    seen_dates: set[date] = set()
     for item in loaded:
         if item.meta.version in seen_versions:
             raise ValueError(f"Versão normativa duplicada: {item.meta.version!r}.")
-        if item.meta.effective_from in seen_dates:
-            raise ValueError(f"Data effective_from duplicada: {item.meta.effective_from!r}.")
         seen_versions.add(item.meta.version)
-        seen_dates.add(item.meta.effective_from)
-    return tuple(loaded)
+    return loaded
 
 
 def list_param_versions() -> list[MetaParams]:
@@ -985,42 +983,36 @@ def list_param_versions() -> list[MetaParams]:
     return [item.meta for item in load_all_parameter_versions()]
 
 
-def _select_by_date(ref: date, versions: tuple[StatutoryParams, ...]) -> StatutoryParams:
-    selected = versions[0]
-    for candidate in versions:
-        if candidate.meta.effective_from <= ref:
-            selected = candidate
-    return selected
-
-
 def load_params(version_or_date: str | date | None = None) -> StatutoryParams:
     """Carrega os parâmetros normativos por versão explícita ou data de referência.
 
     - ``None``: seleciona a versão vigente em ``date.today()``.
-    - ``date``: seleciona a versão mais recente com ``effective_from <= version_or_date``.
+    - ``date`` / ``datetime``: seleciona a versão mais recente com ``effective_from <= data``
+      (recaindo em ``versions[0]`` para datas anteriores à primeira tabela).
     - ``str``: tenta correspondência exata com ``meta.version`` (ex.: ``"2026-12"``);
       caso contrário, interpreta como data ISO-8601 (ex.: ``"2027-01-15"``).
     """
     versions = load_all_parameter_versions()
-    if version_or_date is None:
-        return _select_by_date(date.today(), versions)
-    if isinstance(version_or_date, datetime):
-        return _select_by_date(version_or_date.date(), versions)
-    if isinstance(version_or_date, date):
-        return _select_by_date(version_or_date, versions)
-    cleaned = version_or_date.strip()
-    for candidate in versions:
-        if candidate.meta.version == cleaned:
-            return candidate
+    normalized: str | date | None = (
+        version_or_date.date() if isinstance(version_or_date, datetime) else version_or_date
+    )
+    if isinstance(normalized, date) and normalized < versions[0].meta.effective_from:
+        return versions[0]
     try:
-        parsed_date = date.fromisoformat(cleaned)
+        return select_params_by_version_or_date(
+            versions,
+            normalized,
+            get_version=lambda item: item.meta.version,
+            get_effective_from=lambda item: item.meta.effective_from,
+        )
     except ValueError as exc:
+        if "anterior à primeira tabela" in str(exc):
+            return versions[0]
         available = ", ".join(item.meta.version for item in versions)
         raise ValueError(
             f"Versão ou data normativa inválida: {version_or_date!r}. "
             f"Versões disponíveis: {available}."
         ) from exc
-    return _select_by_date(parsed_date, versions)
 
 
 __all__ = [
