@@ -251,27 +251,110 @@ export function decodeToolShareHash(hashStr) {
 }
 
 /**
- * Decodifica percent-encoding iterativamente (até 2 passagens) sem lançar URIError.
+ * Decodifica sequências percent-encoded válidas isoladamente quando `decodeURIComponent`
+ * falha por causa de um byte inválido (ex.: `%FF` ou `%ZZ` em outra posição da string).
+ * @param {string} raw
+ * @returns {string}
+ */
+function decodeValidPercentRuns(raw) {
+  return raw.replace(/(?:%[0-9A-Fa-f]{2})+/g, (run) => {
+    try {
+      return decodeURIComponent(run);
+    } catch {
+      return run.replace(/%[0-9A-Fa-f]{2}/g, (seq) => {
+        try {
+          return decodeURIComponent(seq);
+        } catch {
+          return seq;
+        }
+      });
+    }
+  });
+}
+
+/**
+ * Decodifica percent-encoding iterativamente (até 5 passagens) sem lançar URIError
+ * e sem abortar o restante da string diante de escapes inválidos isolados.
  * @param {string} raw
  * @returns {string}
  */
 function decodePercentIteratively(raw) {
   let current = String(raw ?? "");
-  for (let i = 0; i < 2; i += 1) {
+  for (let i = 0; i < 5; i += 1) {
+    let next;
     try {
-      const next = decodeURIComponent(current);
-      if (next === current) break;
-      current = next;
+      next = decodeURIComponent(current);
     } catch {
-      break;
+      next = decodeValidPercentRuns(current);
     }
+    if (next === current) break;
+    current = next;
   }
   return current;
 }
 
 /**
+ * Tenta decodificar um token `s=` como objeto/array JSON Base64URL (`ecobr-v1`).
+ * @param {string} candidate
+ * @returns {{ ok: true, value: Record<string, unknown> | unknown[] } | { ok: false }}
+ */
+function tryParseBase64Json(candidate) {
+  try {
+    const jsonText = base64UrlDecodeUtf8(candidate);
+    const parsed = JSON.parse(jsonText);
+    if (parsed && typeof parsed === "object") {
+      return { ok: true, value: parsed };
+    }
+  } catch {
+    // Não é um payload JSON Base64URL válido.
+  }
+  return { ok: false };
+}
+
+/**
+ * Inspeciona um token `s=` (decodificado e cru) contra PII rural e genérica.
+ * @param {string} rawToken
+ * @param {string} decodedToken
+ * @returns {string | null}
+ */
+function inspectShareTokenForPii(rawToken, decodedToken) {
+  const candidates = [decodedToken, rawToken].filter(Boolean);
+  if (candidates.length === 0) return null;
+
+  const primary = tryParseBase64Json(decodedToken);
+  if (primary.ok) {
+    return containsRuralPii(primary.value) || containsPiiInInput(primary.value);
+  }
+
+  const strippedPercent = decodedToken.replace(/%[0-9A-Za-z]{0,2}/g, "");
+  if (strippedPercent && strippedPercent !== decodedToken) {
+    const strippedJson = tryParseBase64Json(strippedPercent);
+    if (strippedJson.ok) {
+      const hit = containsRuralPii(strippedJson.value) || containsPiiInInput(strippedJson.value);
+      if (hit) return hit;
+    }
+    candidates.push(strippedPercent);
+  }
+
+  for (const cand of candidates) {
+    if (FORMATTED_CAR_RE.test(cand) || STANDALONE_DAP_RE.test(cand)) {
+      return detectRuralPiiInString(cand) || "Possível identificador rural detectado no link.";
+    }
+    const hit = detectRuralPiiInString(cand) || containsPiiInInput(cand);
+    if (hit) return hit;
+  }
+
+  if (decodedToken.includes("%") || rawToken.includes("%")) {
+    return "Token de compartilhamento contém codificação inválida.";
+  }
+
+  return null;
+}
+
+/**
  * Inspeciona uma URL de compartilhamento sem cegamente ocultar tokens `s=<...>`:
- * - Decodifica percent-encoding iterativamente (query e fragmento).
+ * - Decodifica percent-encoding iterativamente (query e fragmento, até 5 passagens).
+ * - Divide tanto o fragmento cru quanto o decodificado (cobrindo `%26`, `%3D`, `%73`).
  * - Para payloads `ecobr-v1` (base64url JSON), decodifica e audita recursivamente chaves e valores.
  * - Para tokens não-JSON ou legados, verifica o texto decodificado com todas as regras Zero-PII.
  * @param {string} rawUrl
@@ -302,51 +385,38 @@ function inspectShareUrlForPii(rawUrl) {
     );
   }
 
-  for (const rawPart of rawFragment.split("&")) {
+  const fragmentParts = new Set([...rawFragment.split("&"), ...decodedFragment.split("&")]);
+  for (const rawPart of fragmentParts) {
+    if (!rawPart) continue;
     const decodedPart = decodePercentIteratively(rawPart);
-    if (!rawPart.startsWith("s=") && !decodedPart.startsWith("s=")) {
-      const hit = detectRuralPiiInString(decodedPart) || containsPiiInInput(decodedPart);
+    const decodedEq = decodedPart.indexOf("=");
+    const rawEq = rawPart.indexOf("=");
+
+    if (decodedEq === -1 && rawEq === -1) {
+      const hit =
+        detectRuralPiiInString(decodedPart) ||
+        detectRuralPiiInString(rawPart) ||
+        containsPiiInInput(decodedPart);
       if (hit) return hit;
       continue;
     }
 
-    const eqIdx = rawPart.indexOf("=");
-    const rawToken = eqIdx === -1 ? "" : rawPart.slice(eqIdx + 1);
-    const decodedToken = decodePercentIteratively(rawToken);
-    if (!decodedToken) continue;
+    const decodedKey = decodedEq === -1 ? "" : decodedPart.slice(0, decodedEq).trim();
+    const decodedVal = decodedEq === -1 ? "" : decodedPart.slice(decodedEq + 1);
+    const rawVal = rawEq === -1 ? "" : rawPart.slice(rawEq + 1);
 
-    // Tenta decodificar como JSON Base64URL (formato ecobr-v1) e audita recursivamente.
-    let parsedJson = null;
-    let isBase64Json = false;
-    try {
-      const jsonText = base64UrlDecodeUtf8(decodedToken);
-      const parsed = JSON.parse(jsonText);
-      if (parsed && typeof parsed === "object") {
-        parsedJson = parsed;
-        isBase64Json = true;
-      }
-    } catch {
-      isBase64Json = false;
-    }
-
-    if (isBase64Json) {
-      const payloadHit = containsRuralPii(parsedJson) || containsPiiInInput(parsedJson);
-      if (payloadHit) return payloadHit;
+    if (decodedKey.toLowerCase() === "s") {
+      const tokenHit = inspectShareTokenForPii(rawVal, decodedVal);
+      if (tokenHit) return tokenHit;
       continue;
     }
 
-    // Token cru / não-JSON: nunca descartar sem checar PII rural e genérica.
-    if (FORMATTED_CAR_RE.test(decodedToken) || STANDALONE_DAP_RE.test(decodedToken)) {
-      return (
-        detectRuralPiiInString(decodedToken) ||
-        "Possível identificador rural detectado no link."
-      );
-    }
-    const tokenHit =
-      detectRuralPiiInString(decodedToken) ||
-      detectRuralPiiInString(rawToken) ||
-      containsPiiInInput(decodedToken);
-    if (tokenHit) return tokenHit;
+    const kvHit =
+      (decodedKey ? containsRuralPii({ [decodedKey]: decodedVal }) : null) ||
+      detectRuralPiiInString(decodedPart) ||
+      detectRuralPiiInString(rawPart) ||
+      containsPiiInInput(decodedPart);
+    if (kvHit) return kvHit;
   }
 
   return null;
