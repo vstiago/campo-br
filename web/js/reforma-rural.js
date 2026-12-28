@@ -165,11 +165,11 @@ function buildChecklist(tipoPessoa, enquadramento, dispensaCnpjAplicavel, rp) {
         acao:
           Array.isArray(rp.credito_presumido_grupos) && rp.credito_presumido_grupos.length > 0
             ? dispensaCnpjAplicavel
-              ? `Acompanhar a dispensa do CNPJ técnico até ${dispensaStr} e aplicar o percentual C de crédito presumido (art. 168) do grupo oficial da Portaria Conjunta MF/CGIBS nº 17/2026 para compradores PJ.`
-              : "Aplicar o percentual C de crédito presumido (art. 168) do grupo oficial da Portaria Conjunta MF/CGIBS nº 17/2026 para compradores PJ."
+              ? `Acompanhar a dispensa do CNPJ técnico até ${dispensaStr} (PF não contribuinte) e aplicar o percentual C de crédito presumido (art. 168) do grupo oficial da Portaria Conjunta MF/CGIBS nº 17/2026 para compradores PJ.`
+              : "Aplicar o percentual C de crédito presumido (art. 168) do grupo oficial da Portaria Conjunta MF/CGIBS nº 17/2026 para compradores PJ e confirmar com contador rural o enquadramento da PJ."
             : dispensaCnpjAplicavel
-              ? `Acompanhar a dispensa do CNPJ técnico até ${dispensaStr} e a publicação anual do percentual C de crédito presumido (art. 168).`
-              : "Acompanhar a publicação anual do percentual C de crédito presumido (art. 168) para compradores PJ.",
+              ? `Acompanhar a dispensa do CNPJ técnico até ${dispensaStr} (PF não contribuinte) e a publicação do percentual anual C de crédito presumido (art. 168) para compradores PJ.`
+              : "Acompanhar a publicação do percentual anual C de crédito presumido (art. 168) para compradores PJ e confirmar com contador rural o enquadramento da PJ.",
       },
     ];
   }

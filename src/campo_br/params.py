@@ -144,6 +144,13 @@ class ReformaRuralParams(StrictOutputModel):
     provisional: bool
     legal_basis: str = Field(min_length=1)
 
+    @model_validator(mode="after")
+    def _validate_unique_grupos(self) -> ReformaRuralParams:
+        codigos = [grupo.codigo for grupo in self.credito_presumido_grupos]
+        if len(codigos) != len(set(codigos)):
+            raise ValueError("Códigos de grupos de crédito presumido devem ser únicos.")
+        return self
+
 
 class PlanoSafraLinha(StrictOutputModel):
     """Linha de financiamento do Plano Safra."""
