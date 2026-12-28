@@ -116,6 +116,16 @@ function buildCitations(produtorIntegrado, rp) {
       provisional: false,
     });
   }
+  if (Array.isArray(rp.credito_presumido_grupos) && rp.credito_presumido_grupos.length > 0) {
+    citacoes.push({
+      norma: "Portaria Conjunta MF/CGIBS nº 17/2026",
+      dispositivo: "Anexo I (DOU 17/12/2026 - Edição Extra D)",
+      url_oficial: null,
+      resumo:
+        "Define os percentuais oficiais C de crédito presumido (art. 168 da LC nº 214/2025) por grupo de produtos (de 1,595% para integrado até 4,400% no Grupo 3; 2,615% soja, 4,118% milho e 3,149% geral).",
+      provisional: false,
+    });
+  }
   if (rp.provisional) {
     citacoes.push({
       norma: "Acordo MF/AGU/CG-IBS homologado no STF (21/12/2026)",
@@ -152,9 +162,14 @@ function buildChecklist(tipoPessoa, enquadramento, dispensaCnpjAplicavel, rp) {
       {
         ordem: 4,
         canal: "Receita Federal / CGIBS",
-        acao: dispensaCnpjAplicavel
-          ? `Acompanhar a dispensa do CNPJ técnico até ${dispensaStr} e a publicação anual do percentual C de crédito presumido (art. 168).`
-          : "Acompanhar a publicação anual do percentual C de crédito presumido (art. 168) para compradores PJ.",
+        acao:
+          Array.isArray(rp.credito_presumido_grupos) && rp.credito_presumido_grupos.length > 0
+            ? dispensaCnpjAplicavel
+              ? `Acompanhar a dispensa do CNPJ técnico até ${dispensaStr} e aplicar o percentual C de crédito presumido (art. 168) do grupo oficial da Portaria Conjunta MF/CGIBS nº 17/2026 para compradores PJ.`
+              : "Aplicar o percentual C de crédito presumido (art. 168) do grupo oficial da Portaria Conjunta MF/CGIBS nº 17/2026 para compradores PJ."
+            : dispensaCnpjAplicavel
+              ? `Acompanhar a dispensa do CNPJ técnico até ${dispensaStr} e a publicação anual do percentual C de crédito presumido (art. 168).`
+              : "Acompanhar a publicação anual do percentual C de crédito presumido (art. 168) para compradores PJ.",
       },
     ];
   }
@@ -331,9 +346,15 @@ export function calcularReformaRural(input, paramsPayload, versionOrDate = null)
   }
 
   if (cpCProvisorio) {
-    alertas.push(
-      `Percentual C de crédito presumido (art. 168) mantido no padrão ${fmtPctBr(rp.credito_presumido_c_default_pct)}% até ato anual conjunto MF/CGIBS.`,
-    );
+    if (Array.isArray(rp.credito_presumido_grupos) && rp.credito_presumido_grupos.length > 0) {
+      alertas.push(
+        `Percentual C de crédito presumido do comprador PJ (art. 168) mantido no padrão ${fmtPctBr(rp.credito_presumido_c_default_pct)}% até escolha do grupo oficial da Portaria Conjunta MF/CGIBS nº 17/2026 (de 1,595% integrado até 4,400% Grupo 3; 2,615% soja, 4,118% milho e 3,149% geral). Informe credito_presumido_c_pct para simular com a alíquota do seu produto.`,
+      );
+    } else {
+      alertas.push(
+        `Percentual C de crédito presumido (art. 168) mantido no padrão ${fmtPctBr(rp.credito_presumido_c_default_pct)}% até ato anual conjunto MF/CGIBS.`,
+      );
+    }
   }
 
   if (!hasAliqInsumos && rCmp(insumos, R_ZERO) > 0) {

@@ -175,10 +175,23 @@ def _build_checklist(
                 acao=(
                     (
                         f"Acompanhar a dispensa do CNPJ técnico até {dispensa_str} (PF não "
+                        "contribuinte) e aplicar o percentual C de crédito presumido (art. 168) "
+                        "do grupo oficial da Portaria Conjunta MF/CGIBS nº 17/2026 para "
+                        "compradores PJ."
+                    )
+                    if dispensa_cnpj_aplicavel and rp.credito_presumido_grupos
+                    else (
+                        f"Acompanhar a dispensa do CNPJ técnico até {dispensa_str} (PF não "
                         "contribuinte) e a publicação do percentual anual C de crédito presumido "
                         "(art. 168) para compradores PJ."
                     )
                     if dispensa_cnpj_aplicavel
+                    else (
+                        "Aplicar o percentual C de crédito presumido (art. 168) do grupo oficial "
+                        "da Portaria Conjunta MF/CGIBS nº 17/2026 para compradores PJ e "
+                        "confirmar com contador rural o enquadramento da PJ."
+                    )
+                    if rp.credito_presumido_grupos
                     else (
                         "Acompanhar a publicação do percentual anual C de crédito presumido "
                         "(art. 168) para compradores PJ e confirmar com contador rural o "
@@ -323,6 +336,20 @@ def _build_citations(
                     "Disciplina a relação entre produtor integrado e integradora referida no "
                     "art. 164, II, da LC nº 214/2025."
                 ),
+            )
+        )
+
+    if rp.credito_presumido_grupos:
+        citacoes.append(
+            LegalCitation(
+                norma="Portaria Conjunta MF/CGIBS nº 17/2026",
+                dispositivo="Anexo I (DOU 17/12/2026 - Edição Extra D)",
+                resumo=(
+                    "Define os percentuais oficiais C de crédito presumido (art. 168 da "
+                    "LC nº 214/2025) por grupo de produtos (de 1,595% para integrado até "
+                    "4,400% no Grupo 3; 2,615% soja, 4,118% milho e 3,149% geral)."
+                ),
+                provisional=False,
             )
         )
 
@@ -534,11 +561,20 @@ def calcular_reforma_rural(
 
     if credito_presumido_c_provisorio:
         c_default_str = f"{_fmt_pct_br(rp.credito_presumido_c_default_pct)}%"
-        alertas.append(
-            f"Percentual C de crédito presumido do comprador PJ (art. 168) mantido no padrão "
-            f"{c_default_str} até a publicação do ato anual conjunto MF/CGIBS. Informe "
-            "credito_presumido_c_pct para simular cenários hipotéticos."
-        )
+        if rp.credito_presumido_grupos:
+            alertas.append(
+                f"Percentual C de crédito presumido do comprador PJ (art. 168) mantido no "
+                f"padrão {c_default_str} até escolha do grupo oficial da Portaria Conjunta "
+                "MF/CGIBS nº 17/2026 (de 1,595% integrado até 4,400% Grupo 3; 2,615% soja, "
+                "4,118% milho e 3,149% geral). Informe credito_presumido_c_pct para simular "
+                "com a alíquota do seu produto."
+            )
+        else:
+            alertas.append(
+                f"Percentual C de crédito presumido do comprador PJ (art. 168) mantido no "
+                f"padrão {c_default_str} até a publicação do ato anual conjunto MF/CGIBS. "
+                "Informe credito_presumido_c_pct para simular cenários hipotéticos."
+            )
 
     if payload.aliquota_media_insumos_pct is None and insumos_brl > ZERO:
         fator_remanescente = (CEM - rp.redutor_agro_alimentos_pct) / CEM
