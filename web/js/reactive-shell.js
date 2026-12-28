@@ -258,7 +258,8 @@ export function bindCampoKeyboardShortcuts({
     const tag = String(target?.tagName || "").toUpperCase();
     const rawCE =
       typeof target?.getAttribute === "function" ? target.getAttribute("contenteditable") : null;
-    const isEditableAttr = rawCE !== null && rawCE.toLowerCase() !== "false";
+    const isEditableAttr =
+      rawCE !== null && !["false", "inherit"].includes(rawCE.toLowerCase());
     const insideEditable =
       typeof target?.closest === "function" &&
       Boolean(

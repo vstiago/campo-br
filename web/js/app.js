@@ -187,7 +187,6 @@ const appState = {
   selectedMuni: null,
   version: "2027-01",
   pendingShareState: null,
-  hubSearchBinding: null,
   keyboardShortcutsCleanup: null,
   sessionStore: createCampoSessionStore(),
   hubFilters: {
@@ -6055,10 +6054,6 @@ function renderHubView() {
   hubHost.appendChild(resultsHost);
 
   renderHubResults();
-  if (appState.hubSearchBinding && typeof appState.hubSearchBinding.destroy === "function") {
-    appState.hubSearchBinding.destroy();
-    appState.hubSearchBinding = null;
-  }
   searchInput.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape" && searchInput.value.length > 0) {
       ev.preventDefault();
