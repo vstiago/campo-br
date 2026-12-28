@@ -6,8 +6,23 @@ DITR, CCIR, Garantia-Safra e folha/eSocial rural) sem dados pessoais ou fundiari
 
 from __future__ import annotations
 
-import calendar
 from datetime import date, timedelta
+
+from ecobr_core.ics import (
+    IcsAlarm,
+    IcsEvent,
+    build_ics_calendar,
+    sanitize_ics_single_line,
+)
+from ecobr_core.money import (
+    first_business_day_of_month as _first_business_day_of_month,
+)
+from ecobr_core.money import (
+    last_business_day_of_month as _last_business_day_of_month,
+)
+from ecobr_core.money import (
+    prev_business_day_weekend_only as _prev_business_day_weekend_only,
+)
 
 from campo_br.core.citations import AVISO_LEGAL_CAMPO, LegalCitation
 from campo_br.core.money import format_brl
@@ -31,42 +46,6 @@ URL_GOV_MDA = "https://www.gov.br/mda/pt-br"
 URL_GOV_MAPA = "https://www.gov.br/agricultura/pt-br"
 
 
-def _next_business_day_weekend_only(dt: date) -> date:
-    if dt.weekday() == 5:  # sabado
-        return dt + timedelta(days=2)
-    if dt.weekday() == 6:  # domingo
-        return dt + timedelta(days=1)
-    return dt
-
-
-def _prev_business_day_weekend_only(dt: date) -> date:
-    if dt.weekday() == 5:  # sabado
-        return dt - timedelta(days=1)
-    if dt.weekday() == 6:  # domingo
-        return dt - timedelta(days=2)
-    return dt
-
-
-def _last_business_day_of_month(year: int, month: int) -> date:
-    last_day = calendar.monthrange(year, month)[1]
-    return _prev_business_day_weekend_only(date(year, month, last_day))
-
-
-def _first_business_day_of_month(year: int, month: int) -> date:
-    return _next_business_day_weekend_only(date(year, month, 1))
-
-
-def _sanitize_ics_single_line(text: str) -> str:
-    return text.replace("\r", " ").replace("\n", " ").strip()
-
-
-def _escape_ics_text(text: str) -> str:
-    sanitized = text.replace("\r\n", "\n").replace("\r", "\n")
-    return (
-        sanitized.replace("\\", "\\\\").replace("\n", "\\n").replace(",", "\\,").replace(";", "\\;")
-    )
-
-
 def build_ics_content(
     perfil_label: str,
     ano: int,
@@ -74,60 +53,45 @@ def build_ics_content(
     dias_antecedencia: int,
     incluir_vespera: bool,
 ) -> str:
-    """Serializa eventos rurais em formato iCalendar (.ics) RFC 5545 com CRLF."""
+    """Serializa eventos rurais em formato iCalendar (.ics) RFC 5545 via ``ecobr_core.ics``."""
     alarm_days: list[int] = []
     if dias_antecedencia > 0:
         alarm_days.append(dias_antecedencia)
     if incluir_vespera and 1 not in alarm_days:
         alarm_days.append(1)
 
-    cal_name = f"campo-br {perfil_label} {ano}"
-    lines = [
-        "BEGIN:VCALENDAR",
-        "VERSION:2.0",
-        "PRODID:-//campo-br//Calendario Rural//PT-BR",
-        "CALSCALE:GREGORIAN",
-        "METHOD:PUBLISH",
-        f"X-WR-CALNAME:{_escape_ics_text(cal_name)}",
-    ]
-
+    events: list[IcsEvent] = []
     for ev in eventos:
         start_compact = ev.data_limite.strftime("%Y%m%d")
         end_compact = (ev.data_limite + timedelta(days=1)).strftime("%Y%m%d")
-        safe_codigo = _sanitize_ics_single_line(ev.codigo)
-        safe_url = _sanitize_ics_single_line(ev.url_oficial)
+        safe_codigo = sanitize_ics_single_line(ev.codigo)
+        safe_url = sanitize_ics_single_line(ev.url_oficial)
         desc_full = (
             f"{ev.descricao} | Competencia: {ev.competencia} | "
             f"Base legal: {ev.base_legal} | Canal oficial: {safe_url}"
         )
-        lines.extend(
-            [
-                "BEGIN:VEVENT",
-                f"UID:campo-br-{safe_codigo}@vstiago.github.io",
-                f"DTSTAMP:{DTSTAMP_FIXO}",
-                f"DTSTART;VALUE=DATE:{start_compact}",
-                f"DTEND;VALUE=DATE:{end_compact}",
-                f"SUMMARY:{_escape_ics_text(ev.titulo)}",
-                f"DESCRIPTION:{_escape_ics_text(desc_full)}",
-                f"CATEGORIES:{_sanitize_ics_single_line(ev.categoria).upper()}",
-                f"URL:{safe_url}",
-            ]
-        )
-        for d in alarm_days:
-            lines.extend(
-                [
-                    "BEGIN:VALARM",
-                    f"TRIGGER:-P{d}D",
-                    "ACTION:DISPLAY",
-                    f"DESCRIPTION:{_escape_ics_text(ev.titulo)}",
-                    "END:VALARM",
-                ]
+        events.append(
+            IcsEvent(
+                uid=f"campo-br-{safe_codigo}@vstiago.github.io",
+                date_compact=start_compact,
+                date_end_compact=end_compact,
+                summary=ev.titulo,
+                description=desc_full,
+                categories=sanitize_ics_single_line(ev.categoria).upper(),
+                extra_lines=(f"URL:{safe_url}",),
+                alarms=tuple(
+                    IcsAlarm(trigger=f"-P{d}D", description=ev.titulo) for d in alarm_days
+                ),
             )
-        lines.append("END:VEVENT")
+        )
 
-    lines.append("END:VCALENDAR")
-    lines.append("")
-    return "\r\n".join(lines)
+    return build_ics_calendar(
+        prod_id="-//campo-br//Calendario Rural//PT-BR",
+        cal_name=f"campo-br {perfil_label} {ano}",
+        include_method=True,
+        dt_stamp=DTSTAMP_FIXO,
+        events=events,
+    )
 
 
 def _perfil_labels(perfil: str) -> tuple[str, str]:

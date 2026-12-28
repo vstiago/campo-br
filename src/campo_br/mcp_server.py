@@ -10,11 +10,28 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from ecobr_core.mcp import (
+    READ_ONLY_ANNOTATIONS,
+    run_stdio_server,
+    scrub_host_paths,
+)
+from ecobr_core.mcp import (
+    ensure_zero_pii_prompt_arg as _core_ensure_zero_pii_prompt_arg,
+)
+from ecobr_core.mcp import (
+    ensure_zero_pii_tool_arg as _core_ensure_zero_pii_tool_arg,
+)
+from ecobr_core.mcp import (
+    format_validation_error as _core_format_validation_error,
+)
+from ecobr_core.mcp import (
+    to_safe_tool_error as _core_to_safe_tool_error,
+)
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.context import Context
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
-from mcp.types import INVALID_PARAMS, CallToolResult, InputRequiredResult, ToolAnnotations
+from mcp.types import CallToolResult, InputRequiredResult
 from pydantic import ConfigDict, Field, ValidationError, create_model
 
 from campo_br import __version__
@@ -24,7 +41,11 @@ from campo_br.catalog.sisser import get_sisser_manifest, get_sisser_municipio
 from campo_br.catalog.vtn import VTN_AVISO_PADRAO, get_vtn_manifest, get_vtn_municipio
 from campo_br.catalog.zarc import get_zarc_manifest
 from campo_br.core.citations import AVISO_LEGAL_CAMPO
-from campo_br.core.zero_pii import assert_no_pii_in_mapping, detect_pii_in_string
+from campo_br.core.zero_pii import (
+    CAMPO_ZERO_PII_POLICY,
+    assert_no_pii_in_mapping,
+    detect_pii_in_string,
+)
 from campo_br.dados_status import collect_dados_status
 from campo_br.models._base import StrictInputModel, UfBrasil
 from campo_br.models.calendario_campo import CalendarioCampoInput
@@ -90,13 +111,6 @@ from campo_br.rules.zarc import (
 )
 
 logger = logging.getLogger(__name__)
-
-READ_ONLY_ANNOTATIONS = ToolAnnotations(
-    read_only_hint=True,
-    destructive_hint=False,
-    idempotent_hint=True,
-    open_world_hint=False,
-)
 
 MCP_TOOL_NAMES: tuple[str, ...] = (
     "raio_x_produtor",
@@ -308,9 +322,6 @@ _GLOSSARIO_RURAL: tuple[dict[str, str], ...] = (
     },
 )
 
-_ABS_PATH_RE = re.compile(
-    r"(?:local:|cache:|download:)?(?:/[A-Za-z0-9._-]+){2,}|[A-Za-z]:\\[A-Za-z0-9._\\-]+"
-)
 _ZARC_UF_RE = re.compile(r"\bZARC\s+([A-Z]{2})\b")
 _IBGE_MSG_RE = re.compile(r"Código IBGE inválido", re.IGNORECASE)
 _UF_MSG_RE = re.compile(r"UF inválida", re.IGNORECASE)
@@ -405,11 +416,6 @@ def _available_versions_text() -> str:
     return ", ".join(item.meta.version for item in load_all_parameter_versions())
 
 
-def _scrub_paths(message: str) -> str:
-    """Remove caminhos absolutos do sistema de arquivos de mensagens de erro."""
-    return _ABS_PATH_RE.sub("<caminho-omitido>", message)
-
-
 def _sanitize_text(message: str) -> str:
     """Impede eco de PII e vazamento de caminhos do host ou entradas livres inválidas."""
     reason = detect_pii_in_string(message)
@@ -427,22 +433,19 @@ def _sanitize_text(message: str) -> str:
         return (
             f"Versão ou data normativa inválida. Versões disponíveis: {_available_versions_text()}."
         )
-    return _scrub_paths(message)
+    return scrub_host_paths(message)
 
 
 def _format_validation_error(exc: ValidationError) -> str:
-    """Formata erros Pydantic sem expor ``input_value`` (garantia Zero-PII)."""
+    """Formata erros Pydantic via ``ecobr_core.mcp`` aplicando sanitização de domínio."""
+    formatted = _core_format_validation_error(exc, policy=CAMPO_ZERO_PII_POLICY)
     parts: list[str] = []
-    for err in exc.errors(include_input=False, include_url=False):
-        loc = ".".join(str(item) for item in err.get("loc", ()))
-        err_type = str(err.get("type", ""))
-        if err_type in {"extra_forbidden"}:
-            parts.append("Campo extra não permitido (política Zero-PII / extra='forbid').")
-            continue
-        msg = _sanitize_text(str(err.get("msg", "Valor inválido.")))
-        parts.append(f"{loc}: {msg}" if loc else msg)
-    if not parts:
-        return "Entrada inválida."
+    for segment in formatted.split("; "):
+        if ": " in segment:
+            loc, msg = segment.split(": ", 1)
+            parts.append(f"{loc}: {_sanitize_text(msg)}")
+        else:
+            parts.append(_sanitize_text(segment))
     return "; ".join(parts)
 
 
@@ -454,23 +457,17 @@ def _safe_tool_error(exc: Exception) -> ToolError:
     if isinstance(exc, KeyError):
         return ToolError("Município ou registro solicitado não encontrado na base local.")
     if isinstance(exc, OSError):
-        return ToolError("Falha de leitura local ao acessar dados offline.")
-    return ToolError(_sanitize_text(str(exc)))
+        return _core_to_safe_tool_error(exc, policy=CAMPO_ZERO_PII_POLICY)
+    sanitized = _sanitize_text(str(exc))
+    return _core_to_safe_tool_error(RuntimeError(sanitized), policy=CAMPO_ZERO_PII_POLICY)
 
 
 def _ensure_zero_pii_arg(name: str, value: str) -> None:
-    reason = detect_pii_in_string(value)
-    if reason is not None:
-        raise ToolError(f"Parâmetro '{name}' rejeitado pela política Zero-PII: {reason}")
+    _core_ensure_zero_pii_tool_arg(name, value, policy=CAMPO_ZERO_PII_POLICY)
 
 
 def _ensure_zero_pii_prompt_arg(name: str, value: str) -> None:
-    reason = detect_pii_in_string(value)
-    if reason is not None:
-        raise MCPError(
-            INVALID_PARAMS,
-            f"Parâmetro '{name}' rejeitado pela política Zero-PII: {reason}",
-        )
+    _core_ensure_zero_pii_prompt_arg(name, value, policy=CAMPO_ZERO_PII_POLICY)
 
 
 def _validate_version_or_date(data_referencia: str | None) -> str | None:
@@ -1497,9 +1494,8 @@ def create_mcp_server(
 
 def run_stdio() -> None:
     """Inicia o servidor MCP no transporte ``stdio``."""
-    logging.basicConfig(level=logging.WARNING)
     server = create_mcp_server()
-    server.run(transport="stdio")
+    run_stdio_server(server, log_level=logging.WARNING)
 
 
 def run_stdio_cli() -> None:

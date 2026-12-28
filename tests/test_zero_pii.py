@@ -240,8 +240,10 @@ def test_assert_no_pii_in_mapping_scans_nested_structures() -> None:
             ]
         }
     }
-    with pytest.raises(ValueError, match="car_code"):
+    with pytest.raises(ValueError, match="Campo identificador rejeitado") as exc_info:
         assert_no_pii_in_mapping(nested)
+    assert "<chave-omitida>" in str(exc_info.value)
+    assert "car_code" not in str(exc_info.value)
 
     nested_value: dict[str, Any] = {"notas": ("ok", {"texto": "contato produtor@fazenda.com.br"})}
     with pytest.raises(ValueError, match="e-mail") as exc_info:

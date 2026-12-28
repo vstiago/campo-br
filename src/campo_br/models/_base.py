@@ -1,43 +1,14 @@
-"""Modelos base Pydantic v2 com proibição de campos extras e guarda Zero-PII."""
+"""Modelos base Pydantic v2 delegando ``StrictOutputModel`` e ``UfBrasil`` a ``ecobr_core``."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, Literal
+from typing import Any
 
+from ecobr_core.zero_pii import StrictOutputModel, UfBrasil
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from campo_br.core.zero_pii import assert_no_pii_in_mapping
-
-UfBrasil = Literal[
-    "AC",
-    "AL",
-    "AM",
-    "AP",
-    "BA",
-    "CE",
-    "DF",
-    "ES",
-    "GO",
-    "MA",
-    "MG",
-    "MS",
-    "MT",
-    "PA",
-    "PB",
-    "PE",
-    "PI",
-    "PR",
-    "RJ",
-    "RN",
-    "RO",
-    "RR",
-    "RS",
-    "SC",
-    "SE",
-    "SP",
-    "TO",
-]
 
 
 class StrictInputModel(BaseModel):
@@ -55,16 +26,6 @@ class StrictInputModel(BaseModel):
         if isinstance(data, Mapping):
             assert_no_pii_in_mapping(data)
         return data
-
-
-class StrictOutputModel(BaseModel):
-    """Base imutável e estrita para saídas determinísticas dos motores."""
-
-    model_config = ConfigDict(
-        extra="forbid",
-        frozen=True,
-        validate_default=True,
-    )
 
 
 __all__ = [

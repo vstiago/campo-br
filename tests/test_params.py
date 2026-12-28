@@ -89,6 +89,19 @@ def test_list_and_load_versions_by_name_and_date() -> None:
         load_params("2099-99")
 
 
+def test_salario_minimo_matches_ecobr_core_normativa() -> None:
+    from ecobr_core.normativa import load_federal_normativa
+
+    assert (
+        load_params("2026-12").salario_minimo.valor
+        == load_federal_normativa(date(2026, 12, 1)).salario_minimo.valor
+    )
+    assert (
+        load_params("2027-01").salario_minimo.valor
+        == load_federal_normativa("2027-01").salario_minimo.valor
+    )
+
+
 @pytest.mark.parametrize("version", ["2026-12", "2027-01"])
 def test_all_sections_have_legal_basis_and_provisional_flag(version: str) -> None:
     params = load_params(version)
