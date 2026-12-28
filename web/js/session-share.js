@@ -12,17 +12,24 @@ import {
   populatePrintDossier,
   renderShareQrInto,
 } from "../vendor/ecobr/report-core.js";
+import { containsPiiInInput } from "../vendor/ecobr/pii-guard.js";
 import {
+  base64UrlDecodeUtf8,
   buildFragmentShareUrl,
   parseFragmentShareHash,
 } from "../vendor/ecobr/share-state-core.js";
 import {
   buildSafeCardPayload,
   downloadResultCardPng,
-  stripOpaqueShareFragmentToken,
 } from "../vendor/ecobr/share-card.js";
 import { createSharedStateStore } from "../vendor/ecobr/shared-state-core.js";
-import { detectRuralPiiInString, RURAL_PROHIBITED_KEYS } from "./pii.js";
+import {
+  FORMATTED_CAR_RE,
+  RURAL_PROHIBITED_KEYS,
+  STANDALONE_DAP_RE,
+  containsRuralPii,
+  detectRuralPiiInString,
+} from "./pii.js";
 import { parseSafeDeeplinkHash } from "./raio-x.js";
 
 export const SHARE_CARD_SLUGS = Object.freeze(
@@ -31,10 +38,7 @@ export const SHARE_CARD_SLUGS = Object.freeze(
 
 const DEFAULT_REPORT_LEGAL_NOTICE =
   "Resultado informativo e offline. Não substitui agrônomo, contador rural, EMATER/ATER ou banco.";
-
-const RAW_CAR_RECEIPT_RE =
-  /\b(?:AC|AL|AM|AP|BA|CE|DF|ES|GO|MA|MG|MS|MT|PA|PB|PE|PI|PR|RJ|RN|RO|RR|RS|SC|SE|SP|TO)-\d{7}-(?:[0-9A-Fa-f]{32}|(?:[0-9A-Fa-f]{4}[\s.-]){7}[0-9A-Fa-f]{4})\b/i;
-const RAW_STANDALONE_DAP_RE = /\b(?:SDW|DFA|DFV|MDA)\d{8,14}[A-Z0-9-]{0,6}\b/i;
+const VALID_SLUG_RE = /^[a-z0-9-]+$/i;
 
 /**
  * Adapter de armazenamento estritamente em memória (Map).
@@ -247,6 +251,108 @@ export function decodeToolShareHash(hashStr) {
 }
 
 /**
+ * Decodifica percent-encoding iterativamente (até 2 passagens) sem lançar URIError.
+ * @param {string} raw
+ * @returns {string}
+ */
+function decodePercentIteratively(raw) {
+  let current = String(raw ?? "");
+  for (let i = 0; i < 2; i += 1) {
+    try {
+      const next = decodeURIComponent(current);
+      if (next === current) break;
+      current = next;
+    } catch {
+      break;
+    }
+  }
+  return current;
+}
+
+/**
+ * Inspeciona uma URL de compartilhamento sem cegamente ocultar tokens `s=<...>`:
+ * - Decodifica percent-encoding iterativamente (query e fragmento).
+ * - Para payloads `ecobr-v1` (base64url JSON), decodifica e audita recursivamente chaves e valores.
+ * - Para tokens não-JSON ou legados, verifica o texto decodificado com todas as regras Zero-PII.
+ * @param {string} rawUrl
+ * @returns {string | null}
+ */
+function inspectShareUrlForPii(rawUrl) {
+  const url = String(rawUrl || "");
+  if (!url) return null;
+
+  const hashIdx = url.indexOf("#");
+  const rawBase = hashIdx === -1 ? url : url.slice(0, hashIdx);
+  const decodedBase = decodePercentIteratively(rawBase);
+  for (const part of [rawBase, decodedBase]) {
+    const hit = detectRuralPiiInString(part) || containsPiiInInput(part);
+    if (hit) return hit;
+  }
+
+  if (hashIdx === -1) return null;
+  const rawFragment = url.slice(hashIdx + 1);
+  if (!rawFragment) return null;
+
+  const decodedFragment = decodePercentIteratively(rawFragment);
+  if (isLegacyRaioXShareHash(`#${decodedFragment}`) || isLegacyRaioXShareHash(`#${rawFragment}`)) {
+    return (
+      detectRuralPiiInString(decodedFragment) ||
+      detectRuralPiiInString(rawFragment) ||
+      containsPiiInInput(decodedFragment)
+    );
+  }
+
+  for (const rawPart of rawFragment.split("&")) {
+    const decodedPart = decodePercentIteratively(rawPart);
+    if (!rawPart.startsWith("s=") && !decodedPart.startsWith("s=")) {
+      const hit = detectRuralPiiInString(decodedPart) || containsPiiInInput(decodedPart);
+      if (hit) return hit;
+      continue;
+    }
+
+    const eqIdx = rawPart.indexOf("=");
+    const rawToken = eqIdx === -1 ? "" : rawPart.slice(eqIdx + 1);
+    const decodedToken = decodePercentIteratively(rawToken);
+    if (!decodedToken) continue;
+
+    // Tenta decodificar como JSON Base64URL (formato ecobr-v1) e audita recursivamente.
+    let parsedJson = null;
+    let isBase64Json = false;
+    try {
+      const jsonText = base64UrlDecodeUtf8(decodedToken);
+      const parsed = JSON.parse(jsonText);
+      if (parsed && typeof parsed === "object") {
+        parsedJson = parsed;
+        isBase64Json = true;
+      }
+    } catch {
+      isBase64Json = false;
+    }
+
+    if (isBase64Json) {
+      const payloadHit = containsRuralPii(parsedJson) || containsPiiInInput(parsedJson);
+      if (payloadHit) return payloadHit;
+      continue;
+    }
+
+    // Token cru / não-JSON: nunca descartar sem checar PII rural e genérica.
+    if (FORMATTED_CAR_RE.test(decodedToken) || STANDALONE_DAP_RE.test(decodedToken)) {
+      return (
+        detectRuralPiiInString(decodedToken) ||
+        "Possível identificador rural detectado no link."
+      );
+    }
+    const tokenHit =
+      detectRuralPiiInString(decodedToken) ||
+      detectRuralPiiInString(rawToken) ||
+      containsPiiInInput(decodedToken);
+    if (tokenHit) return tokenHit;
+  }
+
+  return null;
+}
+
+/**
  * Exporta um cartão visual PNG offline com guarda Zero-PII rural (defesa em profundidade
  * antes de delegar ao `ecobr-kit/share-card.js`).
  * @param {{
@@ -275,13 +381,25 @@ export function exportCampoShareCard({
   format = "square",
   doc = null,
 }) {
-  const safeSlug = String(slug || "").replace(/[^a-z0-9-]/gi, "") || "resumo";
-  const rawUrl = String(shareUrl || "");
-  const strippedUrl = stripOpaqueShareFragmentToken(rawUrl);
+  const rawSlug = String(slug || "").trim();
+  if (!rawSlug || !VALID_SLUG_RE.test(rawSlug)) {
+    return {
+      ok: false,
+      error: "Cartão bloqueado para proteger sua privacidade: identificador de rota inválido.",
+    };
+  }
+  const slugPiiHit = detectRuralPiiInString(rawSlug) || containsPiiInInput(rawSlug);
+  if (slugPiiHit) {
+    return {
+      ok: false,
+      error: `Cartão bloqueado para proteger sua privacidade: ${slugPiiHit}`,
+    };
+  }
 
-  const fieldsToCheck = [title, subtitle, category, competencia, legalNotice, strippedUrl];
+  const rawUrl = String(shareUrl || "");
+  const fieldsToCheck = [title, subtitle, category, competencia, legalNotice];
   for (const field of fieldsToCheck) {
-    const piiHit = detectRuralPiiInString(field);
+    const piiHit = detectRuralPiiInString(field) || containsPiiInInput(field);
     if (piiHit) {
       return {
         ok: false,
@@ -289,12 +407,12 @@ export function exportCampoShareCard({
       };
     }
   }
-  // Defesa adicional contra CAR/DAP crus em tokens s=<...> que stripOpaqueShareFragmentToken ocultaria.
-  if (RAW_CAR_RECEIPT_RE.test(rawUrl) || RAW_STANDALONE_DAP_RE.test(rawUrl)) {
-    const rawHit = detectRuralPiiInString(rawUrl) || "Possível identificador rural detectado na URL.";
+
+  const urlPiiHit = inspectShareUrlForPii(rawUrl);
+  if (urlPiiHit) {
     return {
       ok: false,
-      error: `Cartão bloqueado para proteger sua privacidade: ${rawHit}`,
+      error: `Cartão bloqueado para proteger sua privacidade: ${urlPiiHit}`,
     };
   }
 
@@ -305,12 +423,14 @@ export function exportCampoShareCard({
         maxLines: 10,
       })
     : [];
-  const highlights = rawLines.filter((line) => detectRuralPiiInString(line) === null);
+  const highlights = rawLines.filter(
+    (line) => detectRuralPiiInString(line) === null && !containsPiiInInput(line),
+  );
 
   const built = buildSafeCardPayload({
     siteId: "campo",
     appName: "campo-br",
-    slug: safeSlug,
+    slug: rawSlug,
     title,
     subtitle,
     category,
@@ -324,7 +444,7 @@ export function exportCampoShareCard({
   }
 
   try {
-    const filename = `campo-br-${safeSlug}-resumo.png`;
+    const filename = `campo-br-${rawSlug}-resumo.png`;
     const exported = downloadResultCardPng(built.payload, { format, filename, doc });
     if (!exported.ok) {
       return { ok: false, error: exported.error };
@@ -490,6 +610,11 @@ export function mountCampoReportToolbar(toolbarHost, options) {
       label: "Salvar cartão PNG",
       title: "Baixar cartão visual PNG offline com QR Code",
       onClick: () => {
+        const shareUrl = options.getShareUrl();
+        if (!shareUrl) {
+          setStatus("Cartão indisponível para estes parâmetros (verifique campos sem dados pessoais).");
+          return;
+        }
         const result = exportCampoShareCard({
           slug: options.slug,
           title: options.title,
@@ -497,7 +622,7 @@ export function mountCampoReportToolbar(toolbarHost, options) {
           category: options.category || "Simulador Rural Offline",
           competencia: resolvedCompetencia,
           resultEl: options.resultEl,
-          shareUrl: options.getShareUrl() || "",
+          shareUrl,
           legalNotice: resolvedLegalNotice,
           format: "square",
           doc,
