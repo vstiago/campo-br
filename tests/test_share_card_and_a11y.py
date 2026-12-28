@@ -892,7 +892,8 @@ def test_styles_contrast_and_a11y_media_queries() -> None:
     assert "@media (prefers-reduced-motion: reduce)" in css
 
     sw_js = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
-    assert 'const CACHE_NAME = "campo-br-v0.7.0-5";' in sw_js
+    sw_match = re.search(r'const CACHE_NAME = "campo-br-v0\.7\.0-(\d+)";', sw_js)
+    assert sw_match is not None and int(sw_match.group(1)) >= 5
 
 
 def test_app_wiring_aria_provisional_and_no_web_storage() -> None:

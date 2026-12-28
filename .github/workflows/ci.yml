@@ -74,3 +74,26 @@ jobs:
           --sw-js web/sw.js
           --sw-cache-prefix campo-br-
           --index-html web/index.html
+
+  smoke-web:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv and Python 3.12
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen --group dev
+
+      - name: Install Playwright Chromium
+        run: uv run --with "playwright==1.65.2" playwright install --with-deps chromium
+
+      - name: Run Playwright mobile/desktop smoke across 27 routes
+        env:
+          CAMPO_REQUIRE_SMOKE: "1"
+        run: uv run --with "playwright==1.65.2" pytest -m smoke -v
