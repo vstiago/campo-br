@@ -16,9 +16,25 @@ import {
   buildFragmentShareUrl,
   parseFragmentShareHash,
 } from "../vendor/ecobr/share-state-core.js";
+import {
+  buildSafeCardPayload,
+  downloadResultCardPng,
+  stripOpaqueShareFragmentToken,
+} from "../vendor/ecobr/share-card.js";
 import { createSharedStateStore } from "../vendor/ecobr/shared-state-core.js";
 import { detectRuralPiiInString, RURAL_PROHIBITED_KEYS } from "./pii.js";
 import { parseSafeDeeplinkHash } from "./raio-x.js";
+
+export const SHARE_CARD_SLUGS = Object.freeze(
+  new Set(["raio-x", "romaneio-graos", "funrural", "pf-vs-pj-rural"]),
+);
+
+const DEFAULT_REPORT_LEGAL_NOTICE =
+  "Resultado informativo e offline. Não substitui agrônomo, contador rural, EMATER/ATER ou banco.";
+
+const RAW_CAR_RECEIPT_RE =
+  /\b(?:AC|AL|AM|AP|BA|CE|DF|ES|GO|MA|MG|MS|MT|PA|PB|PE|PI|PR|RJ|RN|RO|RR|RS|SC|SE|SP|TO)-\d{7}-(?:[0-9A-Fa-f]{32}|(?:[0-9A-Fa-f]{4}[\s.-]){7}[0-9A-Fa-f]{4})\b/i;
+const RAW_STANDALONE_DAP_RE = /\b(?:SDW|DFA|DFV|MDA)\d{8,14}[A-Z0-9-]{0,6}\b/i;
 
 /**
  * Adapter de armazenamento estritamente em memória (Map).
@@ -231,14 +247,110 @@ export function decodeToolShareHash(hashStr) {
 }
 
 /**
- * Monta a barra de ações padronizada do ecossistema (Imprimir, Copiar resumo, Copiar link, QR)
- * usando ecobr-kit/report-core.js.
+ * Exporta um cartão visual PNG offline com guarda Zero-PII rural (defesa em profundidade
+ * antes de delegar ao `ecobr-kit/share-card.js`).
+ * @param {{
+ *   slug: string,
+ *   title: string,
+ *   subtitle?: string,
+ *   category?: string,
+ *   competencia?: string,
+ *   resultEl?: Element | null,
+ *   shareUrl?: string,
+ *   legalNotice?: string,
+ *   format?: "square" | "landscape",
+ *   doc?: Document | null,
+ * }} params
+ * @returns {{ ok: true, filename: string, dataUrl: string } | { ok: false, error: string }}
+ */
+export function exportCampoShareCard({
+  slug,
+  title,
+  subtitle = "",
+  category = "Simulador Rural Offline",
+  competencia = "",
+  resultEl = null,
+  shareUrl = "",
+  legalNotice = "",
+  format = "square",
+  doc = null,
+}) {
+  const safeSlug = String(slug || "").replace(/[^a-z0-9-]/gi, "") || "resumo";
+  const rawUrl = String(shareUrl || "");
+  const strippedUrl = stripOpaqueShareFragmentToken(rawUrl);
+
+  const fieldsToCheck = [title, subtitle, category, competencia, legalNotice, strippedUrl];
+  for (const field of fieldsToCheck) {
+    const piiHit = detectRuralPiiInString(field);
+    if (piiHit) {
+      return {
+        ok: false,
+        error: `Cartão bloqueado para proteger sua privacidade: ${piiHit}`,
+      };
+    }
+  }
+  // Defesa adicional contra CAR/DAP crus em tokens s=<...> que stripOpaqueShareFragmentToken ocultaria.
+  if (RAW_CAR_RECEIPT_RE.test(rawUrl) || RAW_STANDALONE_DAP_RE.test(rawUrl)) {
+    const rawHit = detectRuralPiiInString(rawUrl) || "Possível identificador rural detectado na URL.";
+    return {
+      ok: false,
+      error: `Cartão bloqueado para proteger sua privacidade: ${rawHit}`,
+    };
+  }
+
+  const rawLines = resultEl
+    ? extractResultLines(resultEl, {
+        skipBoilerplate: true,
+        includeHeader: false,
+        maxLines: 10,
+      })
+    : [];
+  const highlights = rawLines.filter((line) => detectRuralPiiInString(line) === null);
+
+  const built = buildSafeCardPayload({
+    siteId: "campo",
+    appName: "campo-br",
+    slug: safeSlug,
+    title,
+    subtitle,
+    category,
+    competencia,
+    highlights,
+    legalBasis: legalNotice || DEFAULT_REPORT_LEGAL_NOTICE,
+    shareUrl: rawUrl,
+  });
+  if (!built.ok) {
+    return built;
+  }
+
+  try {
+    const filename = `campo-br-${safeSlug}-resumo.png`;
+    const exported = downloadResultCardPng(built.payload, { format, filename, doc });
+    if (!exported.ok) {
+      return { ok: false, error: exported.error };
+    }
+    return { ok: true, filename: exported.filename, dataUrl: exported.dataUrl };
+  } catch (err) {
+    const msg =
+      err instanceof Error && err.message
+        ? err.message
+        : "Não foi possível gerar o cartão PNG neste navegador.";
+    return { ok: false, error: msg };
+  }
+}
+
+/**
+ * Monta a barra de ações padronizada do ecossistema (Imprimir, Copiar resumo, Copiar link, QR,
+ * e opcionalmente Salvar cartão PNG) usando ecobr-kit/report-core.js.
  * @param {HTMLElement} toolbarHost
  * @param {{
  *   doc?: Document,
  *   title: string,
  *   slug: string,
+ *   category?: string,
+ *   subtitle?: string,
  *   competencia?: string,
+ *   enableShareCard?: boolean,
  *   formEl: HTMLElement | null,
  *   resultEl: HTMLElement | null,
  *   getShareUrl: () => string | null,
@@ -247,7 +359,16 @@ export function decodeToolShareHash(hashStr) {
  */
 export function mountCampoReportToolbar(toolbarHost, options) {
   const doc = options.doc || toolbarHost.ownerDocument;
+  const safeSlug = String(options.slug || "tool").replace(/[^a-z0-9-]/gi, "") || "tool";
+  const resolvedCompetencia = options.competencia || "Base 2026-12 / 2027-01";
+  const resolvedLegalNotice = options.legalNotice || DEFAULT_REPORT_LEGAL_NOTICE;
+  const shareCardEnabled =
+    options.enableShareCard !== undefined
+      ? Boolean(options.enableShareCard)
+      : SHARE_CARD_SLUGS.has(options.slug);
+
   const qrBox = doc.createElement("div");
+  qrBox.id = `share-qr-${safeSlug}`;
   qrBox.className = "share-qr-popover is-hidden";
   qrBox.setAttribute("data-report-toolbar", "true");
 
@@ -255,13 +376,30 @@ export function mountCampoReportToolbar(toolbarHost, options) {
   statusEl.className = "small-muted report-status-msg";
   statusEl.setAttribute("aria-live", "polite");
 
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let statusTimer = null;
+  /** @param {string} msg */
   const setStatus = (msg) => {
+    if (statusTimer !== null && typeof clearTimeout === "function") {
+      clearTimeout(statusTimer);
+      statusTimer = null;
+    }
     statusEl.textContent = msg;
     if (typeof setTimeout === "function") {
-      setTimeout(() => {
+      statusTimer = setTimeout(() => {
+        statusTimer = null;
         if (statusEl.textContent === msg) statusEl.textContent = "";
       }, 2800);
     }
+  };
+
+  /** @type {HTMLButtonElement | null} */
+  let qrBtn = null;
+  const closeQr = (restoreFocus = false) => {
+    if (qrBox.classList.contains("is-hidden")) return;
+    qrBox.classList.add("is-hidden");
+    qrBtn?.setAttribute("aria-expanded", "false");
+    if (restoreFocus) qrBtn?.focus?.();
   };
 
   const buildSummary = () => {
@@ -270,85 +408,151 @@ export function mountCampoReportToolbar(toolbarHost, options) {
     return buildPlainTextSummary({
       appName: "campo-br (Ecossistema Aberto BR)",
       title: options.title,
-      competencia: options.competencia || "Base 2026-12 / 2027-01",
+      competencia: resolvedCompetencia,
       paramsLines,
       resultLines,
-      legalNotice:
-        options.legalNotice ||
-        "Resultado informativo e offline. Não substitui agrônomo, contador rural, EMATER/ATER ou banco.",
+      legalNotice: resolvedLegalNotice,
     });
   };
 
-  mountReportToolbar(toolbarHost, {
+  const buttonSpecs = [
+    {
+      action: "print",
+      label: "Imprimir / PDF",
+      title: "Imprimir dossiê A4 ou salvar em PDF",
+      onClick: () => {
+        const paramsLines = options.formEl ? collectPanelParameters(options.formEl) : [];
+        populatePrintDossier({
+          headerEl: doc.getElementById("print-dossier-header"),
+          footerEl: doc.getElementById("print-dossier-footer"),
+          appName: "campo-br — Ecossistema Aberto BR",
+          title: options.title,
+          category: options.category || "",
+          competencia: resolvedCompetencia,
+          paramsLines,
+          shareUrl: options.getShareUrl() || "",
+          legalNotice: resolvedLegalNotice,
+          doc,
+        });
+        if (typeof window !== "undefined" && typeof window.print === "function") {
+          window.print();
+        }
+      },
+    },
+    {
+      action: "copy-summary",
+      label: "Copiar resumo",
+      title: "Copiar resumo estruturado dos KPIs",
+      onClick: async () => {
+        const ok = await copyTextToClipboard(buildSummary(), { doc });
+        setStatus(ok ? "Resumo copiado!" : "Não foi possível copiar.");
+      },
+    },
+    {
+      action: "copy-link",
+      label: "Copiar link",
+      title: "Copiar link anônimo com os parâmetros preenchidos",
+      onClick: async () => {
+        const url = options.getShareUrl();
+        if (!url) {
+          setStatus("Link indisponível (verifique campos sem dados pessoais).");
+          return;
+        }
+        const ok = await copyTextToClipboard(url, { doc });
+        setStatus(ok ? "Link seguro copiado!" : "Não foi possível copiar o link.");
+      },
+    },
+    {
+      action: "qr",
+      label: "QR Code",
+      title: "Mostrar ou ocultar QR Code offline",
+      onClick: () => {
+        const url = options.getShareUrl();
+        if (!url) {
+          setStatus("QR indisponível para estes parâmetros.");
+          return;
+        }
+        const isHidden = qrBox.classList.contains("is-hidden");
+        if (isHidden) {
+          renderShareQrInto(qrBox, url, { doc });
+          qrBox.classList.remove("is-hidden");
+          qrBtn?.setAttribute("aria-expanded", "true");
+        } else {
+          closeQr(false);
+        }
+      },
+    },
+  ];
+
+  if (shareCardEnabled) {
+    buttonSpecs.push({
+      action: "share-card",
+      label: "Salvar cartão PNG",
+      title: "Baixar cartão visual PNG offline com QR Code",
+      onClick: () => {
+        const result = exportCampoShareCard({
+          slug: options.slug,
+          title: options.title,
+          subtitle: options.subtitle || "",
+          category: options.category || "Simulador Rural Offline",
+          competencia: resolvedCompetencia,
+          resultEl: options.resultEl,
+          shareUrl: options.getShareUrl() || "",
+          legalNotice: resolvedLegalNotice,
+          format: "square",
+          doc,
+        });
+        if (result.ok) {
+          setStatus(`Cartão PNG salvo: ${result.filename}`);
+        } else {
+          setStatus(result.error || "Não foi possível gerar o cartão PNG.");
+        }
+      },
+    });
+  }
+
+  const bar = mountReportToolbar(toolbarHost, {
     doc,
-    buttons: [
-      {
-        label: "Imprimir / PDF",
-        title: "Imprimir dossiê A4 ou salvar em PDF",
-        onClick: () => {
-          const paramsLines = options.formEl ? collectPanelParameters(options.formEl) : [];
-          populatePrintDossier({
-            headerEl: doc.getElementById("print-dossier-header"),
-            footerEl: doc.getElementById("print-dossier-footer"),
-            appName: "campo-br — Ecossistema Aberto BR",
-            title: options.title,
-            competencia: options.competencia || "Base 2026-12 / 2027-01",
-            paramsLines,
-            shareUrl: options.getShareUrl() || "",
-            legalNotice:
-              options.legalNotice ||
-              "Resultado informativo e offline. Não substitui agrônomo, contador rural, EMATER/ATER ou banco.",
-            doc,
-          });
-          if (typeof window !== "undefined" && typeof window.print === "function") {
-            window.print();
-          }
-        },
-      },
-      {
-        label: "Copiar resumo",
-        title: "Copiar resumo estruturado dos KPIs",
-        onClick: async () => {
-          const ok = await copyTextToClipboard(buildSummary(), { doc });
-          setStatus(ok ? "Resumo copiado!" : "Não foi possível copiar.");
-        },
-      },
-      {
-        label: "Copiar link",
-        title: "Copiar link anônimo com os parâmetros preenchidos",
-        onClick: async () => {
-          const url = options.getShareUrl();
-          if (!url) {
-            setStatus("Link indisponível (verifique campos sem dados pessoais).");
-            return;
-          }
-          const ok = await copyTextToClipboard(url, { doc });
-          setStatus(ok ? "Link seguro copiado!" : "Não foi possível copiar o link.");
-        },
-      },
-      {
-        label: "QR Code",
-        title: "Mostrar ou ocultar QR Code offline",
-        onClick: () => {
-          const url = options.getShareUrl();
-          if (!url) {
-            setStatus("QR indisponível para estes parâmetros.");
-            return;
-          }
-          const isHidden = qrBox.classList.contains("is-hidden");
-          if (isHidden) {
-            renderShareQrInto(qrBox, url, { doc });
-            qrBox.classList.remove("is-hidden");
-          } else {
-            qrBox.classList.add("is-hidden");
-          }
-        },
-      },
-    ],
+    buttons: buttonSpecs.map(({ label, onClick }) => ({ label, onClick })),
   });
+
+  if (bar) {
+    const renderedButtons =
+      typeof bar.querySelectorAll === "function"
+        ? Array.from(bar.querySelectorAll("button"))
+        : Array.from(bar.children || []);
+    buttonSpecs.forEach((spec, idx) => {
+      const btn = renderedButtons[idx];
+      if (!btn) return;
+      btn.setAttribute("title", spec.title);
+      btn.setAttribute("data-report-action", spec.action);
+      if (spec.action === "qr") {
+        qrBtn = /** @type {HTMLButtonElement} */ (btn);
+        btn.setAttribute("aria-expanded", "false");
+        btn.setAttribute("aria-controls", qrBox.id);
+      }
+    });
+  }
+
+  if (typeof doc.addEventListener === "function") {
+    /** @param {KeyboardEvent} ev */
+    const onEscape = (ev) => {
+      if (typeof qrBox.isConnected === "boolean" && !qrBox.isConnected) {
+        doc.removeEventListener?.("keydown", onEscape);
+        return;
+      }
+      if (ev?.key !== "Escape") return;
+      if (doc.querySelector?.("dialog[open]")) return;
+      if (qrBox.classList.contains("is-hidden")) return;
+      ev.preventDefault?.();
+      closeQr(true);
+    };
+    doc.addEventListener("keydown", onEscape);
+  }
 
   toolbarHost.appendChild(statusEl);
   toolbarHost.appendChild(qrBox);
+  return bar;
 }
 
 /**
