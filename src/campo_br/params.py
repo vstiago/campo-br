@@ -107,7 +107,7 @@ class FunruralParams(StrictOutputModel):
 
 
 class CreditoPresumidoGrupo(StrictOutputModel):
-    """Percentual oficial C de crédito presumido por grupo (Portaria Conjunta MF/CGIBS nº 17/2026)."""
+    """Percentual oficial C de crédito presumido (Portaria MF/CGIBS nº 17/2026)."""
 
     codigo: str = Field(min_length=1)
     nome: str = Field(min_length=1)

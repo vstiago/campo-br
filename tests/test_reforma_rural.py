@@ -93,11 +93,14 @@ def test_pf_below_threshold_non_contributor_and_cnpj_waiver_2027_01() -> None:
     assert any("STF" in a and "01/03/2027" in a and "referendo" in a for a in res.alertas)
     assert any("10,40%" in a and "0,10%" in a for a in res.alertas)
     assert any("31/12/2028" in a for a in res.alertas)
-    assert any("0,00%" in a and "MF/CGIBS" in a for a in res.alertas)
+    assert any("0,00%" in a and "Portaria Conjunta MF/CGIBS nº 17/2026" in a for a in res.alertas)
 
     stf_citations = [c for c in res.citacoes if "STF" in c.norma]
     assert len(stf_citations) == 1
     assert stf_citations[0].provisional is True
+    portaria_citations = [c for c in res.citacoes if "17/2026" in c.norma]
+    assert len(portaria_citations) == 1
+    assert portaria_citations[0].provisional is False
     assert any("132/2023" in c.norma for c in res.citacoes)
     assert any("214/2025" in c.norma and "164 a 168" in c.dispositivo for c in res.citacoes)
     assert any("61/2026" in c.norma for c in res.citacoes)
@@ -116,6 +119,7 @@ def test_version_2026_12_vs_2027_01_dates_and_provisional() -> None:
     assert res_2026.prazos[0].data_limite == date(2027, 1, 1)
     assert res_2026.prazos[0].provisional is False
     assert not any("STF" in c.norma for c in res_2026.citacoes)
+    assert not any("17/2026" in c.norma for c in res_2026.citacoes)
     assert any("2027-01" in a and "01/03/2027" in a for a in res_2026.alertas)
 
 

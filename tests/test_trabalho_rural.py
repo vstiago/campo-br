@@ -88,7 +88,7 @@ def test_descontos_in_natura_sobre_salario_minimo() -> None:
     assert res_ok.desconto_alimentacao_valor == Decimal("405.25")
     assert res_ok.desconto_alimentacao_excede_limite is False
 
-    # 2027-01: SM = 1743.00 (provisorio) -> 20% = 348.60; 25% = 435.75
+    # 2027-01: SM = 1743.00 (Decreto 13.219/2026) -> 20% = 348.60; 25% = 435.75
     res_over = calcular_trabalho_rural(
         TrabalhoRuralInput.model_validate(
             _base_payload(
@@ -100,8 +100,8 @@ def test_descontos_in_natura_sobre_salario_minimo() -> None:
         )
     )
     assert res_over.salario_minimo_referencia_brl == Decimal("1743.00")
-    assert res_over.salario_minimo_provisional is True
-    assert res_over.provisional is True
+    assert res_over.salario_minimo_provisional is False
+    assert res_over.provisional is False
     assert res_over.teto_moradia_valor == Decimal("348.60")
     assert res_over.desconto_moradia_excede_limite is True
     assert res_over.teto_alimentacao_valor == Decimal("435.75")

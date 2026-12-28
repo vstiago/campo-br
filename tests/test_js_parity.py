@@ -397,6 +397,29 @@ def test_parity_reforma_rural() -> None:
             },
             "2027-01",
         ),
+        *(
+            (
+                f"portaria_17_{codigo}",
+                {
+                    "tipo_pessoa": "pf",
+                    "receita_bruta_anual_brl": "2500000.00",
+                    "percentual_vendas_b2b_coop_pct": "80",
+                    "insumos_tributados_anual_brl": "500000.00",
+                    "credito_presumido_c_pct": rate,
+                    "valor_operacao_credito_presumido_brl": "100000.00",
+                    "regime_produto": "redutor_60",
+                },
+                "2027-01",
+            )
+            for codigo, rate in (
+                ("grupo_1", "2.342"),
+                ("grupo_2", "2.615"),
+                ("grupo_3", "4.400"),
+                ("grupo_4", "4.118"),
+                ("integrado", "1.595"),
+                ("geral", "3.149"),
+            )
+        ),
     ]
 
     py_results = [
@@ -423,6 +446,9 @@ def test_parity_reforma_rural() -> None:
 
     for (name, py_r), js_row in zip(py_results, js_results, strict=True):
         js_r = js_row["res"]
+        py_has_p17 = any("17/2026" in c.norma for c in py_r.citacoes)
+        js_has_p17 = any("17/2026" in c["norma"] for c in js_r["citacoes"])
+        assert py_has_p17 == js_has_p17 is True, f"{name}.portaria_17_citation"
         assert py_r.provisional == js_r["provisional"], f"{name}.provisional"
         assert py_r.enquadramento == js_r["enquadramento"], f"{name}.enquadramento"
         assert py_r.recomendacao_regime == js_r["recomendacao_regime"], f"{name}.recomendacao"
@@ -673,7 +699,7 @@ def test_parity_credito_safra() -> None:
         if name == "pronaf_grupo_b_piso_zero_price_capitalizar":
             assert py_r.garantia_safra.renda_elegivel is True
             assert py_r.garantia_safra.gatilho_acionado is True
-            assert py_r.garantia_safra.provisional is True
+            assert py_r.garantia_safra.provisional is False
             assert py_r.simulacao.taxa_piso_zero_aplicado is True
         if name == "gs_inelegivel_sem_caf":
             assert py_r.garantia_safra.elegivel is False

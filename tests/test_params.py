@@ -15,6 +15,7 @@ from scripts.export_params_json import DEFAULT_OUTPUT, main, render_params_json
 from campo_br.params import (
     CalendarioRuralParams,
     ContratosAgrariosParams,
+    CreditoPresumidoGrupo,
     FunruralAliquota,
     IrpfRuralParams,
     ItrFaixaAliquota,
@@ -107,7 +108,8 @@ def test_provisional_flags_per_version() -> None:
 
     p27 = load_params("2027-01")
     assert p27.meta.provisional is True
-    assert p27.salario_minimo.provisional is True
+    assert p27.salario_minimo.provisional is False
+    assert "13.219" in p27.salario_minimo.legal_basis
     assert p27.funrural.provisional is True
     assert p27.funrural.pf_jan_fev.provisional is False
     assert p27.funrural.pf_mar_dez.provisional is True
@@ -115,12 +117,14 @@ def test_provisional_flags_per_version() -> None:
     assert p27.funrural.pj_mar_dez.provisional is True
     assert p27.funrural.segurado_especial.provisional is False
     assert p27.reforma_rural.provisional is True
-    assert p27.garantia_safra.provisional is True
+    assert p27.garantia_safra.provisional is False
+    assert "13.219" in p27.garantia_safra.legal_basis
     assert p27.plano_safra.provisional is False
     assert p27.proagro.provisional is False
     assert p27.itr.provisional is False
     assert p27.codigo_florestal.provisional is False
     assert p27.irpf_rural.provisional is True
+    assert p27.pj_rural.provisional is True
     assert p27.calendario_rural.provisional is True
     assert p27.segurado_especial.provisional is False
     assert p27.trabalho_rural.provisional is False
@@ -308,7 +312,54 @@ def test_ecosystem_consistency_and_domain_values() -> None:
     assert p27.reforma_rural.redutor_agro_alimentos_pct == Decimal("60.00")
     assert p27.reforma_rural.inicio_cobranca_efetiva == date(2027, 3, 1)
     assert p27.reforma_rural.credito_presumido_c_default_pct == Decimal("0.00")
+    assert p26.reforma_rural.credito_presumido_grupos == ()
     assert p26.reforma_rural.inicio_cobranca_efetiva == date(2027, 1, 1)
+
+    grupos = {g.codigo: g for g in p27.reforma_rural.credito_presumido_grupos}
+    assert set(grupos) == {"grupo_1", "grupo_2", "grupo_3", "grupo_4", "integrado", "geral"}
+    assert (grupos["grupo_1"].cbs_pct, grupos["grupo_1"].ibs_pct, grupos["grupo_1"].total_pct) == (
+        Decimal("2.32"),
+        Decimal("0.022"),
+        Decimal("2.342"),
+    )
+    assert (grupos["grupo_2"].cbs_pct, grupos["grupo_2"].ibs_pct, grupos["grupo_2"].total_pct) == (
+        Decimal("2.59"),
+        Decimal("0.025"),
+        Decimal("2.615"),
+    )
+    assert (grupos["grupo_3"].cbs_pct, grupos["grupo_3"].ibs_pct, grupos["grupo_3"].total_pct) == (
+        Decimal("4.36"),
+        Decimal("0.040"),
+        Decimal("4.400"),
+    )
+    assert (grupos["grupo_4"].cbs_pct, grupos["grupo_4"].ibs_pct, grupos["grupo_4"].total_pct) == (
+        Decimal("4.08"),
+        Decimal("0.038"),
+        Decimal("4.118"),
+    )
+    assert (
+        grupos["integrado"].cbs_pct,
+        grupos["integrado"].ibs_pct,
+        grupos["integrado"].total_pct,
+    ) == (
+        Decimal("1.58"),
+        Decimal("0.015"),
+        Decimal("1.595"),
+    )
+    assert (grupos["geral"].cbs_pct, grupos["geral"].ibs_pct, grupos["geral"].total_pct) == (
+        Decimal("3.12"),
+        Decimal("0.029"),
+        Decimal("3.149"),
+    )
+    with pytest.raises(ValidationError, match="inconsistente"):
+        CreditoPresumidoGrupo(
+            codigo="bad",
+            nome="Grupo inválido",
+            cbs_pct=Decimal("2.32"),
+            ibs_pct=Decimal("0.022"),
+            total_pct=Decimal("2.350"),
+            exemplos="Teste",
+        )
 
     # Plano Safra 2026/2027 (consistente com direitos-br)
     ps = p27.plano_safra
