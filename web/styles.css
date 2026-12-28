@@ -1678,17 +1678,6 @@ body.is-tool-mode .trust-strip {
     --civic-green-border: #8a5a12;
   }
 
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --ink-secondary: #e2eaf2;
-      --ink-muted: #cedae6;
-      --border-hairline: #7a8fa8;
-      --border-strong: #a7b9cf;
-      --accent-border: #f0b857;
-      --civic-green-border: #f0b857;
-    }
-  }
-
   :root[data-theme="dark"] {
     --ink-secondary: #e2eaf2;
     --ink-muted: #cedae6;
@@ -1710,6 +1699,17 @@ body.is-tool-mode .trust-strip {
   textarea:focus-visible {
     outline: 3px solid var(--accent);
     outline-offset: 2px;
+  }
+}
+
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ink-secondary: #e2eaf2;
+    --ink-muted: #cedae6;
+    --border-hairline: #7a8fa8;
+    --border-strong: #a7b9cf;
+    --accent-border: #f0b857;
+    --civic-green-border: #f0b857;
   }
 }
 
