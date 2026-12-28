@@ -157,6 +157,9 @@ export function collectFormShareFields(form) {
  *   baseShareUrl: string,
  *   getCustomShareUrl?: () => string | null,
  *   competencia?: string,
+ *   category?: string,
+ *   subtitle?: string,
+ *   enableShareCard?: boolean,
  *   legalNotice?: string,
  *   onTriggerCompute: () => void,
  *   onAfterHydrate?: () => void,
@@ -210,12 +213,15 @@ export function enhancePanelWithReactiveShell(opts) {
     badgeClass: opts.badgeClass,
   });
 
-  // 5) Barra de relatório ecobr-kit (Imprimir/PDF, Copiar resumo, Copiar link #s=, QR Code)
+  // 5) Barra de relatório ecobr-kit (Imprimir/PDF, Copiar resumo, Copiar link #s=, QR Code, Cartão PNG)
   mountCampoReportToolbar(toolbarHost, {
     doc,
     title: opts.title,
     slug: opts.slug,
+    category: opts.category,
+    subtitle: opts.subtitle,
     competencia: opts.competencia || "Base 2026-12 / 2027-01",
+    enableShareCard: opts.enableShareCard,
     formEl: form,
     resultEl: resultBox,
     legalNotice: opts.legalNotice,
