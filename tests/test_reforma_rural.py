@@ -581,3 +581,47 @@ def test_confirmed_future_2027_params_and_premise_and_citations() -> None:
         and "integração" in (c.resumo or "")
         for c in res.citacoes
     )
+
+
+def test_reforma_preset_select_uses_select_params_version() -> None:
+    import json
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    app_js = (root / "web" / "js" / "app.js").read_text(encoding="utf-8")
+    assert "selectParamsVersion(appState.params, appState.version)" in app_js
+    assert 'id: "ref-c-preset"' in app_js
+    assert 'name: "credito_presumido_preset"' not in app_js
+
+    node = shutil.which("node")
+    assert node is not None
+    params_text = (root / "web" / "data" / "params.json").read_text(encoding="utf-8")
+    payload = json.loads(params_text)
+    proc = subprocess.run(
+        [
+            node,
+            "--input-type=module",
+            "-e",
+            (
+                'import assert from "node:assert/strict";'
+                'import fs from "node:fs";'
+                'import { selectParamsVersion } from "./web/js/money.js";'
+                'const p = JSON.parse(fs.readFileSync(0, "utf8"));'
+                'const g27 = selectParamsVersion(p, "2027-01")'
+                ".reforma_rural.credito_presumido_grupos;"
+                'const g26 = selectParamsVersion(p, "2026-12")'
+                ".reforma_rural.credito_presumido_grupos;"
+                "assert.equal(g27.length, 6);"
+                "assert.equal(g26.length, 0);"
+                'console.log("OK_PRESETS");'
+            ),
+        ],
+        input=json.dumps(payload),
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, f"{proc.stdout}\n{proc.stderr}"
+    assert "OK_PRESETS" in proc.stdout

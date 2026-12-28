@@ -360,6 +360,14 @@ def test_ecosystem_consistency_and_domain_values() -> None:
             total_pct=Decimal("2.350"),
             exemplos="Teste",
         )
+    dup_grupo = p27.reforma_rural.credito_presumido_grupos[0]
+    with pytest.raises(ValidationError, match="únicos"):
+        ReformaRuralParams.model_validate(
+            {
+                **p27.reforma_rural.model_dump(),
+                "credito_presumido_grupos": (dup_grupo, dup_grupo),
+            }
+        )
 
     # Plano Safra 2026/2027 (consistente com direitos-br)
     ps = p27.plano_safra
