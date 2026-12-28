@@ -4,6 +4,7 @@
  */
 
 import { AVISO_LEGAL_CAMPO, rCmp, rFormatBrl, rat, selectParamsVersion } from "./money.js";
+import { buildIcsCalendar } from "../vendor/ecobr/report-core.js";
 
 export const DTSTAMP_FIXO = "20261225T120000Z";
 
@@ -73,16 +74,6 @@ function sanitizeIcsSingleLine(text) {
     .trim();
 }
 
-function escapeIcsText(text) {
-  return String(text ?? "")
-    .replace(/\r\n/g, "\n")
-    .replace(/\r/g, "\n")
-    .replace(/\\/g, "\\\\")
-    .replace(/\n/g, "\\n")
-    .replace(/,/g, "\\,")
-    .replace(/;/g, "\\;");
-}
-
 function perfilLabels(perfil) {
   if (perfil === "segurado_especial") return ["Segurado Especial", "segurado-especial"];
   if (perfil === "pj_rural") return ["PJ Rural", "pj-rural"];
@@ -94,49 +85,35 @@ export function buildIcsContent(perfilLabel, ano, eventos, diasAntecedencia, inc
   if (diasAntecedencia > 0) alarmDays.push(diasAntecedencia);
   if (incluirVespera && !alarmDays.includes(1)) alarmDays.push(1);
 
-  const calName = `campo-br ${perfilLabel} ${ano}`;
-  const lines = [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//campo-br//Calendario Rural//PT-BR",
-    "CALSCALE:GREGORIAN",
-    "METHOD:PUBLISH",
-    `X-WR-CALNAME:${escapeIcsText(calName)}`,
-  ];
-
-  for (const ev of eventos) {
+  const events = eventos.map((ev) => {
     const d0 = parseIsoUtc(ev.data_limite);
     const d1 = addDaysUtc(d0, 1);
-    const startCompact = formatCompactUtc(d0);
-    const endCompact = formatCompactUtc(d1);
     const safeCodigo = sanitizeIcsSingleLine(ev.codigo);
     const safeUrl = sanitizeIcsSingleLine(ev.url_oficial);
     const descFull = `${ev.descricao} | Competencia: ${ev.competencia} | Base legal: ${ev.base_legal} | Canal oficial: ${safeUrl}`;
-    lines.push(
-      "BEGIN:VEVENT",
-      `UID:campo-br-${safeCodigo}@vstiago.github.io`,
-      `DTSTAMP:${DTSTAMP_FIXO}`,
-      `DTSTART;VALUE=DATE:${startCompact}`,
-      `DTEND;VALUE=DATE:${endCompact}`,
-      `SUMMARY:${escapeIcsText(ev.titulo)}`,
-      `DESCRIPTION:${escapeIcsText(descFull)}`,
-      `CATEGORIES:${sanitizeIcsSingleLine(ev.categoria).toUpperCase()}`,
-      `URL:${safeUrl}`,
-    );
-    for (const d of alarmDays) {
-      lines.push(
-        "BEGIN:VALARM",
-        `TRIGGER:-P${d}D`,
-        "ACTION:DISPLAY",
-        `DESCRIPTION:${escapeIcsText(ev.titulo)}`,
-        "END:VALARM",
-      );
-    }
-    lines.push("END:VEVENT");
-  }
+    return {
+      uid: `campo-br-${safeCodigo}@vstiago.github.io`,
+      dateCompact: formatCompactUtc(d0),
+      dateEndCompact: formatCompactUtc(d1),
+      summary: ev.titulo,
+      description: descFull,
+      categories: sanitizeIcsSingleLine(ev.categoria).toUpperCase(),
+      extraLines: [`URL:${safeUrl}`],
+      alarms: alarmDays.map((d) => ({
+        trigger: `-P${d}D`,
+        action: "DISPLAY",
+        description: ev.titulo,
+      })),
+    };
+  });
 
-  lines.push("END:VCALENDAR", "");
-  return lines.join("\r\n");
+  return buildIcsCalendar({
+    prodId: "-//campo-br//Calendario Rural//PT-BR",
+    includeMethod: true,
+    calName: `campo-br ${perfilLabel} ${ano}`,
+    dtStamp: DTSTAMP_FIXO,
+    events,
+  });
 }
 
 const VALID_PERFIS = new Set(["segurado_especial", "pf_contribuinte", "pj_rural"]);
