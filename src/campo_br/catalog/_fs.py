@@ -11,12 +11,24 @@ from ecobr_core.snapshots import (
     download_https_to_file,
     http_get_bytes,
     read_prefix_nofollow,
-    read_regular_file_nofollow,
     safe_write_in_dir,
     write_bytes_nofollow,
 )
+from ecobr_core.snapshots import (
+    read_regular_file_nofollow as _core_read_regular_file_nofollow,
+)
 
 _DEFAULT_NON_RETRYABLE_STATUSES: frozenset[int] = frozenset({400, 401, 403, 404, 405, 422})
+
+
+def read_regular_file_nofollow(path: Path, max_bytes: int) -> bytes:
+    """Lê arquivo regular via ``ecobr_core.snapshots`` preservando mensagem ``Acesso seguro``."""
+    try:
+        return _core_read_regular_file_nofollow(path, max_bytes)
+    except ValueError as exc:
+        if "Symlink recusado" in str(exc):
+            raise ValueError(f"Acesso seguro recusado para '{path}': {exc}") from exc
+        raise
 
 
 def read_bytes_nofollow(path: Path, max_bytes: int) -> bytes:
