@@ -319,6 +319,56 @@ const blockedCases = [
     "ecobr-v1 JSON com CAR no valor",
     { shareUrl: `https://vstiago.github.io/campo-br/funrural/#funrural&s=${b64RuralVal}` },
   ],
+  [
+    "CAR com %73%3D",
+    {
+      shareUrl:
+        "https://vstiago.github.io/campo-br/funrural/#funrural&%73%3D" +
+        "MT-5107925-0123456789ABCDEF0123456789ABCDEF",
+    },
+  ],
+  [
+    "CNPJ alnum com %73%3D",
+    { shareUrl: "https://vstiago.github.io/campo-br/funrural/#funrural&%73%3DAB12CD34EF5678" },
+  ],
+  [
+    "ecobr-v1 com %73%3D",
+    { shareUrl: `https://vstiago.github.io/campo-br/funrural/#funrural&%73%3D${b64PiiKey}` },
+  ],
+  [
+    "CAF com s%3D",
+    { shareUrl: "https://vstiago.github.io/campo-br/funrural/#funrural&s%3DCAF2026123456789" },
+  ],
+  [
+    "ecobr-v1 com s%3D",
+    { shareUrl: `https://vstiago.github.io/campo-br/funrural/#funrural&s%3D${b64PiiKey}` },
+  ],
+  [
+    "ecobr-v1 com %26s%3D",
+    { shareUrl: `https://vstiago.github.io/campo-br/funrural/#funrural%26s%3D${b64PiiKey}` },
+  ],
+  [
+    "email query com %FF isolado",
+    { shareUrl: "https://vstiago.github.io/campo-br/funrural/?x=%FF&e=contato%40fazenda.com.br" },
+  ],
+  [
+    "email token com %FF isolado",
+    {
+      shareUrl:
+        "https://vstiago.github.io/campo-br/funrural/#funrural&s=%FFcontato%40fazenda.com.br",
+    },
+  ],
+  [
+    "ecobr-v1 com %ZZ no final",
+    { shareUrl: `https://vstiago.github.io/campo-br/funrural/#funrural&s=${b64PiiKey}%ZZ` },
+  ],
+  [
+    "email triplamente encoded (%252540)",
+    {
+      shareUrl:
+        "https://vstiago.github.io/campo-br/funrural/?e=contato%252540fazenda.com.br",
+    },
+  ],
 ];
 for (const [label, override] of blockedCases) {
   const doc = createMockDoc();
@@ -761,15 +811,28 @@ for (const ceVal of ["", "true", "TRUE", "plaintext-only"]) {
     `Deveria ignorar contenteditable=${ceVal}`,
   );
 }
+// contenteditable="inherit" com isContentEditable=false NÃO bloqueia atalho /
+assert.equal(
+  fireKey("/", {
+    target: {
+      tagName: "DIV",
+      isContentEditable: false,
+      getAttribute: (k) => (k === "contenteditable" ? "inherit" : null),
+      closest: () => null,
+    },
+  }),
+  true,
+);
+assert.equal(paletteOpened, 2);
 assert.equal(fireKey("/", { ctrlKey: true }), false);
 assert.equal(fireKey("/", { metaKey: true }), false);
 assert.equal(fireKey("/", { altKey: true }), false);
-assert.equal(paletteOpened, 1);
+assert.equal(paletteOpened, 2);
 
 sDoc.setDialogOpen(true);
 assert.equal(fireKey("/"), false);
 assert.equal(fireKey("Escape"), false);
-assert.equal(paletteOpened, 1);
+assert.equal(paletteOpened, 2);
 assert.equal(popoversClosed, 0);
 
 sDoc.setDialogOpen(false);
@@ -779,7 +842,7 @@ assert.equal(popoversClosed, 1);
 cleanup();
 assert.equal(fireKey("/"), false);
 assert.equal(fireKey("Escape"), false);
-assert.equal(paletteOpened, 1);
+assert.equal(paletteOpened, 2);
 assert.equal(popoversClosed, 1);
 
 console.log("OK_TOOLBAR_AND_SHORTCUTS");
@@ -836,6 +899,7 @@ def test_app_wiring_aria_provisional_and_no_web_storage() -> None:
     app_js = (ROOT / "web" / "js" / "app.js").read_text(encoding="utf-8")
     assert "LC nº 239/2026 prov., mar\u2013dez/2027" in app_js
     assert "bindHubSearchShortcuts" not in app_js
+    assert "hubSearchBinding" not in app_js
     assert 'role: "combobox"' in app_js
     assert '"aria-autocomplete": "list"' in app_js
     assert '"aria-controls": listId' in app_js
