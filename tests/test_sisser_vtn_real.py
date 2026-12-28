@@ -170,7 +170,7 @@ def test_stream_https_to_file_nofollow_is_atomic(tmp_path: Path) -> None:
     # 1. Erro HTTP preserva arquivo pré-existente e não deixa .tmp
     http_err = urllib.error.HTTPError(url, 503, "Service Unavailable", Message(), None)
     with (
-        patch("campo_br.catalog._fs.build_no_redirect_opener", return_value=_FakeOpener(http_err)),
+        patch("ecobr_core.snapshots.build_no_redirect_opener", return_value=_FakeOpener(http_err)),
         pytest.raises(urllib.error.HTTPError),
     ):
         stream_https_to_file_nofollow(url, dest)
@@ -180,7 +180,7 @@ def test_stream_https_to_file_nofollow_is_atomic(tmp_path: Path) -> None:
     # 2. Redirect bloqueado preserva arquivo pré-existente
     redir_err = urllib.error.HTTPError(url, 302, "Redirect bloqueado", Message(), None)
     with (
-        patch("campo_br.catalog._fs.build_no_redirect_opener", return_value=_FakeOpener(redir_err)),
+        patch("ecobr_core.snapshots.build_no_redirect_opener", return_value=_FakeOpener(redir_err)),
         pytest.raises(urllib.error.HTTPError),
     ):
         stream_https_to_file_nofollow(url, dest)
@@ -190,7 +190,7 @@ def test_stream_https_to_file_nofollow_is_atomic(tmp_path: Path) -> None:
     # 3. Excesso de max_bytes preserva arquivo pré-existente e limpa .tmp
     with (
         patch(
-            "campo_br.catalog._fs.build_no_redirect_opener",
+            "ecobr_core.snapshots.build_no_redirect_opener",
             return_value=_FakeOpener(b"0123456789ABCDEF"),
         ),
         pytest.raises(RuntimeError, match="excedeu limite"),
@@ -201,7 +201,7 @@ def test_stream_https_to_file_nofollow_is_atomic(tmp_path: Path) -> None:
 
     # 4. Sucesso promove atomicamente o novo conteúdo
     with patch(
-        "campo_br.catalog._fs.build_no_redirect_opener",
+        "ecobr_core.snapshots.build_no_redirect_opener",
         return_value=_FakeOpener(b"novo-snapshot-ok"),
     ):
         written = stream_https_to_file_nofollow(url, dest, max_bytes=64)
