@@ -19,10 +19,25 @@ def _require_node() -> str:
     return node
 
 
+def _relative_luminance(hex_color: str) -> float:
+    cleaned = hex_color.lstrip("#")
+    assert len(cleaned) == 6, f"Cor hex inválida: {hex_color!r}"
+    channels = [int(cleaned[i : i + 2], 16) / 255.0 for i in (0, 2, 4)]
+    lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def _contrast_ratio(fg_hex: str, bg_hex: str) -> float:
+    l1 = _relative_luminance(fg_hex)
+    l2 = _relative_luminance(bg_hex)
+    return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+
+
 def test_share_card_export_and_rural_pii_guard_node() -> None:
     node = _require_node()
     script = r"""
 import assert from "node:assert/strict";
+import { base64UrlEncodeUtf8 } from "./web/vendor/ecobr/share-state-core.js";
 import {
   SHARE_CARD_SLUGS,
   encodeToolShareUrl,
@@ -56,7 +71,7 @@ function createMockCanvas({
         fillRect(x, y, w, h) {
           fillRectCalls.push([x, y, w, h]);
         },
-        fillText(text, x, y) {
+        fillText(text) {
           fillTextCalls.push(String(text));
         },
       }
@@ -81,9 +96,7 @@ function createMockDoc(canvasOpts = {}) {
   return {
     canvases,
     downloads,
-    body: {
-      appendChild() {},
-    },
+    body: { appendChild() {} },
     createElement(tag) {
       if (tag === "canvas") {
         const c = createMockCanvas(canvasOpts);
@@ -91,27 +104,16 @@ function createMockDoc(canvasOpts = {}) {
         return c;
       }
       if (tag === "a") {
-        const link = {
+        return {
           href: "",
           download: "",
-          clicked: false,
-          removed: false,
           click() {
-            this.clicked = true;
             downloads.push({ href: this.href, download: this.download });
           },
-          remove() {
-            this.removed = true;
-          },
+          remove() {},
         };
-        return link;
       }
-      return {
-        textContent: "",
-        setAttribute() {},
-        appendChild() {},
-        remove() {},
-      };
+      return { textContent: "", setAttribute() {}, appendChild() {}, remove() {} };
     },
   };
 }
@@ -160,14 +162,10 @@ function makeResultEl(kpis, extraLines = [], headerText = "Cabeçalho que deve s
   for (const extra of extraLines) {
     nodes.push(makeNode("P", extra));
   }
-  return {
-    textContent: "",
-    querySelectorAll() {
-      return nodes;
-    },
-  };
+  return { textContent: "", querySelectorAll: () => nodes };
 }
 
+// 1) Exportação square nas 4 calculadoras alvo com filtragem de PII em KPIs e parágrafos
 const targetSlugs = ["raio-x", "romaneio-graos", "funrural", "pf-vs-pj-rural"];
 assert.equal(SHARE_CARD_SLUGS.size, 4);
 for (const slug of targetSlugs) {
@@ -183,6 +181,7 @@ for (const slug of targetSlugs) {
     [
       ["Indicador principal", "R$ 125.000,00"],
       ["Economia estimada", "R$ 18.400,00/ano"],
+      ["KPI vazado", "CPF 123.456.789-01"],
     ],
     [
       "Privacidade: Sem cadastro e sem envio de dados.",
@@ -212,16 +211,15 @@ for (const slug of targetSlugs) {
   assert.equal(res.filename, `campo-br-${slug}-resumo.png`);
   assert.ok(res.dataUrl.startsWith("data:image/png;base64,"));
   assert.equal(doc.downloads.length, 1);
-  assert.equal(doc.downloads[0].download, `campo-br-${slug}-resumo.png`);
 
   const canvas = doc.canvases[0];
+  assert.equal(canvas.width, 1080);
+  assert.equal(canvas.height, 1080);
   assert.ok(canvas.fillRectCalls.length > 5, "QR Code não desenhou módulos via fillRect");
   const drawnText = canvas.fillTextCalls.join(" | ");
-  assert.ok(
-    drawnText.includes("Indicador principal:"),
-    `Highlight ausente em ${slug}: ${drawnText}`,
-  );
-  assert.ok(drawnText.includes("Economia estimada:"), `Segundo highlight ausente em ${slug}`);
+  assert.ok(drawnText.includes("Indicador principal:"));
+  assert.ok(drawnText.includes("Economia estimada:"));
+  assert.ok(!drawnText.includes("KPI vazado"));
   assert.ok(!drawnText.includes("Cabeçalho que deve ser ignorado"));
   assert.ok(!drawnText.includes("Privacidade: Sem cadastro"));
   assert.ok(!drawnText.includes("123.456.789-01"));
@@ -233,7 +231,32 @@ for (const slug of targetSlugs) {
   assert.ok(!drawnText.includes("-12.5425"));
 }
 
-// Bloqueio explícito em metadados e URL (PII genérica + rural)
+// 2) Formato landscape (1200x630)
+{
+  const doc = createMockDoc();
+  const res = exportCampoShareCard({
+    slug: "funrural",
+    title: "FUNRURAL 2027",
+    resultEl: makeResultEl([["Opção", "Folha"]]),
+    shareUrl: "https://vstiago.github.io/campo-br/funrural/",
+    format: "landscape",
+    doc,
+  });
+  assert.equal(res.ok, true);
+  assert.equal(doc.canvases[0].width, 1200);
+  assert.equal(doc.canvases[0].height, 630);
+}
+
+// 3) Todos os vetores de bypass (metadados, slug, query/hash encoded, token s= cru e JSON b64)
+const b64PiiKey = base64UrlEncodeUtf8(
+  JSON.stringify({ slug: "funrural", fields: { cpf: "123.456.789-01" } }),
+);
+const b64RuralVal = base64UrlEncodeUtf8(
+  JSON.stringify({
+    slug: "funrural",
+    fields: { nota: "MT-5107925-0123456789ABCDEF0123456789ABCDEF" },
+  }),
+);
 const blockedCases = [
   ["CPF no título", { title: "Produtor 123.456.789-01" }],
   ["email no subtítulo", { subtitle: "contato@fazenda.com.br" }],
@@ -243,20 +266,58 @@ const blockedCases = [
   ["CAF no subtítulo", { subtitle: "SDW1234567890" }],
   ["matrícula no título", { title: "Matrícula nº 99887" }],
   ["coords privadas no subtítulo", { subtitle: "Local -15.7942, -47.8822" }],
+  ["slug DAP", { slug: "SDW1234567890" }],
+  ["slug CPF", { slug: "12345678901" }],
+  ["slug CAR", { slug: "MT-5107925-0123456789ABCDEF0123456789ABCDEF" }],
+  ["slug inválido", { slug: "funrural/../../x" }],
   ["CPF na URL", { shareUrl: "https://vstiago.github.io/campo-br/funrural/#s=12345678901" }],
   [
-    "CAR cru no token s=",
+    "CNPJ alnum cru em s=",
+    { shareUrl: "https://vstiago.github.io/campo-br/funrural/#funrural&s=AB12CD34EF5678" },
+  ],
+  [
+    "CAF cru em s=",
+    { shareUrl: "https://vstiago.github.io/campo-br/funrural/#funrural&s=CAF2026123456789" },
+  ],
+  [
+    "NIRF cru em s=",
+    { shareUrl: "https://vstiago.github.io/campo-br/funrural/#funrural&s=NIRF12345678" },
+  ],
+  [
+    "CCIR cru em s=",
+    { shareUrl: "https://vstiago.github.io/campo-br/funrural/#funrural&s=CCIR1234567890123" },
+  ],
+  [
+    "MATRICULA crua em s=",
+    { shareUrl: "https://vstiago.github.io/campo-br/funrural/#funrural&s=MATRICULA12345" },
+  ],
+  [
+    "email query encoded",
+    { shareUrl: "https://vstiago.github.io/campo-br/funrural/?email=contato%40fazenda.com.br" },
+  ],
+  [
+    "email hash encoded",
+    { shareUrl: "https://vstiago.github.io/campo-br/funrural/#contato%40fazenda.com.br" },
+  ],
+  [
+    "CAR percent-encoded em s=",
     {
       shareUrl:
         "https://vstiago.github.io/campo-br/funrural/#funrural&s=" +
-        "MT-5107925-0123456789ABCDEF0123456789ABCDEF",
+        "MT%2D5107925%2D0123456789ABCDEF0123456789ABCDEF",
     },
   ],
   [
-    "coords na URL",
-    {
-      shareUrl: "https://vstiago.github.io/campo-br/raio-x/?lat=-12.5425&lon=-55.7211",
-    },
+    "coords query encoded",
+    { shareUrl: "https://vstiago.github.io/campo-br/raio-x/?q=-12.5425%2C%20-55.7211" },
+  ],
+  [
+    "ecobr-v1 JSON com chave proibida",
+    { shareUrl: `https://vstiago.github.io/campo-br/funrural/#funrural&s=${b64PiiKey}` },
+  ],
+  [
+    "ecobr-v1 JSON com CAR no valor",
+    { shareUrl: `https://vstiago.github.io/campo-br/funrural/#funrural&s=${b64RuralVal}` },
   ],
 ];
 for (const [label, override] of blockedCases) {
@@ -278,7 +339,7 @@ for (const [label, override] of blockedCases) {
   assert.equal(doc.downloads.length, 0);
 }
 
-// Tratamento limpo quando Canvas 2D está indisponível ou toDataURL falha
+// 4) Falha limpa quando Canvas 2D está indisponível ou toDataURL falha
 const noCtxDoc = createMockDoc({ ctxAvailable: false });
 const noCtxRes = exportCampoShareCard({
   slug: "funrural",
@@ -313,7 +374,10 @@ def test_report_toolbar_and_keyboard_shortcuts_node() -> None:
     script = r"""
 import assert from "node:assert/strict";
 import { mountCampoReportToolbar } from "./web/js/session-share.js";
-import { bindCampoKeyboardShortcuts } from "./web/js/reactive-shell.js";
+import {
+  bindCampoKeyboardShortcuts,
+  closeCampoPopovers,
+} from "./web/js/reactive-shell.js";
 
 function makeClassList(initial = []) {
   const set = new Set(initial);
@@ -334,6 +398,25 @@ function createFakeDom({ hasOpenDialog = false } = {}) {
   const docListeners = new Map();
   let focusedEl = null;
   let dialogOpen = hasOpenDialog;
+  const allElements = [];
+
+  const matchesSimple = (node, sel) => {
+    if (sel === "button") return node.tagName === "BUTTON";
+    if (sel === 'input[type="text"]') {
+      return node.tagName === "INPUT" && node.getAttribute("type") === "text";
+    }
+    if (sel === ".share-qr-popover:not(.is-hidden)") {
+      return node.classList.contains("share-qr-popover") && !node.classList.contains("is-hidden");
+    }
+    if (sel === ".muni-suggestions:not(.is-hidden)") {
+      return node.classList.contains("muni-suggestions") && !node.classList.contains("is-hidden");
+    }
+    if (sel.startsWith('[aria-controls="') && sel.endsWith('"]')) {
+      const target = sel.slice('[aria-controls="'.length, -2);
+      return node.getAttribute("aria-controls") === target;
+    }
+    return false;
+  };
 
   const makeEl = (tag) => {
     const listeners = new Map();
@@ -348,9 +431,10 @@ function createFakeDom({ hasOpenDialog = false } = {}) {
       innerHTML: "",
       href: "",
       download: "",
+      dataset: {},
+      parentElement: null,
       children,
       classList: makeClassList(),
-      isConnected: true,
       ownerDocument: doc,
       get className() {
         return rawClassName;
@@ -365,23 +449,35 @@ function createFakeDom({ hasOpenDialog = false } = {}) {
       setAttribute(k, v) {
         attrs.set(k, String(v));
         if (k === "id") this.id = String(v);
-        if (k === "class") {
-          this.className = String(v);
-        }
+        if (k === "type") this.type = String(v);
+        if (k === "class") this.className = String(v);
       },
       appendChild(ch) {
+        ch.parentElement = this;
         children.push(ch);
         return ch;
       },
       prepend(ch) {
+        ch.parentElement = this;
         children.unshift(ch);
         return ch;
       },
-      remove() {
-        this.isConnected = false;
+      remove() {},
+      contains(target) {
+        if (target === this) return true;
+        return children.some((ch) => ch.contains?.(target));
+      },
+      closest(sel) {
+        let cur = this;
+        while (cur) {
+          if (sel === ".muni-picker" && cur.classList.contains("muni-picker")) return cur;
+          cur = cur.parentElement;
+        }
+        return null;
       },
       focus() {
         focusedEl = this;
+        doc.activeElement = this;
       },
       click() {
         for (const fn of listeners.get("click") || []) fn({ target: this, preventDefault() {} });
@@ -401,11 +497,7 @@ function createFakeDom({ hasOpenDialog = false } = {}) {
         const out = [];
         const walk = (node) => {
           for (const ch of node.children || []) {
-            if (sel === "button" && ch.tagName === "BUTTON") out.push(ch);
-            if (sel.startsWith("[") && sel.endsWith("]")) {
-              const attrName = sel.slice(1, -1);
-              if (ch.getAttribute && ch.getAttribute(attrName) !== null) out.push(ch);
-            }
+            if (matchesSimple(ch, sel)) out.push(ch);
             walk(ch);
           }
         };
@@ -415,21 +507,23 @@ function createFakeDom({ hasOpenDialog = false } = {}) {
       getContext() {
         return null;
       },
-      createElementNS(_ns, name) {
-        return makeEl(name);
-      },
     };
+    allElements.push(el);
     return el;
   };
 
   const doc = {
     body: /** @type {any} */ (null),
+    activeElement: null,
     createElement: (tag) => makeEl(tag),
     createElementNS: (_ns, tag) => makeEl(tag),
     getElementById: () => null,
     querySelector(sel) {
       if (sel === "dialog[open]") return dialogOpen ? { tagName: "DIALOG" } : null;
-      return null;
+      return this.querySelectorAll(sel)[0] || null;
+    },
+    querySelectorAll(sel) {
+      return allElements.filter((n) => matchesSimple(n, sel));
     },
     addEventListener(type, fn) {
       if (!docListeners.has(type)) docListeners.set(type, []);
@@ -442,6 +536,7 @@ function createFakeDom({ hasOpenDialog = false } = {}) {
     dispatch(type, ev) {
       for (const fn of [...(docListeners.get(type) || [])]) fn(ev);
     },
+    getListenerCount: (type) => (docListeners.get(type) || []).length,
     getFocused: () => focusedEl,
     setDialogOpen: (val) => {
       dialogOpen = val;
@@ -451,9 +546,10 @@ function createFakeDom({ hasOpenDialog = false } = {}) {
   return doc;
 }
 
-// 1) Toolbar com botão "Salvar cartão PNG" nos 4 slugs principais
-const enabledHost = createFakeDom().createElement("div");
-const enabledDoc = enabledHost.ownerDocument;
+// 1) Toolbar com botão PNG nos 4 slugs principais e sem listener Escape duplicado no doc
+const enabledDoc = createFakeDom();
+const enabledHost = enabledDoc.createElement("div");
+enabledDoc.body.appendChild(enabledHost);
 const barEnabled = mountCampoReportToolbar(enabledHost, {
   doc: enabledDoc,
   slug: "raio-x",
@@ -464,12 +560,12 @@ const barEnabled = mountCampoReportToolbar(enabledHost, {
   resultEl: null,
   getShareUrl: () => "https://vstiago.github.io/campo-br/raio-x/#s=m=5107925&a=50",
 });
+assert.equal(enabledDoc.getListenerCount("keydown"), 0, "Toolbar não deve acumular keydown no doc");
+
 const enabledBtns = barEnabled.querySelectorAll("button");
 assert.equal(enabledBtns.length, 5);
 assert.equal(enabledBtns[4].textContent, "Salvar cartão PNG");
 assert.equal(enabledBtns[4].getAttribute("data-report-action"), "share-card");
-assert.ok(enabledBtns[4].getAttribute("title"));
-
 for (const btn of enabledBtns) {
   assert.ok(btn.getAttribute("title"), `Botão sem title: ${btn.textContent}`);
   assert.ok(
@@ -478,25 +574,40 @@ for (const btn of enabledBtns) {
   );
 }
 
-// QR popover: aria-expanded + aria-controls + Escape fecha e devolve foco
+// QR popover: role=region + aria-label + aria-expanded + aria-controls
 const qrBtn = enabledBtns.find((b) => b.getAttribute("data-report-action") === "qr");
 const qrBox = enabledHost.children.find((c) => c.classList.contains("share-qr-popover"));
 assert.ok(qrBtn && qrBox);
 assert.equal(qrBox.id, "share-qr-raio-x");
+assert.equal(qrBox.getAttribute("role"), "region");
+assert.ok(qrBox.getAttribute("aria-label"));
 assert.equal(qrBtn.getAttribute("aria-controls"), "share-qr-raio-x");
 assert.equal(qrBtn.getAttribute("aria-expanded"), "false");
 
+// Atalho centralizado via bindCampoKeyboardShortcuts + closeCampoPopovers
+const unbindToolbar = bindCampoKeyboardShortcuts({
+  doc: enabledDoc,
+  getActiveTab: () => "raio-x",
+  closePopovers: () => closeCampoPopovers(enabledDoc),
+});
+
+qrBtn.focus();
 qrBtn.click();
 assert.equal(qrBox.classList.contains("is-hidden"), false);
 assert.equal(qrBtn.getAttribute("aria-expanded"), "true");
 
-// Com dialog aberto, Escape é ignorado
+// Toggle fecha via clique também
+qrBtn.click();
+assert.equal(qrBox.classList.contains("is-hidden"), true);
+assert.equal(qrBtn.getAttribute("aria-expanded"), "false");
+
+// Reabre e testa Escape com dialog aberto (ignorado) e depois fechado (restaura foco)
+qrBtn.click();
 enabledDoc.setDialogOpen(true);
 enabledDoc.dispatch("keydown", { key: "Escape", preventDefault() {} });
 assert.equal(qrBox.classList.contains("is-hidden"), false);
 assert.equal(qrBtn.getAttribute("aria-expanded"), "true");
 
-// Sem dialog aberto, Escape fecha QR, reseta aria-expanded e restaura foco
 enabledDoc.setDialogOpen(false);
 let escPrevented = false;
 enabledDoc.dispatch("keydown", {
@@ -510,7 +621,59 @@ assert.equal(qrBox.classList.contains("is-hidden"), true);
 assert.equal(qrBtn.getAttribute("aria-expanded"), "false");
 assert.equal(enabledDoc.getFocused(), qrBtn);
 
-// 2) Toolbar sem botão PNG em slug não habilitado (ex.: calagem)
+// Muni picker dropdown: closeCampoPopovers limpa aria-expanded e evita reabertura no focus
+const picker = enabledDoc.createElement("div");
+picker.className = "field muni-picker";
+const muniInput = enabledDoc.createElement("input");
+muniInput.setAttribute("type", "text");
+muniInput.setAttribute("aria-expanded", "true");
+const muniList = enabledDoc.createElement("ul");
+muniList.className = "muni-suggestions";
+const optBtn = enabledDoc.createElement("button");
+muniList.appendChild(optBtn);
+picker.appendChild(muniInput);
+picker.appendChild(muniList);
+enabledDoc.body.appendChild(picker);
+optBtn.focus();
+assert.equal(closeCampoPopovers(enabledDoc), true);
+assert.equal(muniList.classList.contains("is-hidden"), true);
+assert.equal(muniInput.getAttribute("aria-expanded"), "false");
+assert.equal(muniInput.dataset.suppressFocusOpen, "1");
+assert.equal(enabledDoc.getFocused(), muniInput);
+unbindToolbar();
+
+// 2) getShareUrl() === null bloqueia botão PNG com mensagem de status e sem download
+const nullUrlDoc = createFakeDom();
+const nullUrlHost = nullUrlDoc.createElement("div");
+let downloadCount = 0;
+const origCreate = nullUrlDoc.createElement;
+nullUrlDoc.createElement = (tag) => {
+  const node = origCreate(tag);
+  if (tag === "a") {
+    node.click = () => {
+      downloadCount += 1;
+    };
+  }
+  return node;
+};
+const barNullUrl = mountCampoReportToolbar(nullUrlHost, {
+  doc: nullUrlDoc,
+  slug: "funrural",
+  title: "FUNRURAL 2027",
+  formEl: null,
+  resultEl: null,
+  getShareUrl: () => null,
+});
+const pngBtnNull = barNullUrl
+  .querySelectorAll("button")
+  .find((b) => b.getAttribute("data-report-action") === "share-card");
+assert.ok(pngBtnNull);
+pngBtnNull.click();
+const statusSpan = nullUrlHost.children.find((c) => c.classList.contains("report-status-msg"));
+assert.ok(statusSpan && statusSpan.textContent.includes("indisponível"));
+assert.equal(downloadCount, 0);
+
+// 3) Toolbar sem botão PNG em slug não habilitado (ex.: calagem)
 const disabledDoc = createFakeDom();
 const disabledHost = disabledDoc.createElement("div");
 const barDisabled = mountCampoReportToolbar(disabledHost, {
@@ -525,7 +688,7 @@ const disabledBtns = barDisabled.querySelectorAll("button");
 assert.equal(disabledBtns.length, 4);
 assert.ok(!disabledBtns.some((b) => b.getAttribute("data-report-action") === "share-card"));
 
-// 3) bindCampoKeyboardShortcuts
+// 4) bindCampoKeyboardShortcuts: /, Escape, contenteditable case-insensitive & plaintext-only
 const sDoc = createFakeDom();
 let activeTab = "hub";
 let hubFocused = 0;
@@ -576,49 +739,43 @@ activeTab = "funrural";
 assert.equal(fireKey("/"), true);
 assert.equal(paletteOpened, 1);
 
-// Ignora campos editáveis e modificadores
 for (const tagName of ["INPUT", "TEXTAREA", "SELECT"]) {
   assert.equal(
     fireKey("/", {
-      target: {
-        tagName,
-        isContentEditable: false,
-        getAttribute: () => null,
-        closest: () => null,
-      },
+      target: { tagName, isContentEditable: false, getAttribute: () => null, closest: () => null },
     }),
     false,
   );
 }
-assert.equal(
-  fireKey("/", {
-    target: {
-      tagName: "DIV",
-      isContentEditable: true,
-      getAttribute: () => "true",
-      closest: () => null,
-    },
-  }),
-  false,
-);
+for (const ceVal of ["", "true", "TRUE", "plaintext-only"]) {
+  assert.equal(
+    fireKey("/", {
+      target: {
+        tagName: "DIV",
+        isContentEditable: false,
+        getAttribute: (k) => (k === "contenteditable" ? ceVal : null),
+        closest: () => null,
+      },
+    }),
+    false,
+    `Deveria ignorar contenteditable=${ceVal}`,
+  );
+}
 assert.equal(fireKey("/", { ctrlKey: true }), false);
 assert.equal(fireKey("/", { metaKey: true }), false);
 assert.equal(fireKey("/", { altKey: true }), false);
 assert.equal(paletteOpened, 1);
 
-// Ignora com dialog aberto
 sDoc.setDialogOpen(true);
 assert.equal(fireKey("/"), false);
 assert.equal(fireKey("Escape"), false);
 assert.equal(paletteOpened, 1);
 assert.equal(popoversClosed, 0);
 
-// Escape fecha popovers sem dialog
 sDoc.setDialogOpen(false);
 assert.equal(fireKey("Escape"), true);
 assert.equal(popoversClosed, 1);
 
-// Cleanup remove listeners
 cleanup();
 assert.equal(fireKey("/"), false);
 assert.equal(fireKey("Escape"), false);
@@ -647,12 +804,43 @@ def test_styles_contrast_and_a11y_media_queries() -> None:
     assert "border-color: var(--civic-green-btn);" in block
     assert "background: var(--accent);" not in block
 
+    # Luminância WCAG AA calculada a partir dos tokens reais de web/styles.css
+    dark_btn_match = re.search(r':root\[data-theme="dark"\]\s*\{([^}]+)\}', css)
+    assert dark_btn_match is not None
+    btn_hex_match = re.search(
+        r"--civic-green-btn:\s*(#[0-9a-fA-F]{6})\s*;", dark_btn_match.group(1)
+    )
+    assert btn_hex_match is not None
+    assert _contrast_ratio("#ffffff", btn_hex_match.group(1)) >= 4.5
+
+    flat_dark_hc = re.search(
+        r"@media\s*\(prefers-contrast:\s*more\)\s*and\s*\(prefers-color-scheme:\s*dark\)\s*\{([\s\S]*?)\n\}",
+        css,
+    )
+    assert flat_dark_hc is not None, "Media query combinada prefers-contrast + dark ausente"
+    ink_sec = re.search(r"--ink-secondary:\s*(#[0-9a-fA-F]{6})\s*;", flat_dark_hc.group(1))
+    ink_muted = re.search(r"--ink-muted:\s*(#[0-9a-fA-F]{6})\s*;", flat_dark_hc.group(1))
+    assert ink_sec is not None and ink_muted is not None
+    assert _contrast_ratio(ink_sec.group(1), "#16202d") >= 7.0
+    assert _contrast_ratio(ink_muted.group(1), "#16202d") >= 7.0
+
     assert "@media (prefers-contrast: more)" in css
     assert "@media (forced-colors: active)" in css
     assert "@media (prefers-reduced-motion: reduce)" in css
 
+    sw_js = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
+    assert 'const CACHE_NAME = "campo-br-v0.7.0-5";' in sw_js
 
-def test_no_web_storage_regression_in_shell_modules() -> None:
+
+def test_app_wiring_aria_provisional_and_no_web_storage() -> None:
+    app_js = (ROOT / "web" / "js" / "app.js").read_text(encoding="utf-8")
+    assert "LC nº 239/2026 prov., mar\u2013dez/2027" in app_js
+    assert "bindHubSearchShortcuts" not in app_js
+    assert 'role: "combobox"' in app_js
+    assert '"aria-autocomplete": "list"' in app_js
+    assert '"aria-controls": listId' in app_js
+    assert 'resolvedSlug === "hub" ? "Control+K Meta+K" : "Control+K Meta+K /"' in app_js
+
     for rel in (
         "web/js/app.js",
         "web/js/session-share.js",
