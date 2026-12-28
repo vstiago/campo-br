@@ -106,6 +106,28 @@ class FunruralParams(StrictOutputModel):
     legal_basis: str = Field(min_length=1)
 
 
+class CreditoPresumidoGrupo(StrictOutputModel):
+    """Percentual oficial C de crédito presumido por grupo (Portaria Conjunta MF/CGIBS nº 17/2026)."""
+
+    codigo: str = Field(min_length=1)
+    nome: str = Field(min_length=1)
+    cbs_pct: StrictDecimal = Field(ge=0, le=100)
+    ibs_pct: StrictDecimal = Field(ge=0, le=100)
+    total_pct: StrictDecimal = Field(ge=0, le=100)
+    exemplos: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _validate_exact_sum(self) -> CreditoPresumidoGrupo:
+        expected = self.cbs_pct + self.ibs_pct
+        if expected != self.total_pct:
+            raise ValueError(
+                f"Soma de crédito presumido inconsistente em '{self.codigo}': "
+                f"cbs_pct({self.cbs_pct}) + ibs_pct({self.ibs_pct}) = {expected}, "
+                f"mas total_pct={self.total_pct}."
+            )
+        return self
+
+
 class ReformaRuralParams(StrictOutputModel):
     """Parâmetros da Reforma Tributária no campo (LC nº 214/2025)."""
 
@@ -117,6 +139,7 @@ class ReformaRuralParams(StrictOutputModel):
     redutor_agro_alimentos_pct: StrictDecimal = Field(ge=0, le=100)
     inicio_cobranca_efetiva: date
     credito_presumido_c_default_pct: StrictDecimal = Field(ge=0, le=100)
+    credito_presumido_grupos: tuple[CreditoPresumidoGrupo, ...] = ()
     nota_transicao: str = Field(min_length=1)
     provisional: bool
     legal_basis: str = Field(min_length=1)
