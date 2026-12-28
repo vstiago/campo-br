@@ -659,12 +659,12 @@ def test_garantia_safra_2027_provisional_sm_and_pending_status() -> None:
         ),
         version_or_date="2027-01",
     )
-    assert res_27.provisional is True
-    assert res_27.garantia_safra.provisional is True
+    assert res_27.provisional is False
+    assert res_27.garantia_safra.provisional is False
     assert res_27.garantia_safra.salario_minimo_referencia_brl == Decimal("1743.00")
     assert res_27.garantia_safra.renda_max_mensal_brl == Decimal("2614.50")
     assert res_27.garantia_safra.elegivel is True
-    assert any("PROVISÓRIO" in a and "1.743,00" in a for a in res_27.alertas)
+    assert not any("PROVISÓRIO" in a and "1.743,00" in a for a in res_27.alertas)
 
     # Pendente de confirmação quando area_plantada / renda não são informadas (com CAF ativo)
     res_pend = calcular_credito_safra(

@@ -397,6 +397,40 @@ def test_parity_reforma_rural() -> None:
             },
             "2027-01",
         ),
+        *(
+            (
+                f"portaria_17_{codigo}",
+                {
+                    "tipo_pessoa": "pf",
+                    "receita_bruta_anual_brl": "2500000.00",
+                    "percentual_vendas_b2b_coop_pct": "80",
+                    "insumos_tributados_anual_brl": "500000.00",
+                    "credito_presumido_c_pct": rate,
+                    "valor_operacao_credito_presumido_brl": "100000.00",
+                    "regime_produto": "redutor_60",
+                },
+                "2027-01",
+            )
+            for codigo, rate in (
+                ("grupo_1", "2.342"),
+                ("grupo_2", "2.615"),
+                ("grupo_3", "4.400"),
+                ("grupo_4", "4.118"),
+                ("integrado", "1.595"),
+                ("geral", "3.149"),
+            )
+        ),
+        (
+            "versao_2026_12_sem_portaria_17",
+            {
+                "tipo_pessoa": "pf",
+                "receita_bruta_anual_brl": "2000000.00",
+                "percentual_vendas_b2b_coop_pct": "80",
+                "insumos_tributados_anual_brl": "500000.00",
+                "regime_produto": "redutor_60",
+            },
+            "2026-12",
+        ),
     ]
 
     py_results = [
@@ -423,6 +457,18 @@ def test_parity_reforma_rural() -> None:
 
     for (name, py_r), js_row in zip(py_results, js_results, strict=True):
         js_r = js_row["res"]
+        py_p17 = [c for c in py_r.citacoes if "17/2026" in c.norma]
+        js_p17 = [c for c in js_r["citacoes"] if "17/2026" in c["norma"]]
+        if py_r.versao_parametros == "2027-01":
+            assert len(py_p17) == len(js_p17) == 1, f"{name}.portaria_17_citation"
+            assert py_p17[0].provisional is False, f"{name}.py_p17_provisional"
+            assert js_p17[0]["provisional"] is False, f"{name}.js_p17_provisional"
+        else:
+            assert py_p17 == [] and js_p17 == [], f"{name}.unexpected_portaria_17"
+        if py_r.enquadramento == "nao_contribuinte":
+            assert py_r.checklist_mensal[3].acao == js_r["checklist_mensal"][3]["acao"], (
+                f"{name}.checklist_step4_parity"
+            )
         assert py_r.provisional == js_r["provisional"], f"{name}.provisional"
         assert py_r.enquadramento == js_r["enquadramento"], f"{name}.enquadramento"
         assert py_r.recomendacao_regime == js_r["recomendacao_regime"], f"{name}.recomendacao"
@@ -673,7 +719,8 @@ def test_parity_credito_safra() -> None:
         if name == "pronaf_grupo_b_piso_zero_price_capitalizar":
             assert py_r.garantia_safra.renda_elegivel is True
             assert py_r.garantia_safra.gatilho_acionado is True
-            assert py_r.garantia_safra.provisional is True
+            assert py_r.garantia_safra.provisional is False
+            assert js_r["garantia_safra"]["provisional"] is False
             assert py_r.simulacao.taxa_piso_zero_aplicado is True
         if name == "gs_inelegivel_sem_caf":
             assert py_r.garantia_safra.elegivel is False

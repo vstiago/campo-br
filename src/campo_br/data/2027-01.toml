@@ -5,23 +5,22 @@
 version = "2027-01"
 effective_from = "2027-01-01"
 provisional = true
-description = "Scaffold normativo de 2027 (provisório): SM estimado R$ 1.743,00 (MPO 18/12/2026), FUNRURAL ano híbrido (jan–fev LC nº 224/2025 e mar–dez LC nº 239/2026 provisório), Reforma Tributária com início proposto em 01/03/2027 (acordo STF 21/12/2026 pendente de referendo), Plano Safra 2026/2027, PROAGRO (Res. CMN nº 5.315/2026), Garantia-Safra 2026/2027 (teto 1,5 SM provisório), ITR e Código Florestal."
+description = "Base normativa de 2027 (parcialmente provisória): SM definitivo R$ 1.743,00 (Decreto nº 13.219/2026), FUNRURAL ano híbrido (jan–fev LC nº 224/2025 e mar–dez LC nº 239/2026 provisório até IN RFB), Reforma Tributária com início em 01/03/2027 (Comunicado Conjunto RFB/CGIBS 24/12/2026; referendo no plenário STF pendente) e percentuais C oficiais da Portaria Conjunta MF/CGIBS nº 17/2026, Plano Safra 2026/2027, PROAGRO (Res. CMN nº 5.315/2026), Garantia-Safra 2026/2027 (teto 1,5 SM definitivo R$ 2.614,50), ITR e Código Florestal."
 legal_sources = [
-  "TODO(2027-decreto-sm): Decreto presidencial do Salário Mínimo 2027 (MPO/Agência Brasil 18/12/2026: R$ 1.743,00 — aguarda publicação no DOU)",
+  "Decreto nº 13.219, de 23/12/2026 (DOU 23/12/2026 - Edição extra): Salário Mínimo 2027 definitivo em R$ 1.743,00/mês (diário R$ 58,10; horário R$ 8,30 [divisor 210] e R$ 8,72 a partir de 16/12/2027 [divisor 200], Decreto nº 13.173/2026)",
   "TODO(2027-in-rfb-funrural): Lei nº 8.212/1991 (art. 25), LC nº 224/2025, IN RFB nº 2.321/2026 e LC nº 239/2026 (mar–dez/2027 +20% sobre Previdência/RAT aguardando IN RFB)",
-  "TODO(2027-stf-reforma): EC nº 132/2023, LC nº 214/2025 (arts. 164–168), Decreto nº 12.955/2026, Res. Senado nº 61/2026 e acordo STF 21/12/2026 (01/03/2027 pendente de referendo)",
-  "TODO(2027-credito-presumido): Ato conjunto MF/CGIBS definindo o percentual C de crédito presumido (art. 168 LC nº 214/2025)",
+  "TODO(2027-stf-reforma): EC nº 132/2023, LC nº 214/2025 (arts. 164–168), Decreto nº 12.955/2026, Res. Senado nº 61/2026, ADIs 8.053/8.071 (homologadas pelo Min. Dias Toffoli em 21/12/2026; referendo em plenário físico pendente) e Comunicado Conjunto RFB/CGIBS (24/12/2026: início efetivo em 01/03/2027, teste jan–fev/2027 sem cobrança e CNPJ técnico até 28/02/2027)",
+  "Portaria Conjunta MF/CGIBS nº 17, de 17/12/2026 (DOU 17/12/2026 - Edição Extra D): percentuais oficiais C de crédito presumido (art. 168 da LC nº 214/2025)",
   "Lei nº 11.326/2006, MCR Cap. 10 e Resoluções CMN nº 5.314/2026, nº 5.315/2026 e nº 5.324/2026 (Plano Safra 2026/2027 vigente até 30/06/2027)",
-  "Lei nº 10.420/2002, Lei nº 15.236/2025, Decreto nº 12.889/2026 e Resolução CG/GS nº 2/2026 (Garantia-Safra 2026/2027; teto 1,5 SM provisório)",
+  "Lei nº 10.420/2002, Lei nº 15.236/2025, Decreto nº 12.889/2026, Resolução CG/GS nº 2/2026 e Decreto nº 13.219/2026 (Garantia-Safra 2026/2027; teto 1,5 SM = R$ 2.614,50 definitivo)",
   "Lei nº 9.393/1996 (ITR — pequena gleba e tabela progressiva de alíquotas)",
   "Lei nº 12.651/2012 (Código Florestal — Reserva Legal e art. 67)",
 ]
 
 [salario_minimo]
-# TODO(2027-decreto-sm): confirmar após publicação do Decreto Presidencial no DOU
 valor = "1743.00"
-provisional = true
-legal_basis = "Provisório (MPO/Agência Brasil 18/12/2026: R$ 1.743,00 — aguarda Decreto Presidencial no DOU)"
+provisional = false
+legal_basis = "Decreto nº 13.219, de 23/12/2026 (DOU 23/12/2026 - Edição extra, https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2026/decreto/d13219.htm): R$ 1.743,00/mês a partir de 01/01/2027 (diário R$ 58,10; horário R$ 8,30 [divisor 210] e R$ 8,72 a partir de 16/12/2027 [divisor 200], Decreto nº 13.173/2026)"
 
 [funrural]
 folha_patronal_pct = "20.00"
@@ -78,9 +77,57 @@ ibs_teste_pct = "0.10"
 redutor_agro_alimentos_pct = "60.00"
 inicio_cobranca_efetiva = "2027-03-01"
 credito_presumido_c_default_pct = "0.00"
-nota_transicao = "Acordo STF de 21/12/2026 (pendente de referendo) propõe adiar cobrança efetiva (CBS 10,40% + IBS 0,10%) e CNPJ técnico para 01/03/2027. Percentual C de crédito presumido (art. 168) parametrizável em 0,00% até ato conjunto MF/CGIBS."
+nota_transicao = "Comunicado Conjunto RFB/CGIBS (24/12/2026) confirma início efetivo de CBS (10,40%) + IBS teste (0,10%)/IS em 01/03/2027 (ADIs 8.053/8.071 homologadas pelo Min. Dias Toffoli em 21/12/2026 com eficácia imediata; referendo no plenário físico do STF pendente após pedido de destaque do Min. Flávio Dino), destaque teste sem cobrança em jan–fev/2027 e regularização do CNPJ técnico até 28/02/2027. Percentuais C oficiais publicados pela Portaria Conjunta MF/CGIBS nº 17/2026 (padrão mantido em 0,00% até escolha do grupo)."
 provisional = true
-legal_basis = "EC nº 132/2023; LC nº 214/2025 (arts. 164–168); Decreto nº 12.955/2026; Res. Senado nº 61/2026; acordo STF 21/12/2026 (pendente de referendo)"
+legal_basis = "EC nº 132/2023; LC nº 214/2025 (arts. 164–168); Decreto nº 12.955/2026; Res. Senado nº 61/2026; Portaria Conjunta MF/CGIBS nº 17/2026 (DOU 17/12/2026 - Edição Extra D); Comunicado Conjunto RFB/CGIBS (24/12/2026); ADIs 8.053/8.071 (referendo STF pendente)"
+
+[[reforma_rural.credito_presumido_grupos]]
+codigo = "grupo_1"
+nome = "Grupo 1 (Portaria MF/CGIBS nº 17/2026)"
+cbs_pct = "2.32"
+ibs_pct = "0.022"
+total_pct = "2.342"
+exemplos = "Leite cru, café arábica, banana, cacau, mandioca, caprinos/ovinos"
+
+[[reforma_rural.credito_presumido_grupos]]
+codigo = "grupo_2"
+nome = "Grupo 2 (Portaria MF/CGIBS nº 17/2026)"
+cbs_pct = "2.59"
+ibs_pct = "0.025"
+total_pct = "2.615"
+exemplos = "Soja em grão, laranja, maçã, abacaxi, alho, maracujá, batata-doce, inhame"
+
+[[reforma_rural.credito_presumido_grupos]]
+codigo = "grupo_3"
+nome = "Grupo 3 (Portaria MF/CGIBS nº 17/2026)"
+cbs_pct = "4.36"
+ibs_pct = "0.040"
+total_pct = "4.400"
+exemplos = "Cana-de-açúcar, feijão, trigo, café conilon, amendoim, batata-inglesa, mamona"
+
+[[reforma_rural.credito_presumido_grupos]]
+codigo = "grupo_4"
+nome = "Grupo 4 (Portaria MF/CGIBS nº 17/2026)"
+cbs_pct = "4.08"
+ibs_pct = "0.038"
+total_pct = "4.118"
+exemplos = "Milho, arroz em casca, frango de corte, suínos vivos, tomate, mel, manga, sisal"
+
+[[reforma_rural.credito_presumido_grupos]]
+codigo = "integrado"
+nome = "Produtor rural integrado (Portaria MF/CGIBS nº 17/2026)"
+cbs_pct = "1.58"
+ibs_pct = "0.015"
+total_pct = "1.595"
+exemplos = "Todos os bens e serviços fornecidos por produtor rural integrado"
+
+[[reforma_rural.credito_presumido_grupos]]
+codigo = "geral"
+nome = "Percentual geral (Portaria MF/CGIBS nº 17/2026)"
+cbs_pct = "3.12"
+ibs_pct = "0.029"
+total_pct = "3.149"
+exemplos = "Bens não relacionados no Anexo II e todos os serviços"
 
 [plano_safra]
 # Plano Safra 2026/2027 vigora até 30/06/2027
@@ -195,7 +242,7 @@ provisional = false
 legal_basis = "Lei nº 8.171/1991; MCR Capítulo 12 (seção 12-10); Resolução CMN nº 5.315/2026"
 
 [garantia_safra]
-# Teto de 1,5 SM acompanha o Decreto do Salário Mínimo 2027 (provisório)
+# Teto de 1,5 SM consolidado pelo Decreto nº 13.219/2026 (R$ 2.614,50)
 safra = "2026/2027"
 gatilho_perda_pct = "40.00"
 beneficio_valor = "1200.00"
@@ -211,8 +258,8 @@ max_modulos_fiscais = "4.0"
 estados_habilitados = ["AL", "AM", "BA", "CE", "MA", "MG", "PB", "PE", "PI", "RN", "SE"]
 estados_fora_sudene = ["AM"]
 culturas_cobertas = ["feijão", "milho", "arroz", "mandioca", "algodão"]
-provisional = true
-legal_basis = "Lei nº 10.420/2002; Lei nº 15.236/2025 (gatilho de perda 40%); Decreto nº 12.889/2026; Resolução CG/GS nº 2/2026 (limite 1,5 SM provisório até Decreto SM 2027)"
+provisional = false
+legal_basis = "Lei nº 10.420/2002; Lei nº 15.236/2025 (gatilho de perda 40%); Decreto nº 12.889/2026; Resolução CG/GS nº 2/2026; Decreto nº 13.219/2026 (teto 1,5 SM = R$ 2.614,50 definitivo)"
 
 [itr]
 pequena_gleba_amazonia_ocidental_pantanal_ha = "100.00"

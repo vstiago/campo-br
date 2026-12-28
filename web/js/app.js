@@ -52,6 +52,7 @@ import {
   rFormatBrl,
   rMul,
   rat,
+  selectParamsVersion,
 } from "./money.js";
 import { enhancePanelWithReactiveShell } from "./panel-enhancer.js";
 import { bindCampoKeyboardShortcuts, closeCampoPopovers } from "./reactive-shell.js";
@@ -1180,8 +1181,13 @@ function buildPanelFunrural() {
 }
 
 function buildPanelReforma() {
+  let reactiveCtrl = null;
   const resultBox = el("div", { className: "result-area", id: "result-reforma-rural" });
   const form = el("form", { className: "panel" });
+  const activeParams = appState.params
+    ? selectParamsVersion(appState.params, appState.version)
+    : null;
+  const rpGrupos = activeParams?.reforma_rural?.credito_presumido_grupos || [];
   form.appendChild(
     el("div", { className: "panel-header" }, [
       el("div", {}, [
@@ -1192,55 +1198,122 @@ function buildPanelReforma() {
     ]),
   );
 
-  form.appendChild(
-    el("div", { className: "form-grid" }, [
-      el("div", { className: "field" }, [
-        el("label", { for: "ref-tp", text: "Tipo de pessoa" }),
-        el("select", { id: "ref-tp", name: "tipo_pessoa" }, [
-          el("option", { value: "pf", text: "Pessoa Física rural" }),
-          el("option", { value: "pj", text: "Pessoa Jurídica rural" }),
-        ]),
-      ]),
-      el("div", { className: "field" }, [
-        el("label", { for: "ref-receita", text: "Receita bruta anual (R$)" }),
-        el("input", { id: "ref-receita", name: "receita_bruta_anual_brl", type: "text", value: "2500000" }),
-      ]),
-      el("div", { className: "field" }, [
-        el("label", { for: "ref-b2b", text: "% vendas B2B / cooperativa" }),
-        el("input", { id: "ref-b2b", name: "percentual_vendas_b2b_coop_pct", type: "text", value: "80" }),
-      ]),
-      el("div", { className: "field" }, [
-        el("label", { for: "ref-insumos", text: "Insumos tributados/ano (R$)" }),
-        el("input", { id: "ref-insumos", name: "insumos_tributados_anual_brl", type: "text", value: "500000" }),
-      ]),
-      el("div", { className: "field" }, [
-        el("label", { for: "ref-prod", text: "Regime do produto" }),
-        el("select", { id: "ref-prod", name: "regime_produto" }, [
-          el("option", { value: "redutor_60", text: "Redutor 60% (Anexo IX)" }),
-          el("option", { value: "cesta_basica_zero", text: "Cesta básica (alíquota zero)" }),
-          el("option", { value: "padrao", text: "Alíquota padrão cheia" }),
-        ]),
-      ]),
-      el("div", { className: "field" }, [
-        el("label", { for: "ref-c", text: "Percentual C crédito presumido (%, opcional)" }),
-        el("input", { id: "ref-c", name: "credito_presumido_c_pct", type: "text", placeholder: "Ex.: 3,6" }),
-      ]),
-      el("div", { className: "field" }, [
-        el("label", { for: "ref-vo", text: "Valor operação CP (R$, opcional)" }),
-        el("input", { id: "ref-vo", name: "valor_operacao_credito_presumido_brl", type: "text", placeholder: "Ex.: 100000" }),
-      ]),
-      el("label", { className: "checkbox-row" }, [
-        el("input", { type: "checkbox", name: "produtor_integrado" }),
-        "Produtor integrado (Lei 13.288/2016)",
+  const cInput = el("input", {
+    id: "ref-c",
+    name: "credito_presumido_c_pct",
+    type: "text",
+    placeholder: "Ex.: 2,615",
+  });
+  let presetSelect = null;
+  const syncPresetFromInput = () => {
+    if (!presetSelect) return;
+    const raw = String(cInput.value || "").trim();
+    if (!raw) {
+      presetSelect.value = "";
+      return;
+    }
+    const match = rpGrupos.find((g) => {
+      try {
+        return rCmp(rat(raw), rat(g.total_pct)) === 0;
+      } catch {
+        return false;
+      }
+    });
+    presetSelect.value = match ? String(match.total_pct) : "";
+  };
+  cInput.addEventListener("input", syncPresetFromInput);
+
+  const formFields = [
+    el("div", { className: "field" }, [
+      el("label", { for: "ref-tp", text: "Tipo de pessoa" }),
+      el("select", { id: "ref-tp", name: "tipo_pessoa" }, [
+        el("option", { value: "pf", text: "Pessoa Física rural" }),
+        el("option", { value: "pj", text: "Pessoa Jurídica rural" }),
       ]),
     ]),
+    el("div", { className: "field" }, [
+      el("label", { for: "ref-receita", text: "Receita bruta anual (R$)" }),
+      el("input", { id: "ref-receita", name: "receita_bruta_anual_brl", type: "text", value: "2500000" }),
+    ]),
+    el("div", { className: "field" }, [
+      el("label", { for: "ref-b2b", text: "% vendas B2B / cooperativa" }),
+      el("input", { id: "ref-b2b", name: "percentual_vendas_b2b_coop_pct", type: "text", value: "80" }),
+    ]),
+    el("div", { className: "field" }, [
+      el("label", { for: "ref-insumos", text: "Insumos tributados/ano (R$)" }),
+      el("input", { id: "ref-insumos", name: "insumos_tributados_anual_brl", type: "text", value: "500000" }),
+    ]),
+    el("div", { className: "field" }, [
+      el("label", { for: "ref-prod", text: "Regime do produto" }),
+      el("select", { id: "ref-prod", name: "regime_produto" }, [
+        el("option", { value: "redutor_60", text: "Redutor 60% (Anexo IX)" }),
+        el("option", { value: "cesta_basica_zero", text: "Cesta básica (alíquota zero)" }),
+        el("option", { value: "padrao", text: "Alíquota padrão cheia" }),
+      ]),
+    ]),
+  ];
+  if (Array.isArray(rpGrupos) && rpGrupos.length > 0) {
+    const compactExample = (txt) => {
+      const s = String(txt || "").trim();
+      if (s.length <= 26) return s;
+      const cut = s.slice(0, 26);
+      const sp = cut.lastIndexOf(",");
+      return `${(sp > 10 ? cut.slice(0, sp) : cut.trimEnd())}…`;
+    };
+    presetSelect = el(
+      "select",
+      {
+        id: "ref-c-preset",
+        "data-reactive-ignore": "1",
+        onChange: (ev) => {
+          const val = String(ev?.target?.value || "").trim();
+          cInput.value = val ? val.replace(".", ",") : "";
+          if (reactiveCtrl) reactiveCtrl.trigger();
+        },
+      },
+      [
+        el("option", { value: "", text: "Padrão 0,00% / manual" }),
+        ...rpGrupos.map((g) => {
+          const shortName = g.nome
+            .replace(" (Portaria MF/CGIBS nº 17/2026)", "")
+            .replace("Produtor rural integrado", "Integrado")
+            .replace("Percentual geral", "Geral");
+          return el("option", {
+            value: String(g.total_pct),
+            text: `${shortName} — ${fmtPctBr(g.total_pct)}% (${compactExample(g.exemplos)})`,
+          });
+        }),
+      ],
+    );
+    formFields.push(
+      el("div", { className: "field" }, [
+        el("label", { for: "ref-c-preset", text: "Grupo oficial C (Portaria MF/CGIBS nº 17/2026)" }),
+        presetSelect,
+      ]),
+    );
+  }
+  formFields.push(
+    el("div", { className: "field" }, [
+      el("label", { for: "ref-c", text: "Percentual C crédito presumido (%, opcional)" }),
+      cInput,
+    ]),
+    el("div", { className: "field" }, [
+      el("label", { for: "ref-vo", text: "Valor operação CP (R$, opcional)" }),
+      el("input", { id: "ref-vo", name: "valor_operacao_credito_presumido_brl", type: "text", placeholder: "Ex.: 100000" }),
+    ]),
+    el("label", { className: "checkbox-row" }, [
+      el("input", { type: "checkbox", name: "produtor_integrado" }),
+      "Produtor integrado (Lei 13.288/2016)",
+    ]),
   );
+
+  form.appendChild(el("div", { className: "form-grid" }, formFields));
   form.appendChild(
     el("details", { className: "details-block mt-sm" }, [
       el("summary", { text: "Como funciona o cálculo do crédito presumido (art. 168)" }),
       el("p", {
         className: "small-muted mt-sm",
-        text: "Pelo art. 168 da LC nº 214/2025, o crédito presumido do comprador PJ segue a fórmula CP = VO × C / (1 + C), sem arredondamento intermediário.",
+        text: "Pelo art. 168 da LC nº 214/2025, o crédito presumido do comprador PJ segue a fórmula CP = VO × C / (1 + C), sem arredondamento intermediário. Os percentuais oficiais de 2027 constam na Portaria Conjunta MF/CGIBS nº 17/2026.",
       }),
     ]),
   );
@@ -1287,7 +1360,7 @@ function buildPanelReforma() {
     }
   };
 
-  return wrapReactivePanel({
+  const enhanced = wrapReactivePanel({
     slug: "reforma-rural",
     title: "Reforma Tributária Rural (LC 214/2025)",
     resultTitle: "Enquadramento IBS / CBS",
@@ -1299,7 +1372,10 @@ function buildPanelReforma() {
       receita_bruta_anual: "receita_bruta_anual_brl",
     },
     onTriggerCompute: runCompute,
-  }).section;
+    onAfterHydrate: syncPresetFromInput,
+  });
+  reactiveCtrl = enhanced.controller;
+  return enhanced.section;
 }
 
 function buildPanelCredito() {
