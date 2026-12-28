@@ -53,6 +53,7 @@ import {
   rFormatBrl,
   rMul,
   rat,
+  selectParamsVersion,
 } from "./money.js";
 import { enhancePanelWithReactiveShell } from "./panel-enhancer.js";
 import {
@@ -1155,8 +1156,10 @@ function buildPanelReforma() {
   let reactiveCtrl = null;
   const resultBox = el("div", { className: "result-area", id: "result-reforma-rural" });
   const form = el("form", { className: "panel" });
-  const rpGrupos =
-    appState.params?.versions?.[appState.version]?.reforma_rural?.credito_presumido_grupos || [];
+  const activeParams = appState.params
+    ? selectParamsVersion(appState.params, appState.version)
+    : null;
+  const rpGrupos = activeParams?.reforma_rural?.credito_presumido_grupos || [];
   form.appendChild(
     el("div", { className: "panel-header" }, [
       el("div", {}, [
@@ -1173,6 +1176,25 @@ function buildPanelReforma() {
     type: "text",
     placeholder: "Ex.: 2,615",
   });
+  let presetSelect = null;
+  const syncPresetFromInput = () => {
+    if (!presetSelect) return;
+    const raw = String(cInput.value || "").trim();
+    if (!raw) {
+      presetSelect.value = "";
+      return;
+    }
+    const match = rpGrupos.find((g) => {
+      try {
+        return rCmp(rat(raw), rat(g.total_pct)) === 0;
+      } catch {
+        return false;
+      }
+    });
+    presetSelect.value = match ? String(match.total_pct) : "";
+  };
+  cInput.addEventListener("input", syncPresetFromInput);
+
   const formFields = [
     el("div", { className: "field" }, [
       el("label", { for: "ref-tp", text: "Tipo de pessoa" }),
@@ -1203,11 +1225,17 @@ function buildPanelReforma() {
     ]),
   ];
   if (Array.isArray(rpGrupos) && rpGrupos.length > 0) {
-    const presetSelect = el(
+    const compactExample = (txt) => {
+      const s = String(txt || "").trim();
+      if (s.length <= 26) return s;
+      const cut = s.slice(0, 26);
+      const sp = cut.lastIndexOf(",");
+      return `${(sp > 10 ? cut.slice(0, sp) : cut.trimEnd())}…`;
+    };
+    presetSelect = el(
       "select",
       {
         id: "ref-c-preset",
-        name: "credito_presumido_preset",
         "data-reactive-ignore": "1",
         onChange: (ev) => {
           const val = String(ev?.target?.value || "").trim();
@@ -1217,12 +1245,16 @@ function buildPanelReforma() {
       },
       [
         el("option", { value: "", text: "Padrão 0,00% / manual" }),
-        ...rpGrupos.map((g) =>
-          el("option", {
+        ...rpGrupos.map((g) => {
+          const shortName = g.nome
+            .replace(" (Portaria MF/CGIBS nº 17/2026)", "")
+            .replace("Produtor rural integrado", "Integrado")
+            .replace("Percentual geral", "Geral");
+          return el("option", {
             value: String(g.total_pct),
-            text: `${g.nome.replace(" (Portaria MF/CGIBS nº 17/2026)", "")} — ${fmtPctBr(g.total_pct)}% (${g.exemplos})`,
-          }),
-        ),
+            text: `${shortName} — ${fmtPctBr(g.total_pct)}% (${compactExample(g.exemplos)})`,
+          });
+        }),
       ],
     );
     formFields.push(
@@ -1312,6 +1344,7 @@ function buildPanelReforma() {
       receita_bruta_anual: "receita_bruta_anual_brl",
     },
     onTriggerCompute: runCompute,
+    onAfterHydrate: syncPresetFromInput,
   });
   reactiveCtrl = enhanced.controller;
   return enhanced.section;
