@@ -25,7 +25,7 @@ def _load_module(name: str, rel_path: str) -> ModuleType:
     return mod
 
 
-def test_discover_routes_matches_build_web() -> None:
+def test_discover_routes_and_triage_count_match_sources() -> None:
     smoke_web = _load_module("smoke_web", "scripts/smoke_web.py")
     routes: tuple[str, ...] = smoke_web.discover_routes()
     assert len(routes) == 27
@@ -33,10 +33,29 @@ def test_discover_routes_matches_build_web() -> None:
     assert all(r.startswith("/") and r.endswith("/") for r in routes)
     assert len(set(routes)) == 27
 
+    triage_count: int = smoke_web.discover_triage_count()
+    assert triage_count == 6
+
     if importlib.util.find_spec("ecobr_kit") is not None:
         build_web = _load_module("build_web", "scripts/build_web.py")
         expected = ("/", *(f"/{r.slug}/" for r in build_web.ROUTES))
         assert routes == expected
+        assert len(routes) - 1 == len(build_web.ROUTES)
+
+
+def test_relative_luminance_helper_for_dark_mode() -> None:
+    smoke_web = _load_module("smoke_web", "scripts/smoke_web.py")
+    dark_lum = smoke_web.relative_luminance_from_rgb("rgb(15, 22, 32)")
+    light_lum = smoke_web.relative_luminance_from_rgb("rgb(250, 247, 242)")
+    rgba_lum = smoke_web.relative_luminance_from_rgb("rgba(0, 0, 0, 1)")
+
+    assert dark_lum < 0.15
+    assert light_lum > 0.5
+    assert abs(light_lum - dark_lum) >= 0.2
+    assert rgba_lum == 0.0
+
+    with pytest.raises(ValueError, match="inesperado"):
+        smoke_web.relative_luminance_from_rgb("transparent")
 
 
 def test_format_smoke_report_text_and_json() -> None:
@@ -55,25 +74,45 @@ def test_format_smoke_report_text_and_json() -> None:
     bad = smoke_web.SmokeReport(
         routes_checked=1,
         checks_run=2,
-        dark_checks_run=0,
+        dark_checks_run=1,
         violations=[
             smoke_web.SmokeViolation(
                 route="/raio-x/",
                 viewport="375x812",
                 color_scheme="light",
                 kind="touch_target",
-                detail="mobile44 (<44px): input#rx-area [300x41.9px] 'area_total_ha'",
-            )
+                detail="min36 (<36px): button.eco-util-btn.is-active [29.3x36px] 'A'",
+            ),
+            smoke_web.SmokeViolation(
+                route="/delta-t-clima/",
+                viewport="1280x800",
+                color_scheme="light",
+                kind="external_request",
+                detail="https://api.open-meteo.com/v1/forecast",
+            ),
+            smoke_web.SmokeViolation(
+                route="/",
+                viewport="1280x800",
+                color_scheme="dark",
+                kind="csp_violation",
+                detail="script-src-elem: https://example.com/bad.js",
+            ),
         ],
     )
     assert bad.ok is False
     text_bad = smoke_web.format_smoke_report(bad)
     assert "[touch_target]" in text_bad
+    assert "[external_request]" in text_bad
+    assert "[csp_violation]" in text_bad
     assert "/raio-x/ @ 375x812 (light)" in text_bad
     parsed_bad = json.loads(smoke_web.format_smoke_report(bad, as_json=True))
     assert parsed_bad["ok"] is False
-    assert parsed_bad["violation_count"] == 1
-    assert parsed_bad["violations"][0]["kind"] == "touch_target"
+    assert parsed_bad["violation_count"] == 3
+    assert {v["kind"] for v in parsed_bad["violations"]} == {
+        "touch_target",
+        "external_request",
+        "csp_violation",
+    }
 
 
 @pytest.mark.smoke
