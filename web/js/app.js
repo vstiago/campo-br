@@ -268,6 +268,9 @@ function wrapReactivePanel({
   resultTitle,
   badgeText,
   badgeClass,
+  category = "",
+  subtitle = "",
+  enableShareCard = undefined,
   form,
   resultBox,
   mode = "hybrid",
@@ -279,6 +282,9 @@ function wrapReactivePanel({
   onTriggerCompute,
   onAfterHydrate = null,
 }) {
+  const toolMeta = HUB_TOOLS.find((t) => t.slug === slug);
+  const catMeta = toolMeta ? HUB_CATEGORIES.find((c) => c.id === toolMeta.category) : null;
+  const resolvedCategory = category || catMeta?.title || "Simulador Rural Offline";
   return enhancePanelWithReactiveShell({
     doc: document,
     slug,
@@ -286,6 +292,9 @@ function wrapReactivePanel({
     resultTitle,
     badgeText,
     badgeClass,
+    category: resolvedCategory,
+    subtitle,
+    enableShareCard,
     form,
     resultBox,
     mode,
@@ -859,6 +868,8 @@ function buildPanelRaioX() {
   const enhanced = wrapReactivePanel({
     slug: "raio-x",
     title: "Raio-X do Produtor em 60s",
+    subtitle: "Diagnóstico integrado de porte, FUNRURAL, Reforma 2027 e Plano Safra",
+    enableShareCard: true,
     resultTitle: "Diagnóstico em tempo real",
     badgeText: "Atualiza ao digitar",
     form,
@@ -1138,6 +1149,8 @@ function buildPanelFunrural() {
   return wrapReactivePanel({
     slug: "funrural",
     title: "FUNRURAL 2027 (Comercialização × Folha)",
+    subtitle: "Comparativo comercialização × folha com SENAR mantido (LC nº 239)",
+    enableShareCard: true,
     resultTitle: "Comparativo ao vivo",
     badgeText: "Prazo 19/02/2027",
     badgeClass: "badge badge-warn",
@@ -3666,6 +3679,8 @@ function buildPanelPfVsPjRural() {
   return wrapReactivePanel({
     slug: "pf-vs-pj-rural",
     title: "Comparador PF vs. PJ Rural 2027",
+    subtitle: "PF Rural × Lucro Presumido × Lucro Real com pró-labore e IBS/CBS",
+    enableShareCard: true,
     resultTitle: "Ranking dos 3 regimes",
     badgeText: "LC 224 · CBS/IBS",
     form,
@@ -4183,6 +4198,8 @@ function buildPanelRomaneioGraos() {
   return wrapReactivePanel({
     slug: "romaneio-graos",
     title: "Romaneio & Desconto de Grãos",
+    subtitle: "Descontos em cascata (IN MAPA) e quebra técnica direto da balança",
+    enableShareCard: true,
     resultTitle: "Peso líquido e descontos",
     badgeText: "Offline · Balança",
     debounceMs: 250,
