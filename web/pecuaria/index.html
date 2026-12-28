@@ -7,25 +7,41 @@
     http-equiv="Content-Security-Policy"
     content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com; base-uri 'self'; form-action 'self'"
   />
-  <meta name="theme-color" content="#8a5a12" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#8a5a12" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1620" />
+  <meta name="color-scheme" content="light dark" />
   <title>Lotação de Pastagem (UA/ha) e ITR (IN SRF 256) — campo-br</title>
-  <meta name="description" content="Calcule lotação em UA/ha (Embrapa, 450 kg PV) vs. cabeças ajustadas do ITR (IN SRF nº 256/2002), verifique dispensa regional (1.000/500/200 ha) e impacto no Grau de Utilização (GU) e alíquota do ITR." />
+  <meta name="description" content="Calcule lotação em UA/ha (Embrapa, 450 kg) vs. cabeças ajustadas do ITR (IN SRF 256/2002), dispensa regional (1.000/500/200 ha) e impacto no GU e alíquota." />
+  <meta name="robots" content="index,follow,max-image-preview:large" />
   <link rel="canonical" href="https://vstiago.github.io/campo-br/pecuaria/" />
+  <link rel="sitemap" type="application/xml" title="Sitemap" href="../sitemap.xml" />
+  <link rel="alternate" type="text/plain" href="../llms.txt" title="LLMs Guide" />
   <link rel="manifest" href="../manifest.webmanifest" />
+  <link rel="icon" href="../favicon.ico" sizes="any" />
   <link rel="icon" type="image/svg+xml" href="../icons/icon.svg" />
   <link rel="icon" type="image/png" sizes="192x192" href="../icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="../icons/icon-192.png" />
   <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="campo-br" />
   <meta property="og:locale" content="pt_BR" />
   <meta property="og:title" content="Lotação de Pastagem (UA/ha) e ITR (IN SRF 256) — campo-br" />
-  <meta property="og:description" content="Calcule lotação em UA/ha (Embrapa, 450 kg PV) vs. cabeças ajustadas do ITR (IN SRF nº 256/2002), verifique dispensa regional (1.000/500/200 ha) e impacto no Grau de Utilização (GU) e alíquota do ITR." />
+  <meta property="og:description" content="Calcule lotação em UA/ha (Embrapa, 450 kg) vs. cabeças ajustadas do ITR (IN SRF 256/2002), dispensa regional (1.000/500/200 ha) e impacto no GU e alíquota." />
   <meta property="og:url" content="https://vstiago.github.io/campo-br/pecuaria/" />
   <meta property="og:image" content="https://vstiago.github.io/campo-br/og/pecuaria.png" />
+  <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Lotação de Pastagem (UA/ha) e ITR (IN SRF 256) — campo-br" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Lotação de Pastagem (UA/ha) e ITR (IN SRF 256) — campo-br" />
+  <meta name="twitter:description" content="Calcule lotação em UA/ha (Embrapa, 450 kg) vs. cabeças ajustadas do ITR (IN SRF 256/2002), dispensa regional (1.000/500/200 ha) e impacto no GU e alíquota." />
+  <meta name="twitter:image" content="https://vstiago.github.io/campo-br/og/pecuaria.png" />
+  <meta name="twitter:image:alt" content="Lotação de Pastagem (UA/ha) e ITR (IN SRF 256) — campo-br" />
   <script src="../vendor/ecobr/theme-init.js"></script>
   <link rel="stylesheet" href="../vendor/ecobr/tokens.css" />
   <link rel="stylesheet" href="../vendor/ecobr/components.css" />
   <link rel="stylesheet" href="../styles.css" />
+  <script id="structured-data" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","@id":"https://vstiago.github.io/campo-br/pecuaria/#app","name":"Lotação de Pastagem (UA/ha) e ITR (IN SRF 256) — campo-br","url":"https://vstiago.github.io/campo-br/pecuaria/","image":"https://vstiago.github.io/campo-br/og/pecuaria.png","inLanguage":"pt-BR","description":"Calcule lotação em UA/ha (Embrapa, 450 kg) vs. cabeças ajustadas do ITR (IN SRF 256/2002), dispensa regional (1.000/500/200 ha) e impacto no GU e alíquota.","isPartOf":{"@id":"https://vstiago.github.io/campo-br/#website"},"applicationCategory":"BusinessApplication","operatingSystem":"Any","browserRequirements":"Requires JavaScript","softwareVersion":"0.7.0","isAccessibleForFree":true,"license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"BRL"}},{"@type":"BreadcrumbList","@id":"https://vstiago.github.io/campo-br/pecuaria/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"campo-br","item":"https://vstiago.github.io/campo-br/"},{"@type":"ListItem","position":2,"name":"Lotação de Pastagem (UA/ha) & ITR","item":"https://vstiago.github.io/campo-br/pecuaria/"}]},{"@type":"FAQPage","@id":"https://vstiago.github.io/campo-br/pecuaria/#faq","mainEntity":[{"@type":"Question","name":"Qual é a diferença entre UA e cabeças ajustadas no ITR?","acceptedAnswer":{"@type":"Answer","text":"No manejo zootécnico (Embrapa), 1 UA equivale a 450 kg de peso vivo e varia por categoria (bezerro, novilho, vaca, touro). Na DITR/ITR (IN SRF nº 256/2002), o cálculo usa cabeças ajustadas: grande porte = 1,00 e médio porte = 0,25 (4:1)."}},{"@type":"Question","name":"Quando o imóvel é dispensado do índice de lotação mínima no ITR?","acceptedAnswer":{"@type":"Answer","text":"Imóveis com área total inferior a 1.000 ha (Amazônia Ocidental/Pantanal), 500 ha (Amazônia Oriental/Polígono das Secas) ou 200 ha (demais municípios) têm a pastagem declarada aceita integralmente sem corte pelo índice."}}]}]}</script>
 </head>
 <body data-initial-tab="pecuaria" class="is-tool-mode">
   <a class="skip-link" href="#main-content">Ir para o conteúdo principal</a>
@@ -51,7 +67,7 @@
           <img class="brand-mark" src="../icons/icon.svg" alt="" width="44" height="44" />
           <div>
             <div class="brand-title-row">
-              <h1 class="brand-title">campo-br</h1>
+              <span class="brand-title">campo-br</span>
               <span class="brand-tag">v0.7.0</span>
             </div>
             <p class="brand-sub">Ferramentas gratuitas e offline para o produtor rural brasileiro</p>
@@ -94,13 +110,13 @@
     <div id="print-dossier-header" class="print-only"></div>
 
     <section class="hero-card" id="hero-intro">
-      <h2 id="hero-title">Lotação de Pastagem (UA/ha) e Índice do ITR</h2>
+      <h1 id="hero-title">Lotação de Pastagem (UA/ha) e Índice do ITR</h1>
       <p id="hero-description">Compare manejo de pastagem (UA Embrapa) e cálculo fiscal da DITR (cabeças ajustadas 1,00 / 0,25) e simule eventual queda de faixa do Grau de Utilização (GU).</p>
     </section>
 
     <section id="hub-view" class="hub-view" aria-label="Catálogo de ferramentas rurais"></section>
 
-    <div id="app-panels"></div>
+    <div id="app-panels"><article class="static-route-summary"><h2>Pecuária &amp; Fundiário — Lotação de Pastagem (UA/ha) &amp; ITR</h2><p>Calcule lotação em UA/ha (Embrapa, 450 kg) vs. cabeças ajustadas do ITR (IN SRF 256/2002), dispensa regional (1.000/500/200 ha) e impacto no GU e alíquota.</p><ul><li>IN SRF nº 256/2002</li><li>UA vs. Cab. Ajust.</li><li>Dispensa Regional</li></ul></article></div>
 
     <div id="print-dossier-footer" class="print-only"></div>
 

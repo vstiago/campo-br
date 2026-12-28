@@ -7,26 +7,41 @@
     http-equiv="Content-Security-Policy"
     content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com; base-uri 'self'; form-action 'self'"
   />
-  <meta name="robots" content="noindex, follow" />
-  <meta name="theme-color" content="#8a5a12" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#8a5a12" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1620" />
+  <meta name="color-scheme" content="light dark" />
   <title>Canivete Agronômico: Calagem, Semeadura e Medidas — campo-br</title>
-  <meta name="description" content="O Canivete Agronômico do campo-br agora está dividido em 4 ferramentas independentes e reativas: Calagem, Semeadura, Calibração de Pulverizador e Medidas Agrárias." />
+  <meta name="description" content="O Canivete Agronômico do campo-br foi dividido em 4 ferramentas dedicadas: Calagem, Semeadura, Calibração de Pulverizador e Medidas Agrárias." />
+  <meta name="robots" content="noindex, follow" />
   <link rel="canonical" href="https://vstiago.github.io/campo-br/campo-util/" />
+  <link rel="sitemap" type="application/xml" title="Sitemap" href="../sitemap.xml" />
+  <link rel="alternate" type="text/plain" href="../llms.txt" title="LLMs Guide" />
   <link rel="manifest" href="../manifest.webmanifest" />
+  <link rel="icon" href="../favicon.ico" sizes="any" />
   <link rel="icon" type="image/svg+xml" href="../icons/icon.svg" />
   <link rel="icon" type="image/png" sizes="192x192" href="../icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="../icons/icon-192.png" />
   <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="campo-br" />
   <meta property="og:locale" content="pt_BR" />
   <meta property="og:title" content="Canivete Agronômico: Calagem, Semeadura e Medidas — campo-br" />
-  <meta property="og:description" content="O Canivete Agronômico do campo-br agora está dividido em 4 ferramentas independentes e reativas: Calagem, Semeadura, Calibração de Pulverizador e Medidas Agrárias." />
+  <meta property="og:description" content="O Canivete Agronômico do campo-br foi dividido em 4 ferramentas dedicadas: Calagem, Semeadura, Calibração de Pulverizador e Medidas Agrárias." />
   <meta property="og:url" content="https://vstiago.github.io/campo-br/campo-util/" />
   <meta property="og:image" content="https://vstiago.github.io/campo-br/og-image.png" />
+  <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Canivete Agronômico: Calagem, Semeadura e Medidas — campo-br" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Canivete Agronômico: Calagem, Semeadura e Medidas — campo-br" />
+  <meta name="twitter:description" content="O Canivete Agronômico do campo-br foi dividido em 4 ferramentas dedicadas: Calagem, Semeadura, Calibração de Pulverizador e Medidas Agrárias." />
+  <meta name="twitter:image" content="https://vstiago.github.io/campo-br/og-image.png" />
+  <meta name="twitter:image:alt" content="Canivete Agronômico: Calagem, Semeadura e Medidas — campo-br" />
   <script src="../vendor/ecobr/theme-init.js"></script>
   <link rel="stylesheet" href="../vendor/ecobr/tokens.css" />
   <link rel="stylesheet" href="../vendor/ecobr/components.css" />
   <link rel="stylesheet" href="../styles.css" />
+  <script id="structured-data" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://vstiago.github.io/campo-br/campo-util/#app","name":"Canivete Agronômico: Calagem, Semeadura e Medidas — campo-br","url":"https://vstiago.github.io/campo-br/campo-util/","image":"https://vstiago.github.io/campo-br/og-image.png","inLanguage":"pt-BR","description":"O Canivete Agronômico do campo-br foi dividido em 4 ferramentas dedicadas: Calagem, Semeadura, Calibração de Pulverizador e Medidas Agrárias.","isPartOf":{"@id":"https://vstiago.github.io/campo-br/#website"}},{"@type":"BreadcrumbList","@id":"https://vstiago.github.io/campo-br/campo-util/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"campo-br","item":"https://vstiago.github.io/campo-br/"},{"@type":"ListItem","position":2,"name":"Canivete Agronômico — Ferramentas Separadas","item":"https://vstiago.github.io/campo-br/campo-util/"}]}]}</script>
 </head>
 <body data-initial-tab="campo-util" class="is-tool-mode">
   <a class="skip-link" href="#main-content">Ir para o conteúdo principal</a>
@@ -52,7 +67,7 @@
           <img class="brand-mark" src="../icons/icon.svg" alt="" width="44" height="44" />
           <div>
             <div class="brand-title-row">
-              <h1 class="brand-title">campo-br</h1>
+              <span class="brand-title">campo-br</span>
               <span class="brand-tag">v0.7.0</span>
             </div>
             <p class="brand-sub">Ferramentas gratuitas e offline para o produtor rural brasileiro</p>
@@ -95,13 +110,13 @@
     <div id="print-dossier-header" class="print-only"></div>
 
     <section class="hero-card" id="hero-intro">
-      <h2 id="hero-title">Canivete Agronômico — agora em 4 ferramentas dedicadas</h2>
+      <h1 id="hero-title">Canivete Agronômico — agora em 4 ferramentas dedicadas</h1>
       <p id="hero-description">Acesse diretamente Calagem de Solo, Taxa de Semeadura, Calibração Hidráulica de Pulverizador ou Conversor de Medidas Agrárias Regionais.</p>
     </section>
 
     <section id="hub-view" class="hub-view" aria-label="Catálogo de ferramentas rurais"></section>
 
-    <div id="app-panels"></div>
+    <div id="app-panels"><article class="static-route-summary"><h2>Compatibilidade — Canivete Agronômico — Ferramentas Separadas</h2><p>O Canivete Agronômico do campo-br foi dividido em 4 ferramentas dedicadas: Calagem, Semeadura, Calibração de Pulverizador e Medidas Agrárias.</p><ul><li>Calagem</li><li>Semeadura</li><li>Pulverizador</li><li>Medidas</li></ul></article></div>
 
     <div id="print-dossier-footer" class="print-only"></div>
 

@@ -7,25 +7,41 @@
     http-equiv="Content-Security-Policy"
     content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com; base-uri 'self'; form-action 'self'"
   />
-  <meta name="theme-color" content="#8a5a12" />
-  <title>Calculadora de ITR, Módulos Fiscais e Reserva Legal — campo-br</title>
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#8a5a12" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1620" />
+  <meta name="color-scheme" content="light dark" />
+  <title>ITR, Módulos Fiscais e Reserva Legal (CAR) — campo-br</title>
   <meta name="description" content="Converta hectares em módulos fiscais nos 5.573 municípios IBGE, verifique imunidade de pequena gleba (30/50/100 ha), Reserva Legal e matriz 6x5 do ITR." />
+  <meta name="robots" content="index,follow,max-image-preview:large" />
   <link rel="canonical" href="https://vstiago.github.io/campo-br/terra-itr/" />
+  <link rel="sitemap" type="application/xml" title="Sitemap" href="../sitemap.xml" />
+  <link rel="alternate" type="text/plain" href="../llms.txt" title="LLMs Guide" />
   <link rel="manifest" href="../manifest.webmanifest" />
+  <link rel="icon" href="../favicon.ico" sizes="any" />
   <link rel="icon" type="image/svg+xml" href="../icons/icon.svg" />
   <link rel="icon" type="image/png" sizes="192x192" href="../icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="../icons/icon-192.png" />
   <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="campo-br" />
   <meta property="og:locale" content="pt_BR" />
-  <meta property="og:title" content="Calculadora de ITR, Módulos Fiscais e Reserva Legal — campo-br" />
+  <meta property="og:title" content="ITR, Módulos Fiscais e Reserva Legal (CAR) — campo-br" />
   <meta property="og:description" content="Converta hectares em módulos fiscais nos 5.573 municípios IBGE, verifique imunidade de pequena gleba (30/50/100 ha), Reserva Legal e matriz 6x5 do ITR." />
   <meta property="og:url" content="https://vstiago.github.io/campo-br/terra-itr/" />
   <meta property="og:image" content="https://vstiago.github.io/campo-br/og/terra-itr.png" />
+  <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="ITR, Módulos Fiscais e Reserva Legal (CAR) — campo-br" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="ITR, Módulos Fiscais e Reserva Legal (CAR) — campo-br" />
+  <meta name="twitter:description" content="Converta hectares em módulos fiscais nos 5.573 municípios IBGE, verifique imunidade de pequena gleba (30/50/100 ha), Reserva Legal e matriz 6x5 do ITR." />
+  <meta name="twitter:image" content="https://vstiago.github.io/campo-br/og/terra-itr.png" />
+  <meta name="twitter:image:alt" content="ITR, Módulos Fiscais e Reserva Legal (CAR) — campo-br" />
   <script src="../vendor/ecobr/theme-init.js"></script>
   <link rel="stylesheet" href="../vendor/ecobr/tokens.css" />
   <link rel="stylesheet" href="../vendor/ecobr/components.css" />
   <link rel="stylesheet" href="../styles.css" />
+  <script id="structured-data" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","@id":"https://vstiago.github.io/campo-br/terra-itr/#app","name":"ITR, Módulos Fiscais e Reserva Legal (CAR) — campo-br","url":"https://vstiago.github.io/campo-br/terra-itr/","image":"https://vstiago.github.io/campo-br/og/terra-itr.png","inLanguage":"pt-BR","description":"Converta hectares em módulos fiscais nos 5.573 municípios IBGE, verifique imunidade de pequena gleba (30/50/100 ha), Reserva Legal e matriz 6x5 do ITR.","isPartOf":{"@id":"https://vstiago.github.io/campo-br/#website"},"applicationCategory":"BusinessApplication","operatingSystem":"Any","browserRequirements":"Requires JavaScript","softwareVersion":"0.7.0","isAccessibleForFree":true,"license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"BRL"}},{"@type":"BreadcrumbList","@id":"https://vstiago.github.io/campo-br/terra-itr/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"campo-br","item":"https://vstiago.github.io/campo-br/"},{"@type":"ListItem","position":2,"name":"Terra, ITR, Módulos Fiscais & Reserva Legal","item":"https://vstiago.github.io/campo-br/terra-itr/"}]},{"@type":"FAQPage","@id":"https://vstiago.github.io/campo-br/terra-itr/#faq","mainEntity":[{"@type":"Question","name":"Quando a pequena gleba rural é imune ao ITR?","acceptedAnswer":{"@type":"Answer","text":"Quando o imóvel respeita o limite regional (30, 50 ou 100 ha), é explorado pelo proprietário ou família e o titular não possui outro imóvel rural."}},{"@type":"Question","name":"Como funciona a consolidação do art. 67 do Código Florestal?","acceptedAnswer":{"@type":"Answer","text":"Imóveis com até 4 módulos fiscais em 22/07/2008 podem constituir a Reserva Legal com a vegetação nativa existente naquela data."}}]}]}</script>
 </head>
 <body data-initial-tab="terra-itr" class="is-tool-mode">
   <a class="skip-link" href="#main-content">Ir para o conteúdo principal</a>
@@ -51,7 +67,7 @@
           <img class="brand-mark" src="../icons/icon.svg" alt="" width="44" height="44" />
           <div>
             <div class="brand-title-row">
-              <h1 class="brand-title">campo-br</h1>
+              <span class="brand-title">campo-br</span>
               <span class="brand-tag">v0.7.0</span>
             </div>
             <p class="brand-sub">Ferramentas gratuitas e offline para o produtor rural brasileiro</p>
@@ -94,13 +110,13 @@
     <div id="print-dossier-header" class="print-only"></div>
 
     <section class="hero-card" id="hero-intro">
-      <h2 id="hero-title">Terra, ITR, Módulos Fiscais e Código Florestal</h2>
+      <h1 id="hero-title">Terra, ITR, Módulos Fiscais e Código Florestal</h1>
       <p id="hero-description">Cálculo exato de porte fundiário, VTNt, Grau de Utilização, imposto mínimo de R$ 10,00 e elegibilidade ao art. 67 do Código Florestal (≤ 4 MF).</p>
     </section>
 
     <section id="hub-view" class="hub-view" aria-label="Catálogo de ferramentas rurais"></section>
 
-    <div id="app-panels"></div>
+    <div id="app-panels"><article class="static-route-summary"><h2>Fundiário &amp; Ambiental — Terra, ITR, Módulos Fiscais &amp; Reserva Legal</h2><p>Converta hectares em módulos fiscais nos 5.573 municípios IBGE, verifique imunidade de pequena gleba (30/50/100 ha), Reserva Legal e matriz 6x5 do ITR.</p><ul><li>5.573 Municípios</li><li>Matriz ITR 6x5</li><li>Art. 67 RL</li></ul></article></div>
 
     <div id="print-dossier-footer" class="print-only"></div>
 

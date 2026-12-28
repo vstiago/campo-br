@@ -315,6 +315,7 @@ main {
   margin-bottom: 1.1rem;
 }
 
+.hero-card h1,
 .hero-card h2 {
   margin: 0 0 0.3rem;
   font-family: var(--font-serif);
@@ -326,6 +327,33 @@ main {
   margin: 0;
   color: var(--ink-secondary);
   font-size: 0.94rem;
+}
+
+.static-hub-fallback,
+.static-route-summary {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  padding: 1.05rem 1.2rem;
+  margin-bottom: 1rem;
+  box-shadow: var(--shadow-sheet);
+}
+
+.static-hub-fallback h2,
+.static-route-summary h2 {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-serif);
+  font-size: 1.08rem;
+  color: var(--ink-primary);
+}
+
+.static-hub-fallback ul,
+.static-route-summary ul {
+  margin: 0.5rem 0 0;
+  padding-left: 1.2rem;
+  color: var(--ink-secondary);
+  font-size: 0.92rem;
+  line-height: 1.6;
 }
 
 /* Track Switcher */

@@ -7,25 +7,41 @@
     http-equiv="Content-Security-Policy"
     content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com; base-uri 'self'; form-action 'self'"
   />
-  <meta name="theme-color" content="#8a5a12" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#8a5a12" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1620" />
+  <meta name="color-scheme" content="light dark" />
   <title>Janela de Pulverização 72h (Delta-T / Stull 2011) — campo-br</title>
-  <meta name="description" content="Calcule o Delta-T (temperatura seca menos bulbo úmido, aproximação de Stull 2011) offline ou consulte a previsão horária 72h no centróide municipal IBGE (Open-Meteo) com limiares educativos Embrapa/FAO e alerta de vento/chuva." />
+  <meta name="description" content="Calcule Delta-T (Stull 2011) offline ou consulte previsão 72h no centróide IBGE (Open-Meteo) com limiares educativos Embrapa/FAO e alertas de vento e chuva." />
+  <meta name="robots" content="index,follow,max-image-preview:large" />
   <link rel="canonical" href="https://vstiago.github.io/campo-br/delta-t-clima/" />
+  <link rel="sitemap" type="application/xml" title="Sitemap" href="../sitemap.xml" />
+  <link rel="alternate" type="text/plain" href="../llms.txt" title="LLMs Guide" />
   <link rel="manifest" href="../manifest.webmanifest" />
+  <link rel="icon" href="../favicon.ico" sizes="any" />
   <link rel="icon" type="image/svg+xml" href="../icons/icon.svg" />
   <link rel="icon" type="image/png" sizes="192x192" href="../icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="../icons/icon-192.png" />
   <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="campo-br" />
   <meta property="og:locale" content="pt_BR" />
   <meta property="og:title" content="Janela de Pulverização 72h (Delta-T / Stull 2011) — campo-br" />
-  <meta property="og:description" content="Calcule o Delta-T (temperatura seca menos bulbo úmido, aproximação de Stull 2011) offline ou consulte a previsão horária 72h no centróide municipal IBGE (Open-Meteo) com limiares educativos Embrapa/FAO e alerta de vento/chuva." />
+  <meta property="og:description" content="Calcule Delta-T (Stull 2011) offline ou consulte previsão 72h no centróide IBGE (Open-Meteo) com limiares educativos Embrapa/FAO e alertas de vento e chuva." />
   <meta property="og:url" content="https://vstiago.github.io/campo-br/delta-t-clima/" />
   <meta property="og:image" content="https://vstiago.github.io/campo-br/og/delta-t-clima.png" />
+  <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Janela de Pulverização 72h (Delta-T / Stull 2011) — campo-br" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Janela de Pulverização 72h (Delta-T / Stull 2011) — campo-br" />
+  <meta name="twitter:description" content="Calcule Delta-T (Stull 2011) offline ou consulte previsão 72h no centróide IBGE (Open-Meteo) com limiares educativos Embrapa/FAO e alertas de vento e chuva." />
+  <meta name="twitter:image" content="https://vstiago.github.io/campo-br/og/delta-t-clima.png" />
+  <meta name="twitter:image:alt" content="Janela de Pulverização 72h (Delta-T / Stull 2011) — campo-br" />
   <script src="../vendor/ecobr/theme-init.js"></script>
   <link rel="stylesheet" href="../vendor/ecobr/tokens.css" />
   <link rel="stylesheet" href="../vendor/ecobr/components.css" />
   <link rel="stylesheet" href="../styles.css" />
+  <script id="structured-data" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","@id":"https://vstiago.github.io/campo-br/delta-t-clima/#app","name":"Janela de Pulverização 72h (Delta-T / Stull 2011) — campo-br","url":"https://vstiago.github.io/campo-br/delta-t-clima/","image":"https://vstiago.github.io/campo-br/og/delta-t-clima.png","inLanguage":"pt-BR","description":"Calcule Delta-T (Stull 2011) offline ou consulte previsão 72h no centróide IBGE (Open-Meteo) com limiares educativos Embrapa/FAO e alertas de vento e chuva.","isPartOf":{"@id":"https://vstiago.github.io/campo-br/#website"},"applicationCategory":"BusinessApplication","operatingSystem":"Any","browserRequirements":"Requires JavaScript","softwareVersion":"0.7.0","isAccessibleForFree":true,"license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"BRL"}},{"@type":"BreadcrumbList","@id":"https://vstiago.github.io/campo-br/delta-t-clima/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"campo-br","item":"https://vstiago.github.io/campo-br/"},{"@type":"ListItem","position":2,"name":"Janela de Pulverização 72h (Delta-T)","item":"https://vstiago.github.io/campo-br/delta-t-clima/"}]},{"@type":"FAQPage","@id":"https://vstiago.github.io/campo-br/delta-t-clima/#faq","mainEntity":[{"@type":"Question","name":"A previsão 72h substitui estação meteorológica na lavoura?","acceptedAnswer":{"@type":"Answer","text":"Não. A consulta opcional ao Open-Meteo usa o centróide público municipal do IBGE, que serve apenas para planejamento preliminar. Antes de aplicar, meça temperatura, umidade e vento no local da lavoura."}},{"@type":"Question","name":"O campo-br recomenda defensivos, bicos ou doses?","acceptedAnswer":{"@type":"Answer","text":"Não. Conforme a Lei nº 14.785/2023, toda recomendação e aplicação de defensivos exige Receita Agronômica emitida por engenheiro agrônomo habilitado."}}]}]}</script>
 </head>
 <body data-initial-tab="delta-t-clima" class="is-tool-mode">
   <a class="skip-link" href="#main-content">Ir para o conteúdo principal</a>
@@ -51,7 +67,7 @@
           <img class="brand-mark" src="../icons/icon.svg" alt="" width="44" height="44" />
           <div>
             <div class="brand-title-row">
-              <h1 class="brand-title">campo-br</h1>
+              <span class="brand-title">campo-br</span>
               <span class="brand-tag">v0.7.0</span>
             </div>
             <p class="brand-sub">Ferramentas gratuitas e offline para o produtor rural brasileiro</p>
@@ -94,13 +110,13 @@
     <div id="print-dossier-header" class="print-only"></div>
 
     <section class="hero-card" id="hero-intro">
-      <h2 id="hero-title">Janela Meteorológica de Pulverização 72h: Delta-T (Stull 2011)</h2>
+      <h1 id="hero-title">Janela Meteorológica de Pulverização 72h: Delta-T (Stull 2011)</h1>
       <p id="hero-description">Avalie Delta-T, vento e chuva com faixas educativas Embrapa/FAO 100% offline ou consulte sob demanda a previsão 72h no centróide IBGE — sem GPS privado e sem recomendação de defensivos.</p>
     </section>
 
     <section id="hub-view" class="hub-view" aria-label="Catálogo de ferramentas rurais"></section>
 
-    <div id="app-panels"></div>
+    <div id="app-panels"><article class="static-route-summary"><h2>Manejo &amp; Clima — Janela de Pulverização 72h (Delta-T)</h2><p>Calcule Delta-T (Stull 2011) offline ou consulte previsão 72h no centróide IBGE (Open-Meteo) com limiares educativos Embrapa/FAO e alertas de vento e chuva.</p><ul><li>Delta-T (Stull 2011)</li><li>Previsão 72h IBGE</li><li>Offline-first</li></ul></article></div>
 
     <div id="print-dossier-footer" class="print-only"></div>
 

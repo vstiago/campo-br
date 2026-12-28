@@ -7,25 +7,41 @@
     http-equiv="Content-Security-Policy"
     content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com; base-uri 'self'; form-action 'self'"
   />
-  <meta name="theme-color" content="#8a5a12" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#8a5a12" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1620" />
+  <meta name="color-scheme" content="light dark" />
   <title>Segurado Especial e Aposentadoria por Idade Rural — campo-br</title>
   <meta name="description" content="Verifique enquadramento exato até 4 módulos fiscais, limite de 120 pessoas-dia eventuais e 120 dias urbanos, riscos de descaracterização e aposentadoria rural." />
+  <meta name="robots" content="index,follow,max-image-preview:large" />
   <link rel="canonical" href="https://vstiago.github.io/campo-br/segurado-especial/" />
+  <link rel="sitemap" type="application/xml" title="Sitemap" href="../sitemap.xml" />
+  <link rel="alternate" type="text/plain" href="../llms.txt" title="LLMs Guide" />
   <link rel="manifest" href="../manifest.webmanifest" />
+  <link rel="icon" href="../favicon.ico" sizes="any" />
   <link rel="icon" type="image/svg+xml" href="../icons/icon.svg" />
   <link rel="icon" type="image/png" sizes="192x192" href="../icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="../icons/icon-192.png" />
   <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="campo-br" />
   <meta property="og:locale" content="pt_BR" />
   <meta property="og:title" content="Segurado Especial e Aposentadoria por Idade Rural — campo-br" />
   <meta property="og:description" content="Verifique enquadramento exato até 4 módulos fiscais, limite de 120 pessoas-dia eventuais e 120 dias urbanos, riscos de descaracterização e aposentadoria rural." />
   <meta property="og:url" content="https://vstiago.github.io/campo-br/segurado-especial/" />
   <meta property="og:image" content="https://vstiago.github.io/campo-br/og/segurado-especial.png" />
+  <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Segurado Especial e Aposentadoria por Idade Rural — campo-br" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Segurado Especial e Aposentadoria por Idade Rural — campo-br" />
+  <meta name="twitter:description" content="Verifique enquadramento exato até 4 módulos fiscais, limite de 120 pessoas-dia eventuais e 120 dias urbanos, riscos de descaracterização e aposentadoria rural." />
+  <meta name="twitter:image" content="https://vstiago.github.io/campo-br/og/segurado-especial.png" />
+  <meta name="twitter:image:alt" content="Segurado Especial e Aposentadoria por Idade Rural — campo-br" />
   <script src="../vendor/ecobr/theme-init.js"></script>
   <link rel="stylesheet" href="../vendor/ecobr/tokens.css" />
   <link rel="stylesheet" href="../vendor/ecobr/components.css" />
   <link rel="stylesheet" href="../styles.css" />
+  <script id="structured-data" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","@id":"https://vstiago.github.io/campo-br/segurado-especial/#app","name":"Segurado Especial e Aposentadoria por Idade Rural — campo-br","url":"https://vstiago.github.io/campo-br/segurado-especial/","image":"https://vstiago.github.io/campo-br/og/segurado-especial.png","inLanguage":"pt-BR","description":"Verifique enquadramento exato até 4 módulos fiscais, limite de 120 pessoas-dia eventuais e 120 dias urbanos, riscos de descaracterização e aposentadoria rural.","isPartOf":{"@id":"https://vstiago.github.io/campo-br/#website"},"applicationCategory":"BusinessApplication","operatingSystem":"Any","browserRequirements":"Requires JavaScript","softwareVersion":"0.7.0","isAccessibleForFree":true,"license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"BRL"}},{"@type":"BreadcrumbList","@id":"https://vstiago.github.io/campo-br/segurado-especial/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"campo-br","item":"https://vstiago.github.io/campo-br/"},{"@type":"ListItem","position":2,"name":"Segurado Especial & Aposentadoria Rural","item":"https://vstiago.github.io/campo-br/segurado-especial/"}]},{"@type":"FAQPage","@id":"https://vstiago.github.io/campo-br/segurado-especial/#faq","mainEntity":[{"@type":"Question","name":"Qual é o limite de auxílio eventual e atividade urbana para Segurado Especial?","acceptedAnswer":{"@type":"Answer","text":"Até 120 pessoas-dia por ano civil de auxílio eventual de terceiros e até 120 dias por ano civil de atividade urbana remunerada."}},{"@type":"Question","name":"O simulador avalia aposentadoria híbrida ou regras gerais do INSS?","acceptedAnswer":{"@type":"Answer","text":"Não. Ele avalia apenas as regras específicas do Segurado Especial rural; para simulações gerais do INSS, acesse o direitos-br."}}]}]}</script>
 </head>
 <body data-initial-tab="segurado-especial" class="is-tool-mode">
   <a class="skip-link" href="#main-content">Ir para o conteúdo principal</a>
@@ -51,7 +67,7 @@
           <img class="brand-mark" src="../icons/icon.svg" alt="" width="44" height="44" />
           <div>
             <div class="brand-title-row">
-              <h1 class="brand-title">campo-br</h1>
+              <span class="brand-title">campo-br</span>
               <span class="brand-tag">v0.7.0</span>
             </div>
             <p class="brand-sub">Ferramentas gratuitas e offline para o produtor rural brasileiro</p>
@@ -94,13 +110,13 @@
     <div id="print-dossier-header" class="print-only"></div>
 
     <section class="hero-card" id="hero-intro">
-      <h2 id="hero-title">Segurado Especial e aposentadoria por idade rural</h2>
+      <h1 id="hero-title">Segurado Especial e aposentadoria por idade rural</h1>
       <p id="hero-description">Conferência exata sem arredondamento do limite de 4 módulos fiscais nos 5.573 municípios IBGE, requisitos 60H/55M + 15 anos e lista educativa de provas.</p>
     </section>
 
     <section id="hub-view" class="hub-view" aria-label="Catálogo de ferramentas rurais"></section>
 
-    <div id="app-panels"></div>
+    <div id="app-panels"><article class="static-route-summary"><h2>Previdência Rural — Segurado Especial &amp; Aposentadoria Rural</h2><p>Verifique enquadramento exato até 4 módulos fiscais, limite de 120 pessoas-dia eventuais e 120 dias urbanos, riscos de descaracterização e aposentadoria rural.</p><ul><li>Limite Exato 4 MF</li><li>60H / 55M · 15 Anos</li><li>120 Dias / Ano</li></ul></article></div>
 
     <div id="print-dossier-footer" class="print-only"></div>
 
