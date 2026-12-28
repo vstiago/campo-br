@@ -292,7 +292,7 @@ const UF_PATTERN =
 const YEAR_OR_SAFRA_RE = /^(?:19|20)\d{2}(?:\/(?:19|20)?\d{2})?$/;
 const WORD_PLUS_YEAR_RE = /^[A-Za-z]+(?:19|20)\d{2,}$/;
 
-const FORMATTED_CAR_RE = new RegExp(
+export const FORMATTED_CAR_RE = new RegExp(
   `\\b${UF_PATTERN}-\\d{7}-(?:[0-9A-Fa-f]{32}|(?:[0-9A-Fa-f]{4}[\\s.-]){7}[0-9A-Fa-f]{4})\\b`,
   "i",
 );
@@ -308,7 +308,7 @@ const LABELED_NIRF_CIB_RE =
   /\b(?:NIRF|CIB)\s*(?<marker>n[°º.]?\s*|[:#-]\s*)?(?<token>(?=[0-9A-Za-z./-]*\d)[0-9A-Za-z][0-9A-Za-z./-]{3,14})\b/gi;
 const LABELED_CAF_DAP_RE =
   /\b(?:CAF|DAP|UFPA)\s*(?<marker>n[°º.]?\s*|[:#/-]\s*)?(?<token>(?=[A-Z0-9./-]*\d)[A-Z0-9][A-Z0-9./-]{3,28})\b/gi;
-const STANDALONE_DAP_RE = /\b(?:SDW|DFA|DFV|MDA)\d{8,14}[A-Z0-9-]{0,6}\b/i;
+export const STANDALONE_DAP_RE = /\b(?:SDW|DFA|DFV|MDA)\d{8,14}[A-Z0-9-]{0,6}\b/i;
 const LABELED_MATRICULA_RE =
   /\bmatr[ií]cula\s*(?:do\s+im[oó]vel\s*)?(?<marker>n[°º.]?\s*|[:#-]\s*)?(?<token>(?=[\d.-]*\d)\d[\d.-]{1,12})\b/gi;
 const SPACED_NFE_KEY_RE = /(?<!\d)(?:\d{4}[\s.-]){10}\d{4}(?!\d)/;

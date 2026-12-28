@@ -4,7 +4,6 @@
  */
 
 import {
-  bindHubSearchShortcuts,
   createCommandPalette,
   renderEcoMicroBar,
 } from "../vendor/ecobr/eco-shell.js";
@@ -55,6 +54,7 @@ import {
   rat,
 } from "./money.js";
 import { enhancePanelWithReactiveShell } from "./panel-enhancer.js";
+import { bindCampoKeyboardShortcuts, closeCampoPopovers } from "./reactive-shell.js";
 import {
   classifyUiError,
   createKpiElement,
@@ -187,7 +187,7 @@ const appState = {
   selectedMuni: null,
   version: "2027-01",
   pendingShareState: null,
-  hubSearchBinding: null,
+  keyboardShortcutsCleanup: null,
   sessionStore: createCampoSessionStore(),
   hubFilters: {
     query: "",
@@ -268,6 +268,9 @@ function wrapReactivePanel({
   resultTitle,
   badgeText,
   badgeClass,
+  category = "",
+  subtitle = "",
+  enableShareCard = undefined,
   form,
   resultBox,
   mode = "hybrid",
@@ -279,6 +282,9 @@ function wrapReactivePanel({
   onTriggerCompute,
   onAfterHydrate = null,
 }) {
+  const toolMeta = HUB_TOOLS.find((t) => t.slug === slug);
+  const catMeta = toolMeta ? HUB_CATEGORIES.find((c) => c.id === toolMeta.category) : null;
+  const resolvedCategory = category || catMeta?.title || "Simulador Rural Offline";
   return enhancePanelWithReactiveShell({
     doc: document,
     slug,
@@ -286,6 +292,9 @@ function wrapReactivePanel({
     resultTitle,
     badgeText,
     badgeClass,
+    category: resolvedCategory,
+    subtitle,
+    enableShareCard,
     form,
     resultBox,
     mode,
@@ -424,15 +433,24 @@ function makeMuniPicker(idPrefix, initialMuni, onSelect) {
     id: `${idPrefix}-code-muni`,
     value: initialMuni ? String(initialMuni.code_muni) : "",
   });
+  const listId = `${idPrefix}-muni-suggestions`;
   const searchInput = el("input", {
     type: "text",
     id: `${idPrefix}-muni-search`,
+    role: "combobox",
+    "aria-autocomplete": "list",
+    "aria-expanded": "false",
+    "aria-controls": listId,
     "data-reactive-ignore": "1",
     placeholder: "Digite o município ou IBGE (ex.: Sorriso)",
     autocomplete: "off",
     value: initialMuni ? `${initialMuni.name}/${initialMuni.uf} (${initialMuni.code_muni})` : "",
   });
-  const list = el("ul", { className: "muni-suggestions is-hidden", role: "listbox" });
+  const list = el("ul", { id: listId, className: "muni-suggestions is-hidden", role: "listbox" });
+  const setExpanded = (expanded) => {
+    list.classList.toggle("is-hidden", !expanded);
+    searchInput.setAttribute("aria-expanded", expanded ? "true" : "false");
+  };
   const metaHint = el("span", {
     className: "field-hint",
     text: initialMuni
@@ -445,14 +463,14 @@ function makeMuniPicker(idPrefix, initialMuni, onSelect) {
     const piiHit = detectRuralPiiInString(val);
     if (piiHit) {
       metaHint.textContent = piiHit;
-      list.classList.add("is-hidden");
+      setExpanded(false);
       return;
     }
     if (!appState.munis) return;
     const matches = searchMunicipiosInMemory(appState.munis.all, val, 10);
     clear(list);
     if (matches.length === 0) {
-      list.classList.add("is-hidden");
+      setExpanded(false);
       return;
     }
     for (const m of matches) {
@@ -464,28 +482,34 @@ function makeMuniPicker(idPrefix, initialMuni, onSelect) {
             hiddenInput.value = String(m.code_muni);
             searchInput.value = `${m.name}/${m.uf} (${m.code_muni})`;
             metaHint.textContent = `MF: ${m.mf_ha} ha · Bioma: ${m.bioma}${m.sudene ? " · SUDENE" : ""}`;
-            list.classList.add("is-hidden");
+            setExpanded(false);
             appState.selectedMuni = m;
             if (appState.sessionStore && m?.code_muni) {
-        appState.sessionStore.setMany({
-          municipio_ibge: String(m.code_muni),
-          uf: String(m.uf || ""),
-        });
-      }
-      if (onSelect) onSelect(m);
+              appState.sessionStore.setMany({
+                municipio_ibge: String(m.code_muni),
+                uf: String(m.uf || ""),
+              });
+            }
+            if (onSelect) onSelect(m);
           },
         },
         `${m.name}/${m.uf} — IBGE ${m.code_muni} (MF ${m.mf_ha} ha)`,
       );
       list.appendChild(el("li", { role: "option" }, btn));
     }
-    list.classList.remove("is-hidden");
+    setExpanded(true);
   }
 
   searchInput.addEventListener("input", updateSuggestions);
-  searchInput.addEventListener("focus", updateSuggestions);
+  searchInput.addEventListener("focus", () => {
+    if (searchInput.dataset.suppressFocusOpen === "1") {
+      delete searchInput.dataset.suppressFocusOpen;
+      return;
+    }
+    updateSuggestions();
+  });
   searchInput.addEventListener("blur", () => {
-    setTimeout(() => list.classList.add("is-hidden"), 180);
+    setTimeout(() => setExpanded(false), 180);
   });
 
   return el("div", { className: "field muni-picker" }, [
@@ -859,6 +883,8 @@ function buildPanelRaioX() {
   const enhanced = wrapReactivePanel({
     slug: "raio-x",
     title: "Raio-X do Produtor em 60s",
+    subtitle: "Diagnóstico integrado de porte, FUNRURAL, Reforma 2027 e Plano Safra",
+    enableShareCard: true,
     resultTitle: "Diagnóstico em tempo real",
     badgeText: "Atualiza ao digitar",
     form,
@@ -1138,6 +1164,8 @@ function buildPanelFunrural() {
   return wrapReactivePanel({
     slug: "funrural",
     title: "FUNRURAL 2027 (Comercialização × Folha)",
+    subtitle: "Comparativo comercialização × folha com SENAR mantido (LC nº 239/2026 prov., mar–dez/2027)",
+    enableShareCard: true,
     resultTitle: "Comparativo ao vivo",
     badgeText: "Prazo 19/02/2027",
     badgeClass: "badge badge-warn",
@@ -3666,6 +3694,8 @@ function buildPanelPfVsPjRural() {
   return wrapReactivePanel({
     slug: "pf-vs-pj-rural",
     title: "Comparador PF vs. PJ Rural 2027",
+    subtitle: "PF Rural × Lucro Presumido × Lucro Real com pró-labore e IBS/CBS",
+    enableShareCard: true,
     resultTitle: "Ranking dos 3 regimes",
     badgeText: "LC 224 · CBS/IBS",
     form,
@@ -4183,6 +4213,8 @@ function buildPanelRomaneioGraos() {
   return wrapReactivePanel({
     slug: "romaneio-graos",
     title: "Romaneio & Desconto de Grãos",
+    subtitle: "Descontos em cascata (IN MAPA) e quebra técnica direto da balança",
+    enableShareCard: true,
     resultTitle: "Peso líquido e descontos",
     badgeText: "Offline · Balança",
     debounceMs: 250,
@@ -5815,6 +5847,7 @@ function renderHubView() {
     className: "hub-search-input",
     placeholder: "Buscar calculadora ou assunto (ex.: FUNRURAL, ZARC, balança, calagem, INSS)...",
     "aria-label": "Buscar calculadora rural",
+    "aria-keyshortcuts": "/",
     value: appState.hubFilters.query,
   });
 
@@ -6021,10 +6054,14 @@ function renderHubView() {
   hubHost.appendChild(resultsHost);
 
   renderHubResults();
-  if (appState.hubSearchBinding && typeof appState.hubSearchBinding.destroy === "function") {
-    appState.hubSearchBinding.destroy();
-  }
-  appState.hubSearchBinding = bindHubSearchShortcuts(searchInput, { doc: document });
+  searchInput.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && searchInput.value.length > 0) {
+      ev.preventDefault();
+      searchInput.value = "";
+      appState.hubFilters.query = "";
+      renderHubResults();
+    }
+  });
 }
 
 function buildToolPanelBySlug(slug) {
@@ -6118,6 +6155,11 @@ function switchTab(tabId, { mode = "", updateUrl = true } = {}) {
   const quickSelect = document.getElementById("quick-tool-select");
 
   document.body.classList.toggle("is-tool-mode", resolvedSlug !== "hub");
+  const cmdTriggerBtn = document.getElementById("btn-cmd-palette");
+  cmdTriggerBtn?.setAttribute(
+    "aria-keyshortcuts",
+    resolvedSlug === "hub" ? "Control+K Meta+K" : "Control+K Meta+K /",
+  );
 
   if (resolvedSlug === "hub") {
     if (activeBar) activeBar.classList.add("is-hidden");
@@ -6275,7 +6317,11 @@ async function setupEcoShell() {
   }
 
   const cmdTrigger = document.getElementById("btn-cmd-palette");
-  createCommandPalette({
+  cmdTrigger?.setAttribute(
+    "aria-keyshortcuts",
+    appState.activeTab === "hub" ? "Control+K Meta+K" : "Control+K Meta+K /",
+  );
+  const paletteCtrl = createCommandPalette({
     items: buildCommandPaletteItems(HUB_TOOLS, HUB_CATEGORIES),
     onSelect: (item) => {
       if (item?.id) switchTab(item.id);
@@ -6285,6 +6331,28 @@ async function setupEcoShell() {
     shortcut: true,
     doc: document,
     win: window,
+  });
+
+  if (typeof appState.keyboardShortcutsCleanup === "function") {
+    appState.keyboardShortcutsCleanup();
+  }
+  appState.keyboardShortcutsCleanup = bindCampoKeyboardShortcuts({
+    doc: document,
+    win: window,
+    getActiveTab: () => appState.activeTab,
+    focusHubSearch: () => {
+      const input =
+        document.getElementById("hub-search-input") || document.getElementById("hub-search");
+      input?.focus?.();
+    },
+    openCommandPalette: () => {
+      if (typeof paletteCtrl?.open === "function") {
+        paletteCtrl.open();
+      } else {
+        cmdTrigger?.click?.();
+      }
+    },
+    closePopovers: () => closeCampoPopovers(document),
   });
 }
 
