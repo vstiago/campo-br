@@ -1,6 +1,6 @@
 importScripts("./vendor/ecobr/sw-runtime.js");
 
-const CACHE_NAME = "campo-br-v0.7.0-2";
+const CACHE_NAME = "campo-br-v0.7.0-3";
 const ZARC_CACHE_NAME = "campo-br-zarc-runtime";
 const PNCP_CACHE_NAME = "campo-br-pncp-runtime";
 const VTN_CACHE_NAME = "campo-br-vtn-runtime";
@@ -26,6 +26,7 @@ const PRECACHE_URLS = [
   "./index.html",
   "./styles.css",
   "./manifest.webmanifest",
+  "./favicon.ico",
   "./icons/icon.svg",
   "./icons/icon-192.png",
   "./icons/icon-512.png",

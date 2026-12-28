@@ -7,25 +7,41 @@
     http-equiv="Content-Security-Policy"
     content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com; base-uri 'self'; form-action 'self'"
   />
-  <meta name="theme-color" content="#8a5a12" />
-  <title>Calculadora de Calagem de Solo (V% IAC e Al³⁺ / Ca+Mg) — campo-br</title>
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#8a5a12" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1620" />
+  <meta name="color-scheme" content="light dark" />
+  <title>Calagem de Solo (V% IAC e Al³⁺ / Ca+Mg) — campo-br</title>
   <meta name="description" content="Calcule a necessidade de calcário em t/ha e total no talhão pelo método de saturação por bases (Boletim Técnico 100 IAC) ou Al³⁺ / Ca+Mg (5ª Aproximação)." />
+  <meta name="robots" content="index,follow,max-image-preview:large" />
   <link rel="canonical" href="https://vstiago.github.io/campo-br/calagem/" />
+  <link rel="sitemap" type="application/xml" title="Sitemap" href="../sitemap.xml" />
+  <link rel="alternate" type="text/plain" href="../llms.txt" title="LLMs Guide" />
   <link rel="manifest" href="../manifest.webmanifest" />
+  <link rel="icon" href="../favicon.ico" sizes="any" />
   <link rel="icon" type="image/svg+xml" href="../icons/icon.svg" />
   <link rel="icon" type="image/png" sizes="192x192" href="../icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="../icons/icon-192.png" />
   <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="campo-br" />
   <meta property="og:locale" content="pt_BR" />
-  <meta property="og:title" content="Calculadora de Calagem de Solo (V% IAC e Al³⁺ / Ca+Mg) — campo-br" />
+  <meta property="og:title" content="Calagem de Solo (V% IAC e Al³⁺ / Ca+Mg) — campo-br" />
   <meta property="og:description" content="Calcule a necessidade de calcário em t/ha e total no talhão pelo método de saturação por bases (Boletim Técnico 100 IAC) ou Al³⁺ / Ca+Mg (5ª Aproximação)." />
   <meta property="og:url" content="https://vstiago.github.io/campo-br/calagem/" />
   <meta property="og:image" content="https://vstiago.github.io/campo-br/og/calagem.png" />
+  <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Calagem de Solo (V% IAC e Al³⁺ / Ca+Mg) — campo-br" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Calagem de Solo (V% IAC e Al³⁺ / Ca+Mg) — campo-br" />
+  <meta name="twitter:description" content="Calcule a necessidade de calcário em t/ha e total no talhão pelo método de saturação por bases (Boletim Técnico 100 IAC) ou Al³⁺ / Ca+Mg (5ª Aproximação)." />
+  <meta name="twitter:image" content="https://vstiago.github.io/campo-br/og/calagem.png" />
+  <meta name="twitter:image:alt" content="Calagem de Solo (V% IAC e Al³⁺ / Ca+Mg) — campo-br" />
   <script src="../vendor/ecobr/theme-init.js"></script>
   <link rel="stylesheet" href="../vendor/ecobr/tokens.css" />
   <link rel="stylesheet" href="../vendor/ecobr/components.css" />
   <link rel="stylesheet" href="../styles.css" />
+  <script id="structured-data" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","@id":"https://vstiago.github.io/campo-br/calagem/#app","name":"Calagem de Solo (V% IAC e Al³⁺ / Ca+Mg) — campo-br","url":"https://vstiago.github.io/campo-br/calagem/","image":"https://vstiago.github.io/campo-br/og/calagem.png","inLanguage":"pt-BR","description":"Calcule a necessidade de calcário em t/ha e total no talhão pelo método de saturação por bases (Boletim Técnico 100 IAC) ou Al³⁺ / Ca+Mg (5ª Aproximação).","isPartOf":{"@id":"https://vstiago.github.io/campo-br/#website"},"applicationCategory":"BusinessApplication","operatingSystem":"Any","browserRequirements":"Requires JavaScript","softwareVersion":"0.7.0","isAccessibleForFree":true,"license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"BRL"}},{"@type":"BreadcrumbList","@id":"https://vstiago.github.io/campo-br/calagem/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"campo-br","item":"https://vstiago.github.io/campo-br/"},{"@type":"ListItem","position":2,"name":"Calagem de Solo (IAC & 5ª Aproximação)","item":"https://vstiago.github.io/campo-br/calagem/"}]},{"@type":"FAQPage","@id":"https://vstiago.github.io/campo-br/calagem/#faq","mainEntity":[{"@type":"Question","name":"A calculadora substitui a análise laboratorial de solo?","acceptedAnswer":{"@type":"Answer","text":"Não. Os valores de V1, CTC, Al³⁺ e Ca+Mg devem vir de análise laboratorial atualizada e interpretação de engenheiro agrônomo."}},{"@type":"Question","name":"Qual a diferença entre os métodos IAC e 5ª Aproximação?","acceptedAnswer":{"@type":"Answer","text":"O método IAC usa elevação da saturação por bases (V1 para V2) sobre a CTC; a 5ª Aproximação estima a neutralização de Al³⁺ e elevação de Ca²⁺+Mg²⁺."}}]}]}</script>
 </head>
 <body data-initial-tab="calagem" class="is-tool-mode">
   <a class="skip-link" href="#main-content">Ir para o conteúdo principal</a>
@@ -51,7 +67,7 @@
           <img class="brand-mark" src="../icons/icon.svg" alt="" width="44" height="44" />
           <div>
             <div class="brand-title-row">
-              <h1 class="brand-title">campo-br</h1>
+              <span class="brand-title">campo-br</span>
               <span class="brand-tag">v0.7.0</span>
             </div>
             <p class="brand-sub">Ferramentas gratuitas e offline para o produtor rural brasileiro</p>
@@ -94,13 +110,13 @@
     <div id="print-dossier-header" class="print-only"></div>
 
     <section class="hero-card" id="hero-intro">
-      <h2 id="hero-title">Calagem de Solo — Saturação por Bases &amp; 5ª Aproximação</h2>
+      <h1 id="hero-title">Calagem de Solo — Saturação por Bases &amp; 5ª Aproximação</h1>
       <p id="hero-description">Cálculo exato com PRNT, V1 → V2, CTC em cmolc/dm³ ou Al³⁺ / Ca+Mg direto no aparelho, 100% offline e sem cadastro.</p>
     </section>
 
     <section id="hub-view" class="hub-view" aria-label="Catálogo de ferramentas rurais"></section>
 
-    <div id="app-panels"></div>
+    <div id="app-panels"><article class="static-route-summary"><h2>Manejo &amp; Campo — Calagem de Solo (IAC &amp; 5ª Aproximação)</h2><p>Calcule a necessidade de calcário em t/ha e total no talhão pelo método de saturação por bases (Boletim Técnico 100 IAC) ou Al³⁺ / Ca+Mg (5ª Aproximação).</p><ul><li>Boletim 100 IAC</li><li>5ª Aproximação</li><li>PRNT &amp; Total (t)</li></ul></article></div>
 
     <div id="print-dossier-footer" class="print-only"></div>
 

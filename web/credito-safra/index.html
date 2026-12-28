@@ -7,25 +7,41 @@
     http-equiv="Content-Security-Policy"
     content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com; base-uri 'self'; form-action 'self'"
   />
-  <meta name="theme-color" content="#8a5a12" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#8a5a12" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1620" />
+  <meta name="color-scheme" content="light dark" />
   <title>Plano Safra 2026/27, SAC/Price e PROAGRO — campo-br</title>
   <meta name="description" content="Enquadramento PRONAF/PRONAMP/Empresarial, descontos sustentáveis, simulador SAC e Price com carência, histórico SISSER/PSR e checklist PROAGRO." />
+  <meta name="robots" content="index,follow,max-image-preview:large" />
   <link rel="canonical" href="https://vstiago.github.io/campo-br/credito-safra/" />
+  <link rel="sitemap" type="application/xml" title="Sitemap" href="../sitemap.xml" />
+  <link rel="alternate" type="text/plain" href="../llms.txt" title="LLMs Guide" />
   <link rel="manifest" href="../manifest.webmanifest" />
+  <link rel="icon" href="../favicon.ico" sizes="any" />
   <link rel="icon" type="image/svg+xml" href="../icons/icon.svg" />
   <link rel="icon" type="image/png" sizes="192x192" href="../icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="../icons/icon-192.png" />
   <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="campo-br" />
   <meta property="og:locale" content="pt_BR" />
   <meta property="og:title" content="Plano Safra 2026/27, SAC/Price e PROAGRO — campo-br" />
   <meta property="og:description" content="Enquadramento PRONAF/PRONAMP/Empresarial, descontos sustentáveis, simulador SAC e Price com carência, histórico SISSER/PSR e checklist PROAGRO." />
   <meta property="og:url" content="https://vstiago.github.io/campo-br/credito-safra/" />
   <meta property="og:image" content="https://vstiago.github.io/campo-br/og/credito-safra.png" />
+  <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Plano Safra 2026/27, SAC/Price e PROAGRO — campo-br" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Plano Safra 2026/27, SAC/Price e PROAGRO — campo-br" />
+  <meta name="twitter:description" content="Enquadramento PRONAF/PRONAMP/Empresarial, descontos sustentáveis, simulador SAC e Price com carência, histórico SISSER/PSR e checklist PROAGRO." />
+  <meta name="twitter:image" content="https://vstiago.github.io/campo-br/og/credito-safra.png" />
+  <meta name="twitter:image:alt" content="Plano Safra 2026/27, SAC/Price e PROAGRO — campo-br" />
   <script src="../vendor/ecobr/theme-init.js"></script>
   <link rel="stylesheet" href="../vendor/ecobr/tokens.css" />
   <link rel="stylesheet" href="../vendor/ecobr/components.css" />
   <link rel="stylesheet" href="../styles.css" />
+  <script id="structured-data" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","@id":"https://vstiago.github.io/campo-br/credito-safra/#app","name":"Plano Safra 2026/27, SAC/Price e PROAGRO — campo-br","url":"https://vstiago.github.io/campo-br/credito-safra/","image":"https://vstiago.github.io/campo-br/og/credito-safra.png","inLanguage":"pt-BR","description":"Enquadramento PRONAF/PRONAMP/Empresarial, descontos sustentáveis, simulador SAC e Price com carência, histórico SISSER/PSR e checklist PROAGRO.","isPartOf":{"@id":"https://vstiago.github.io/campo-br/#website"},"applicationCategory":"BusinessApplication","operatingSystem":"Any","browserRequirements":"Requires JavaScript","softwareVersion":"0.7.0","isAccessibleForFree":true,"license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"BRL"}},{"@type":"BreadcrumbList","@id":"https://vstiago.github.io/campo-br/credito-safra/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"campo-br","item":"https://vstiago.github.io/campo-br/"},{"@type":"ListItem","position":2,"name":"Plano Safra 2026/27 & PROAGRO","item":"https://vstiago.github.io/campo-br/credito-safra/"}]},{"@type":"FAQPage","@id":"https://vstiago.github.io/campo-br/credito-safra/#faq","mainEntity":[{"@type":"Question","name":"Qual a diferença entre pagar ou capitalizar juros na carência?","acceptedAnswer":{"@type":"Answer","text":"Ao pagar juros na carência, o saldo devedor permanece constante até o início da amortização. Ao capitalizar, os juros são incorporados ao saldo devedor."}},{"@type":"Question","name":"O CAR validado reduz a taxa de juros do Plano Safra?","acceptedAnswer":{"@type":"Answer","text":"Sim, linhas elegíveis preveem redutor adicional de 0,5 ponto percentual para imóveis com CAR analisado e práticas sustentáveis comprovadas."}}]}]}</script>
 </head>
 <body data-initial-tab="credito-safra" class="is-tool-mode">
   <a class="skip-link" href="#main-content">Ir para o conteúdo principal</a>
@@ -51,7 +67,7 @@
           <img class="brand-mark" src="../icons/icon.svg" alt="" width="44" height="44" />
           <div>
             <div class="brand-title-row">
-              <h1 class="brand-title">campo-br</h1>
+              <span class="brand-title">campo-br</span>
               <span class="brand-tag">v0.7.0</span>
             </div>
             <p class="brand-sub">Ferramentas gratuitas e offline para o produtor rural brasileiro</p>
@@ -94,13 +110,13 @@
     <div id="print-dossier-header" class="print-only"></div>
 
     <section class="hero-card" id="hero-intro">
-      <h2 id="hero-title">Plano Safra 2026/2027, SAC/Price e PROAGRO</h2>
+      <h1 id="hero-title">Plano Safra 2026/2027, SAC/Price e PROAGRO</h1>
       <p id="hero-description">Simulação exata com juros compostos equivalentes em BigInt, carência (pagar ou capitalizar), descontos de CAR validado e práticas sustentáveis.</p>
     </section>
 
     <section id="hub-view" class="hub-view" aria-label="Catálogo de ferramentas rurais"></section>
 
-    <div id="app-panels"></div>
+    <div id="app-panels"><article class="static-route-summary"><h2>Crédito &amp; Seguro — Plano Safra 2026/27 &amp; PROAGRO</h2><p>Enquadramento PRONAF/PRONAMP/Empresarial, descontos sustentáveis, simulador SAC e Price com carência, histórico SISSER/PSR e checklist PROAGRO.</p><ul><li>PRONAF / PRONAMP</li><li>SAC &amp; Price Exato</li><li>PROAGRO &amp; SISSER</li></ul></article></div>
 
     <div id="print-dossier-footer" class="print-only"></div>
 

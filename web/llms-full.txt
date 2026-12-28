@@ -14,25 +14,25 @@ Licença: MIT
 - [Plano Safra 2026/27 & PROAGRO](https://vstiago.github.io/campo-br/credito-safra/): Enquadramento PRONAF/PRONAMP/Empresarial, descontos sustentáveis, simulador SAC e Price com carência, histórico SISSER/PSR e checklist PROAGRO.
 - [Garantia-Safra (Gatilho 40%)](https://vstiago.github.io/campo-br/garantia-safra/): Verifique elegibilidade no Semiárido/SUDENE e Amazonas (AM), área plantada (0,6 a 5,0 ha), teto de 1,5 salário mínimo sem aposentadoria rural e gatilho de 40%.
 - [Terra, ITR, Módulos Fiscais & Reserva Legal](https://vstiago.github.io/campo-br/terra-itr/): Converta hectares em módulos fiscais nos 5.573 municípios IBGE, verifique imunidade de pequena gleba (30/50/100 ha), Reserva Legal e matriz 6x5 do ITR.
-- [IRPF Rural (Real x 20%) & LCDPR](https://vstiago.github.io/campo-br/irpf-lcdpr/): Compare Resultado Real (sem trava de 30% no prejuízo) e Arbitramento de 20%, simule a redução anual da Lei nº 15.270/2025 e verifique o limite de R$ 4,8M do LCDPR.
+- [IRPF Rural (Real x 20%) & LCDPR](https://vstiago.github.io/campo-br/irpf-lcdpr/): Compare Resultado Real (sem trava de 30% no prejuízo) e Arbitramento de 20%, simule a redução da Lei nº 15.270/2025 e cheque o limite de R$ 4,8M do LCDPR.
 - [Calendário Rural Offline (.ics)](https://vstiago.github.io/campo-br/calendario-campo/): Gere offline seu arquivo .ics compatível com Google/Apple/Outlook contendo FUNRURAL, CBS/CNPJ técnico (provisório), IRPF/LCDPR, Plano Safra, DITR e eSocial.
 - [Segurado Especial & Aposentadoria Rural](https://vstiago.github.io/campo-br/segurado-especial/): Verifique enquadramento exato até 4 módulos fiscais, limite de 120 pessoas-dia eventuais e 120 dias urbanos, riscos de descaracterização e aposentadoria rural.
 - [Trabalho Rural (Noturno & Safra)](https://vstiago.github.io/campo-br/trabalho-rural/): Calcule adicional noturno rural de 25% (hora cheia 60 min), tetos de moradia (20%) e alimentação (25%) sobre o salário mínimo e verbas de contrato de safra.
 - [Compras Públicas (PNAE 45% & PAA)](https://vstiago.github.io/campo-br/compras-publicas/): Simule a nova cota mínima de 45% do PNAE, tetos por CAF e entidade executora, acréscimo de até 30% para orgânicos, referência PAA CDS e editais abertos no PNCP.
 - [PGPAF & PGPM (Desconto Pronaf e Preço Mínimo)](https://vstiago.github.io/campo-br/pgpm-pgpaf/): Simule o desconto PGPAF no Pronaf (tetos R$ 5.000,00 custeio e R$ 2.000,00 investimento, cesta de 4 produtos) e compare seu preço com o mínimo oficial da PGPM.
-- [Contratos Agrários (Arrendamento vs. Parceria)](https://vstiago.github.io/campo-br/contratos-agrarios/): Valide os tetos legais da parceria (20% a 75%) e do arrendamento (15%/30%), prazos mínimos (3/5/7 anos), notificação de 6 meses (.ics), risco de falsa parceria e comparativo IRPF anual.
-- [PF vs. PJ Rural 2027](https://vstiago.github.io/campo-br/pf-vs-pj-rural/): Compare a carga tributária total anual entre PF Rural (IRPF, FUNRURAL e IBS/CBS), PJ Lucro Presumido (LC nº 224/2025 acima de R$ 5M) e PJ Lucro Real, incluindo pró-labore/INSS e dividendos da Lei nº 15.270/2025.
-- [Renegociação Rural (MCR 2-6-4)](https://vstiago.github.io/campo-br/renegociacao-credito/): Validador dos requisitos do MCR 2-6-4 e Súmula 298 do STJ com cruzamento offline S2iD/DOU, simulador SAC/Price de cronograma alongado, comparativo com encargos de inadimplência e checklist documental pré-vencimento.
-- [Conferência de Romaneio & Desconto de Grãos](https://vstiago.github.io/campo-br/romaneio-graos/): Confira na fila da balança os descontos de umidade, impureza, avariados e quebra técnica mensal em soja, milho, arroz, feijão e trigo, comparando cascata vs. soma linear e o peso líquido em kg, sacas de 60 kg e R$.
-- [Lotação de Pastagem (UA/ha) & ITR](https://vstiago.github.io/campo-br/pecuaria/): Calcule lotação em UA/ha (Embrapa, 450 kg PV) vs. cabeças ajustadas do ITR (IN SRF nº 256/2002), verifique dispensa regional (1.000/500/200 ha) e impacto no Grau de Utilização (GU) e alíquota do ITR.
+- [Contratos Agrários (Arrendamento vs. Parceria)](https://vstiago.github.io/campo-br/contratos-agrarios/): Valide tetos da parceria (20% a 75%) e arrendamento (15%/30%), prazos mínimos (3/5/7 anos), aviso de 6 meses (.ics), falsa parceria e IRPF rural anual.
+- [PF vs. PJ Rural 2027](https://vstiago.github.io/campo-br/pf-vs-pj-rural/): Compare carga tributária anual entre PF Rural (IRPF, FUNRURAL, IBS/CBS), PJ Lucro Presumido (LC 224/2025 > R$ 5M) e Lucro Real, com pró-labore e dividendos.
+- [Renegociação Rural (MCR 2-6-4)](https://vstiago.github.io/campo-br/renegociacao-credito/): Valide requisitos do MCR 2-6-4 e Súmula 298 STJ com histórico offline S2iD/DOU, simule cronograma SAC/Price alongado e confira o checklist pré-vencimento.
+- [Conferência de Romaneio & Desconto de Grãos](https://vstiago.github.io/campo-br/romaneio-graos/): Confira na balança descontos de umidade, impureza, avariados e quebra técnica em soja, milho, arroz, feijão e trigo, comparando cascata vs. soma linear.
+- [Lotação de Pastagem (UA/ha) & ITR](https://vstiago.github.io/campo-br/pecuaria/): Calcule lotação em UA/ha (Embrapa, 450 kg) vs. cabeças ajustadas do ITR (IN SRF 256/2002), dispensa regional (1.000/500/200 ha) e impacto no GU e alíquota.
 - [Boi Gordo — Arrobas & Margem](https://vstiago.github.io/campo-br/boi-gordo/): Calcule arrobas líquidas por cabeça e por lote (1 @ = 15 kg de carcaça), quebra de transporte, receita bruta, margem do lote e produtividade por hectare.
 - [Pecuária Leiteira — Margem & Equilíbrio](https://vstiago.github.io/campo-br/pecuaria-leite/): Simule produção mensal (base 30 dias), receita bruta, margem por litro, resultado líquido mensal e volume mínimo diário (L/dia) para cobrir custos fixos.
 - [Calagem de Solo (IAC & 5ª Aproximação)](https://vstiago.github.io/campo-br/calagem/): Calcule a necessidade de calcário em t/ha e total no talhão pelo método de saturação por bases (Boletim Técnico 100 IAC) ou Al³⁺ / Ca+Mg (5ª Aproximação).
-- [Taxa de Semeadura & População](https://vstiago.github.io/campo-br/semeadura/): Calcule valor cultural (VC%), sementes brutas e viáveis por metro linear, população esperada por hectare e total de sementes em kg/ha pela massa de mil sementes.
+- [Taxa de Semeadura & População](https://vstiago.github.io/campo-br/semeadura/): Calcule valor cultural (VC%), sementes brutas e viáveis por metro linear, população por hectare e gasto em kg/ha pela massa de mil sementes (PMS).
 - [Calibração Hidráulica de Pulverizador](https://vstiago.github.io/campo-br/calibracao-pulverizador/): Calcule volume de calda (L/ha), autonomia do tanque e número de viagens de forma estritamente física/hidráulica, conforme a Lei nº 14.785/2023.
 - [Medidas Agrárias Regionais](https://vstiago.github.io/campo-br/medidas-agrarias/): Converta hectares, alqueire paulista, mineiro/goiano, baiano, do norte, tarefas (BA/SE/CE), quadra gaúcha, arrobas e sacas de 60 kg com precisão exata.
-- [Energia Elétrica Rural & Irrigação](https://vstiago.github.io/campo-br/energia-irrigacao/): Simule descontos oficiais TUSD+TE de 60% a 90% em 8h30/dia para irrigação e aquicultura (REN ANEEL nº 1.000/2021, art. 186), flexibilização de horários (Portaria MME nº 137/2026), payback de automação e checklist regulatório 2026.
-- [Janela de Pulverização 72h (Delta-T)](https://vstiago.github.io/campo-br/delta-t-clima/): Calcule o Delta-T (temperatura seca menos bulbo úmido, aproximação de Stull 2011) offline ou consulte a previsão horária 72h no centróide municipal IBGE (Open-Meteo) com limiares educativos Embrapa/FAO e alerta de vento/chuva.
+- [Energia Elétrica Rural & Irrigação](https://vstiago.github.io/campo-br/energia-irrigacao/): Simule descontos TUSD+TE de 60% a 90% em 8h30/dia para irrigação (REN ANEEL 1.000/2021, Portaria MME 137/2026), payback de automação e checklist regulatório.
+- [Janela de Pulverização 72h (Delta-T)](https://vstiago.github.io/campo-br/delta-t-clima/): Calcule Delta-T (Stull 2011) offline ou consulte previsão 72h no centróide IBGE (Open-Meteo) com limiares educativos Embrapa/FAO e alertas de vento e chuva.
 
 ## Dados públicos e integridade
 - Base municipal offline com 5.573 municípios IBGE (Módulos Fiscais INCRA, Biomas, Amazônia Legal, SUDENE/Semiárido, S2iD/DOU e AdaptaBrasil).
@@ -100,7 +100,7 @@ Base normativa: CF/1988 art. 153 § 4º II, Lei nº 9.393/1996, Lei nº 4.504/19
 
 ### IRPF Rural (Real x 20%) & LCDPR
 Rota: https://vstiago.github.io/campo-br/irpf-lcdpr/
-Descrição: Compare Resultado Real (sem trava de 30% no prejuízo) e Arbitramento de 20%, simule a redução anual da Lei nº 15.270/2025 e verifique o limite de R$ 4,8M do LCDPR.
+Descrição: Compare Resultado Real (sem trava de 30% no prejuízo) e Arbitramento de 20%, simule a redução da Lei nº 15.270/2025 e cheque o limite de R$ 4,8M do LCDPR.
 Base normativa: Lei nº 8.023/1990 (arts. 4º, 5º e 14), Lei nº 9.250/1995 (arts. 11-A e 18), Lei nº 15.270/2025, IN SRF nº 83/2001 e IN RFB nº 1.848/2018 e nº 1.903/2019.
 - **P:** Existe trava de 30% para compensar prejuízo rural na pessoa física? **R:** Não. Na atividade rural PF (Lei nº 8.023/1990), o prejuízo fiscal acumulado pode ser compensado até 100% do resultado positivo no regime do resultado real.
 - **P:** No arbitramento de 20%, posso compensar prejuízos anteriores? **R:** Não. Quem opta pelo arbitramento de 20% (Lei nº 9.250/1995, art. 18) não pode compensar prejuízos de anos anteriores nem apura prejuízo para o futuro.
@@ -142,35 +142,35 @@ Base normativa: Lei nº 11.326/2006 (art. 3º, § 3º), Decreto nº 5.996/2006, 
 
 ### Contratos Agrários (Arrendamento vs. Parceria)
 Rota: https://vstiago.github.io/campo-br/contratos-agrarios/
-Descrição: Valide os tetos legais da parceria (20% a 75%) e do arrendamento (15%/30%), prazos mínimos (3/5/7 anos), notificação de 6 meses (.ics), risco de falsa parceria e comparativo IRPF anual.
+Descrição: Valide tetos da parceria (20% a 75%) e arrendamento (15%/30%), prazos mínimos (3/5/7 anos), aviso de 6 meses (.ics), falsa parceria e IRPF rural anual.
 Base normativa: Lei nº 4.504/1964 (arts. 95 e 96, redação Lei nº 11.443/2007), Decreto nº 59.566/1966 (arts. 13, 17, 18 e 22), Lei nº 8.023/1990, IN SRF nº 83/2001 e Lei nº 5.889/1973.
 - **P:** O arrendamento rural pode ser fixado em sacas ou arrobas? **R:** Não. Pelo art. 18 do Decreto nº 59.566/1966, o preço do arrendamento deve ser fixado em dinheiro; cláusula em quantidade fixa de frutos é nula/vedada pelo STJ.
 - **P:** O que acontece se não houver notificação 6 meses antes do vencimento? **R:** O contrato de arrendamento ou parceria pode sofrer renovação compulsória automática por prazo igual, salvo notificação tempestiva de retomada ou preferência (Decreto nº 59.566/1966, art. 22).
 
 ### PF vs. PJ Rural 2027
 Rota: https://vstiago.github.io/campo-br/pf-vs-pj-rural/
-Descrição: Compare a carga tributária total anual entre PF Rural (IRPF, FUNRURAL e IBS/CBS), PJ Lucro Presumido (LC nº 224/2025 acima de R$ 5M) e PJ Lucro Real, incluindo pró-labore/INSS e dividendos da Lei nº 15.270/2025.
+Descrição: Compare carga tributária anual entre PF Rural (IRPF, FUNRURAL, IBS/CBS), PJ Lucro Presumido (LC 224/2025 > R$ 5M) e Lucro Real, com pró-labore e dividendos.
 Base normativa: Lei nº 9.249/1995 (arts. 15 e 20), Lei nº 9.430/1996, LC nº 224/2025, LC nº 214/2025 (arts. 164-168), Lei nº 15.270/2025 (art. 6º-A da Lei nº 9.250/1995), Lei nº 8.212/1991 e Lei nº 8.870/1994.
 - **P:** Quando incide o imposto de 10% sobre dividendos na PJ rural? **R:** Pela Lei nº 15.270/2025 (vigente desde 01/01/2026), se a distribuição mensal ao mesmo sócio superar R$ 50.000,00, o IRRF de 10% incide sobre o TOTAL distribuído naquele mês por sócio, e não apenas sobre o excedente.
 - **P:** A majoração da LC nº 224/2025 atinge toda a receita do Lucro Presumido? **R:** Não. O acréscimo de +10% no percentual de presunção (8,8% IRPJ e 13,2% CSLL) aplica-se apenas à parcela da receita bruta anual excedente a R$ 5.000.000,00. A medida também é objeto de judicialização em curso (TRF3/STF).
 
 ### Renegociação Rural (MCR 2-6-4)
 Rota: https://vstiago.github.io/campo-br/renegociacao-credito/
-Descrição: Validador dos requisitos do MCR 2-6-4 e Súmula 298 do STJ com cruzamento offline S2iD/DOU, simulador SAC/Price de cronograma alongado, comparativo com encargos de inadimplência e checklist documental pré-vencimento.
+Descrição: Valide requisitos do MCR 2-6-4 e Súmula 298 STJ com histórico offline S2iD/DOU, simule cronograma SAC/Price alongado e confira o checklist pré-vencimento.
 Base normativa: Lei nº 4.829/1965, MCR 2-6-4, Súmula 298 do STJ, Resolução CMN nº 5.315/2026, Lei nº 15.577/2026 (MP 1.376/2026) e Resolução CMN nº 5.360/2026.
 - **P:** Por que o protocolo deve ser feito antes do vencimento da parcela? **R:** O pedido formal escrito com número de protocolo ou AR antes do vencimento comprova tempestividade administrativa no MCR 2-6-4 e evita que a operação entre em mora antes da análise técnica pela instituição financeira.
 - **P:** O histórico municipal S2iD/DOU dispensa o laudo agronômico? **R:** Não. Decretos municipais de estiagem/seca ou excesso hídrico reforçam o contexto documental, mas o laudo agronômico individualizado da lavoura com ART continua indispensável para comprovar a perda na propriedade.
 
 ### Conferência de Romaneio & Desconto de Grãos
 Rota: https://vstiago.github.io/campo-br/romaneio-graos/
-Descrição: Confira na fila da balança os descontos de umidade, impureza, avariados e quebra técnica mensal em soja, milho, arroz, feijão e trigo, comparando cascata vs. soma linear e o peso líquido em kg, sacas de 60 kg e R$.
+Descrição: Confira na balança descontos de umidade, impureza, avariados e quebra técnica em soja, milho, arroz, feijão e trigo, comparando cascata vs. soma linear.
 Base normativa: Lei nº 9.972/2000, IN MAPA nº 11/2007 (alt. IN nº 37/2007 — Soja), IN MAPA nº 60/2011 (Milho), IN MAPA nº 6/2009 (Arroz), IN MAPA nº 12/2008 (Feijão) e IN MAPA nº 38/2010 (Trigo).
 - **P:** Por que o desconto em cascata é diferente da soma linear? **R:** No desconto em cascata, cada etapa incide sobre o peso já descontado pela etapa anterior, refletindo a perda física real de massa. A soma linear aplica todas as taxas sobre o peso bruto da carga, tendendo a descontar mais peso.
 - **P:** Este cálculo substitui o laudo de classificação do armazém? **R:** Não. Trata-se de conferência educativa e rápida. A classificação oficial depende de amostragem representativa e laudo emitido por entidade credenciada no MAPA (Lei nº 9.972/2000), com pesagem aferida pelo INMETRO.
 
 ### Lotação de Pastagem (UA/ha) & ITR
 Rota: https://vstiago.github.io/campo-br/pecuaria/
-Descrição: Calcule lotação em UA/ha (Embrapa, 450 kg PV) vs. cabeças ajustadas do ITR (IN SRF nº 256/2002), verifique dispensa regional (1.000/500/200 ha) e impacto no Grau de Utilização (GU) e alíquota do ITR.
+Descrição: Calcule lotação em UA/ha (Embrapa, 450 kg) vs. cabeças ajustadas do ITR (IN SRF 256/2002), dispensa regional (1.000/500/200 ha) e impacto no GU e alíquota.
 Base normativa: Lei nº 9.393/1996 (art. 10, § 1º, V, b e Anexo), IN SRF nº 256/2002 (Anexo I), Manual DITR 2026 da Receita Federal e referenciais Embrapa.
 - **P:** Qual é a diferença entre UA e cabeças ajustadas no ITR? **R:** No manejo zootécnico (Embrapa), 1 UA equivale a 450 kg de peso vivo e varia por categoria (bezerro, novilho, vaca, touro). Na DITR/ITR (IN SRF nº 256/2002), o cálculo usa cabeças ajustadas: grande porte = 1,00 e médio porte = 0,25 (4:1).
 - **P:** Quando o imóvel é dispensado do índice de lotação mínima no ITR? **R:** Imóveis com área total inferior a 1.000 ha (Amazônia Ocidental/Pantanal), 500 ha (Amazônia Oriental/Polígono das Secas) ou 200 ha (demais municípios) têm a pastagem declarada aceita integralmente sem corte pelo índice.
@@ -198,7 +198,7 @@ Base normativa: Boletim Técnico 100 do IAC, 5ª Aproximação (CFSEMG) e Embrap
 
 ### Taxa de Semeadura & População
 Rota: https://vstiago.github.io/campo-br/semeadura/
-Descrição: Calcule valor cultural (VC%), sementes brutas e viáveis por metro linear, população esperada por hectare e total de sementes em kg/ha pela massa de mil sementes.
+Descrição: Calcule valor cultural (VC%), sementes brutas e viáveis por metro linear, população por hectare e gasto em kg/ha pela massa de mil sementes (PMS).
 Base normativa: Fórmulas agronômicas clássicas da Embrapa para regulagem de semeadoras e cálculo de Valor Cultural (Germinação x Pureza / 100).
 - **P:** Como é calculado o Valor Cultural (VC%) da semente? **R:** VC% = (Germinação % x Pureza %) / 100, indicando o percentual real de sementes puras e viáveis no lote.
 - **P:** Posso calcular informando sementes por metro em vez de população/ha? **R:** Sim. Basta alternar o modo de entrada para informar sementes brutas por metro linear e obter a população esperada e o gasto em kg/ha.
@@ -219,14 +219,14 @@ Base normativa: Conversões agrárias tradicionais brasileiras e sistema métric
 
 ### Energia Elétrica Rural & Irrigação
 Rota: https://vstiago.github.io/campo-br/energia-irrigacao/
-Descrição: Simule descontos oficiais TUSD+TE de 60% a 90% em 8h30/dia para irrigação e aquicultura (REN ANEEL nº 1.000/2021, art. 186), flexibilização de horários (Portaria MME nº 137/2026), payback de automação e checklist regulatório 2026.
+Descrição: Simule descontos TUSD+TE de 60% a 90% em 8h30/dia para irrigação (REN ANEEL 1.000/2021, Portaria MME 137/2026), payback de automação e checklist regulatório.
 Base normativa: REN ANEEL nº 1.000/2021 (arts. 186 e 207), Lei nº 10.438/2002 (art. 25, § 3º), Decreto nº 7.891/2013, Lei nº 15.235/2025, REN ANEEL nº 1.147/2025, Portaria Normativa MME nº 137/2026 e REN ANEEL nº 1.162/2026.
 - **P:** O horário com desconto ainda precisa ser apenas entre 21h30 e 06h00? **R:** Não. Com a Lei nº 15.235/2025, a REN ANEEL nº 1.147/2025 e a Portaria Normativa MME nº 137/2026 (08/06/2026), as 8h30/dia podem ser usadas de forma contínua ou em até 3 períodos (múltiplos de 30 min), fora do pico 17h00-21h30, mediante registro em contrato com a distribuidora.
 - **P:** Carregamento de baterias (BESS) pode receber o desconto de irrigação? **R:** Não. Conforme a REN ANEEL nº 1.162/2026, o carregamento de sistemas de armazenamento de energia em baterias (BESS) não é carga elegível ao benefício.
 
 ### Janela de Pulverização 72h (Delta-T)
 Rota: https://vstiago.github.io/campo-br/delta-t-clima/
-Descrição: Calcule o Delta-T (temperatura seca menos bulbo úmido, aproximação de Stull 2011) offline ou consulte a previsão horária 72h no centróide municipal IBGE (Open-Meteo) com limiares educativos Embrapa/FAO e alerta de vento/chuva.
+Descrição: Calcule Delta-T (Stull 2011) offline ou consulte previsão 72h no centróide IBGE (Open-Meteo) com limiares educativos Embrapa/FAO e alertas de vento e chuva.
 Base normativa: Lei nº 14.785/2023 (Receita Agronômica obrigatória); referenciais educativos Embrapa / FAO; aproximação psicrométrica de Stull (2011), J. Appl. Meteor. Climatol., 50(11), 2267-2269.
 - **P:** A previsão 72h substitui estação meteorológica na lavoura? **R:** Não. A consulta opcional ao Open-Meteo usa o centróide público municipal do IBGE, que serve apenas para planejamento preliminar. Antes de aplicar, meça temperatura, umidade e vento no local da lavoura.
 - **P:** O campo-br recomenda defensivos, bicos ou doses? **R:** Não. Conforme a Lei nº 14.785/2023, toda recomendação e aplicação de defensivos exige Receita Agronômica emitida por engenheiro agrônomo habilitado.

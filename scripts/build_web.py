@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html as html_lib
+import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,11 +22,13 @@ from ecobr_kit.web_builder import (
     rewrite_relative_asset_urls,
 )
 
+from campo_br import __version__
+
 ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "web"
 OG_DIR = WEB_DIR / "og"
 BASE_URL: Final[str] = "https://vstiago.github.io/campo-br"
-SITEMAP_LASTMOD: Final[str] = "2026-12-27"
+SITEMAP_LASTMOD: Final[str] = "2026-12-28"
 CSP_CONTENT: Final[str] = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
     "font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com; "
@@ -120,7 +123,7 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         slug="funrural",
         short_title="FUNRURAL 2027 (Comercialização x Folha)",
         category="Tributação Rural",
-        title="Comparador FUNRURAL 2027: Comercialização vs. Folha — campo-br",
+        title="FUNRURAL 2027: Comercialização vs. Folha — campo-br",
         description=(
             "Compare comercialização e folha no ano híbrido 2027 (LC 224 jan-fev e LC 239 "
             "mar-dez provisório), manutenção do SENAR e prazo irretratável até 19/02/2027."
@@ -247,7 +250,7 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         slug="terra-itr",
         short_title="Terra, ITR, Módulos Fiscais & Reserva Legal",
         category="Fundiário & Ambiental",
-        title="Calculadora de ITR, Módulos Fiscais e Reserva Legal — campo-br",
+        title="ITR, Módulos Fiscais e Reserva Legal (CAR) — campo-br",
         description=(
             "Converta hectares em módulos fiscais nos 5.573 municípios IBGE, verifique "
             "imunidade de pequena gleba (30/50/100 ha), Reserva Legal e matriz 6x5 do ITR."
@@ -279,10 +282,10 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         slug="irpf-lcdpr",
         short_title="IRPF Rural (Real x 20%) & LCDPR",
         category="Imposto de Renda Rural",
-        title="IRPF Atividade Rural vs. 20% e Obrigatoriedade LCDPR — campo-br",
+        title="IRPF Rural (Real vs. 20%) e Limite LCDPR — campo-br",
         description=(
             "Compare Resultado Real (sem trava de 30% no prejuízo) e Arbitramento de 20%, "
-            "simule a redução anual da Lei nº 15.270/2025 e verifique o limite de R$ 4,8M do LCDPR."
+            "simule a redução da Lei nº 15.270/2025 e cheque o limite de R$ 4,8M do LCDPR."
         ),
         hero_title="IRPF Atividade Rural: Resultado Real vs. Arbitramento 20%",
         hero_description=(
@@ -375,7 +378,7 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         slug="trabalho-rural",
         short_title="Trabalho Rural (Noturno & Safra)",
         category="Trabalhista Rural",
-        title="Adicional Noturno Rural, Descontos e Safra (Lei 5.889/73) — campo-br",
+        title="Trabalho Rural: Adicional Noturno e Safra — campo-br",
         description=(
             "Calcule adicional noturno rural de 25% (hora cheia 60 min), tetos de moradia "
             "(20%) e alimentação (25%) sobre o salário mínimo e verbas de contrato de safra."
@@ -439,7 +442,7 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         slug="pgpm-pgpaf",
         short_title="PGPAF & PGPM (Desconto Pronaf e Preço Mínimo)",
         category="Preços & Crédito Rural",
-        title="Simulador PGPAF (Portaria 380/2026) & Comparador PGPM — campo-br",
+        title="PGPAF (Portaria 380/2026) e Preço Mínimo PGPM — campo-br",
         description=(
             "Simule o desconto PGPAF no Pronaf (tetos R$ 5.000,00 custeio e R$ 2.000,00 "
             "investimento, cesta de 4 produtos) e compare seu preço com o mínimo oficial da PGPM."
@@ -473,11 +476,10 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         slug="contratos-agrarios",
         short_title="Contratos Agrários (Arrendamento vs. Parceria)",
         category="Direito Agrário & IRPF",
-        title="Arrendamento vs. Parceria Rural — Tetos, Prazos e IRPF — campo-br",
+        title="Arrendamento vs. Parceria Rural: Tetos e IRPF — campo-br",
         description=(
-            "Valide os tetos legais da parceria (20% a 75%) e do arrendamento (15%/30%), "
-            "prazos mínimos (3/5/7 anos), notificação de 6 meses (.ics), risco de falsa "
-            "parceria e comparativo IRPF anual."
+            "Valide tetos da parceria (20% a 75%) e arrendamento (15%/30%), prazos mínimos "
+            "(3/5/7 anos), aviso de 6 meses (.ics), falsa parceria e IRPF rural anual."
         ),
         hero_title="Contratos Agrários: Arrendamento vs. Parceria Rural",
         hero_description=(
@@ -509,11 +511,10 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         slug="pf-vs-pj-rural",
         short_title="PF vs. PJ Rural 2027",
         category="Tributação & Planejamento Rural",
-        title="PF vs. PJ Rural 2027: Presumido, Real e Dividendos — campo-br",
+        title="PF vs. PJ Rural 2027: Presumido e Real — campo-br",
         description=(
-            "Compare a carga tributária total anual entre PF Rural (IRPF, FUNRURAL e "
-            "IBS/CBS), PJ Lucro Presumido (LC nº 224/2025 acima de R$ 5M) e PJ Lucro Real, "
-            "incluindo pró-labore/INSS e dividendos da Lei nº 15.270/2025."
+            "Compare carga tributária anual entre PF Rural (IRPF, FUNRURAL, IBS/CBS), PJ Lucro "
+            "Presumido (LC 224/2025 > R$ 5M) e Lucro Real, com pró-labore e dividendos."
         ),
         hero_title="Comparador Integrado: PF Rural vs. PJ Rural 2027",
         hero_description=(
@@ -549,9 +550,8 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         category="Crédito & Defesa do Produtor",
         title="Renegociação de Crédito Rural (MCR 2-6-4 / STJ) — campo-br",
         description=(
-            "Validador dos requisitos do MCR 2-6-4 e Súmula 298 do STJ com cruzamento "
-            "offline S2iD/DOU, simulador SAC/Price de cronograma alongado, comparativo "
-            "com encargos de inadimplência e checklist documental pré-vencimento."
+            "Valide requisitos do MCR 2-6-4 e Súmula 298 STJ com histórico offline S2iD/DOU, "
+            "simule cronograma SAC/Price alongado e confira o checklist pré-vencimento."
         ),
         hero_title="Renegociação & Alongamento de Crédito Rural (MCR 2-6-4)",
         hero_description=(
@@ -585,9 +585,8 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         category="Comercialização & Armazenagem",
         title="Romaneio e Desconto de Grãos (Umidade e Impureza) — campo-br",
         description=(
-            "Confira na fila da balança os descontos de umidade, impureza, avariados e "
-            "quebra técnica mensal em soja, milho, arroz, feijão e trigo, comparando "
-            "cascata vs. soma linear e o peso líquido em kg, sacas de 60 kg e R$."
+            "Confira na balança descontos de umidade, impureza, avariados e quebra técnica "
+            "em soja, milho, arroz, feijão e trigo, comparando cascata vs. soma linear."
         ),
         hero_title="Conferência de Romaneio & Desconto de Grãos",
         hero_description=(
@@ -622,9 +621,8 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         category="Pecuária & Fundiário",
         title="Lotação de Pastagem (UA/ha) e ITR (IN SRF 256) — campo-br",
         description=(
-            "Calcule lotação em UA/ha (Embrapa, 450 kg PV) vs. cabeças ajustadas do ITR "
-            "(IN SRF nº 256/2002), verifique dispensa regional (1.000/500/200 ha) e impacto "
-            "no Grau de Utilização (GU) e alíquota do ITR."
+            "Calcule lotação em UA/ha (Embrapa, 450 kg) vs. cabeças ajustadas do ITR "
+            "(IN SRF 256/2002), dispensa regional (1.000/500/200 ha) e impacto no GU e alíquota."
         ),
         hero_title="Lotação de Pastagem (UA/ha) e Índice do ITR",
         hero_description=(
@@ -655,7 +653,7 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         slug="boi-gordo",
         short_title="Boi Gordo — Arrobas & Margem",
         category="Pecuária & Corte",
-        title="Calculadora de Boi Gordo: Arrobas, Carcaça e Margem do Lote — campo-br",
+        title="Boi Gordo: Arrobas, Carcaça e Margem do Lote — campo-br",
         description=(
             "Calcule arrobas líquidas por cabeça e por lote (1 @ = 15 kg de carcaça), "
             "quebra de transporte, receita bruta, margem do lote e produtividade por hectare."
@@ -719,7 +717,7 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         slug="calagem",
         short_title="Calagem de Solo (IAC & 5ª Aproximação)",
         category="Manejo & Campo",
-        title="Calculadora de Calagem de Solo (V% IAC e Al³⁺ / Ca+Mg) — campo-br",
+        title="Calagem de Solo (V% IAC e Al³⁺ / Ca+Mg) — campo-br",
         description=(
             "Calcule a necessidade de calcário em t/ha e total no talhão pelo método de "
             "saturação por bases (Boletim Técnico 100 IAC) ou Al³⁺ / Ca+Mg (5ª Aproximação)."
@@ -748,11 +746,10 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         slug="semeadura",
         short_title="Taxa de Semeadura & População",
         category="Manejo & Campo",
-        title="Calculadora de Taxa de Semeadura (VC%, Sementes/m e kg/ha) — campo-br",
+        title="Taxa de Semeadura: VC%, Sementes/m e kg/ha — campo-br",
         description=(
             "Calcule valor cultural (VC%), sementes brutas e viáveis por metro linear, "
-            "população esperada por hectare e total de sementes em kg/ha pela massa de "
-            "mil sementes."
+            "população por hectare e gasto em kg/ha pela massa de mil sementes (PMS)."
         ),
         hero_title="Taxa de Semeadura — Valor Cultural, Sementes/m & kg/ha",
         hero_description=(
@@ -781,7 +778,7 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         slug="calibracao-pulverizador",
         short_title="Calibração Hidráulica de Pulverizador",
         category="Manejo & Campo",
-        title="Calibração Hidráulica de Pulverizador (L/ha e Tanque) — campo-br",
+        title="Calibração de Pulverizador (L/ha e Tanque) — campo-br",
         description=(
             "Calcule volume de calda (L/ha), autonomia do tanque e número de viagens "
             "de forma estritamente física/hidráulica, conforme a Lei nº 14.785/2023."
@@ -849,9 +846,8 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         category="Custos & Infraestrutura",
         title="Energia Rural e Irrigação (REN ANEEL 1.000/2021) — campo-br",
         description=(
-            "Simule descontos oficiais TUSD+TE de 60% a 90% em 8h30/dia para irrigação e "
-            "aquicultura (REN ANEEL nº 1.000/2021, art. 186), flexibilização de horários "
-            "(Portaria MME nº 137/2026), payback de automação e checklist regulatório 2026."
+            "Simule descontos TUSD+TE de 60% a 90% em 8h30/dia para irrigação (REN ANEEL "
+            "1.000/2021, Portaria MME 137/2026), payback de automação e checklist regulatório."
         ),
         hero_title="Energia Elétrica Rural & Irrigação: Desconto de 60% a 90% (REN 1.000)",
         hero_description=(
@@ -885,9 +881,8 @@ ROUTES: Final[tuple[RouteSpec, ...]] = (
         category="Manejo & Clima",
         title="Janela de Pulverização 72h (Delta-T / Stull 2011) — campo-br",
         description=(
-            "Calcule o Delta-T (temperatura seca menos bulbo úmido, aproximação de Stull 2011) "
-            "offline ou consulte a previsão horária 72h no centróide municipal IBGE (Open-Meteo) "
-            "com limiares educativos Embrapa/FAO e alerta de vento/chuva."
+            "Calcule Delta-T (Stull 2011) offline ou consulte previsão 72h no centróide "
+            "IBGE (Open-Meteo) com limiares educativos Embrapa/FAO e alertas de vento e chuva."
         ),
         hero_title="Janela Meteorológica de Pulverização 72h: Delta-T (Stull 2011)",
         hero_description=(
@@ -925,9 +920,8 @@ COMPAT_ROUTES: Final[tuple[RouteSpec, ...]] = (
         category="Compatibilidade",
         title="Canivete Agronômico: Calagem, Semeadura e Medidas — campo-br",
         description=(
-            "O Canivete Agronômico do campo-br agora está dividido em 4 ferramentas "
-            "independentes e reativas: Calagem, Semeadura, Calibração de Pulverizador e "
-            "Medidas Agrárias."
+            "O Canivete Agronômico do campo-br foi dividido em 4 ferramentas dedicadas: "
+            "Calagem, Semeadura, Calibração de Pulverizador e Medidas Agrárias."
         ),
         hero_title="Canivete Agronômico — agora em 4 ferramentas dedicadas",
         hero_description=(
@@ -950,7 +944,13 @@ COMPAT_ROUTES: Final[tuple[RouteSpec, ...]] = (
 
 
 def _replace_meta_tag(html_text: str, pattern: str, replacement: str) -> str:
-    return re.sub(pattern, replacement, html_text, count=1, flags=re.IGNORECASE)
+    return re.sub(
+        pattern,
+        lambda _: replacement,
+        html_text,
+        count=1,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
 
 
 def _render_faq_html(route: RouteSpec) -> str:
@@ -966,9 +966,93 @@ def _render_faq_html(route: RouteSpec) -> str:
     return "".join(items)
 
 
+def _render_static_route_summary(route: RouteSpec) -> str:
+    pills_html = "".join(f"<li>{html_lib.escape(pill)}</li>" for pill in route.pills)
+    return (
+        '<article class="static-route-summary">'
+        f"<h2>{html_lib.escape(route.category)} — {html_lib.escape(route.short_title)}</h2>"
+        f"<p>{html_lib.escape(route.description)}</p>"
+        f"<ul>{pills_html}</ul>"
+        "</article>"
+    )
+
+
+def _render_route_jsonld(route: RouteSpec, *, url: str, og_url: str, noindex: bool) -> str:
+    graph: list[dict[str, object]] = [
+        {
+            "@type": "WebPage" if noindex else "WebApplication",
+            "@id": f"{url}#app",
+            "name": route.title,
+            "url": url,
+            "image": og_url,
+            "inLanguage": "pt-BR",
+            "description": route.description,
+            "isPartOf": {"@id": f"{BASE_URL}/#website"},
+            **(
+                {}
+                if noindex
+                else {
+                    "applicationCategory": "BusinessApplication",
+                    "operatingSystem": "Any",
+                    "browserRequirements": "Requires JavaScript",
+                    "softwareVersion": __version__,
+                    "isAccessibleForFree": True,
+                    "license": "https://opensource.org/licenses/MIT",
+                    "offers": {
+                        "@type": "Offer",
+                        "price": "0",
+                        "priceCurrency": "BRL",
+                    },
+                }
+            ),
+        },
+        {
+            "@type": "BreadcrumbList",
+            "@id": f"{url}#breadcrumb",
+            "itemListElement": [
+                {
+                    "@type": "ListItem",
+                    "position": 1,
+                    "name": "campo-br",
+                    "item": f"{BASE_URL}/",
+                },
+                {
+                    "@type": "ListItem",
+                    "position": 2,
+                    "name": route.short_title,
+                    "item": url,
+                },
+            ],
+        },
+    ]
+    if not noindex and route.faqs:
+        graph.append(
+            {
+                "@type": "FAQPage",
+                "@id": f"{url}#faq",
+                "mainEntity": [
+                    {
+                        "@type": "Question",
+                        "name": q,
+                        "acceptedAnswer": {"@type": "Answer", "text": a},
+                    }
+                    for q, a in route.faqs
+                ],
+            }
+        )
+    payload = {"@context": "https://schema.org", "@graph": graph}
+    compact = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    return f'<script id="structured-data" type="application/ld+json">{compact}</script>'
+
+
 def _build_route_html(base_html: str, route: RouteSpec, *, noindex: bool = False) -> str:
     url = f"{BASE_URL}/{route.slug}/"
     og_url = f"{BASE_URL}/og-image.png" if noindex else f"{BASE_URL}/og/{route.slug}.png"
+    esc_title = html_lib.escape(route.title, quote=True)
+    esc_desc = html_lib.escape(route.description, quote=True)
+    esc_url = html_lib.escape(url, quote=True)
+    esc_og = html_lib.escape(og_url, quote=True)
+
     out = rewrite_relative_asset_urls(base_html, prefix="../")
     out = out.replace(
         'data-initial-tab="hub"',
@@ -981,25 +1065,24 @@ def _build_route_html(base_html: str, route: RouteSpec, *, noindex: bool = False
     out = _replace_meta_tag(
         out,
         r'<meta\s+name="description"\s+content="[^"]*"\s*/>',
-        f'<meta name="description" content="{html_lib.escape(route.description, quote=True)}" />',
-    )
-    out = _replace_meta_tag(
-        out,
-        r'<link\s+rel="canonical"\s+href="[^"]*"\s*/>',
-        f'<link rel="canonical" href="{html_lib.escape(url, quote=True)}" />',
+        f'<meta name="description" content="{esc_desc}" />',
     )
     if noindex:
-        out = out.replace(
-            '<meta name="theme-color"',
-            '<meta name="robots" content="noindex, follow" />\n  <meta name="theme-color"',
-            1,
+        out = _replace_meta_tag(
+            out,
+            r'<meta\s+name="robots"\s+content="[^"]*"\s*/>',
+            '<meta name="robots" content="noindex, follow" />',
         )
     out = _replace_meta_tag(
         out,
-        r'<meta\s+property="og:title"\s+content="[^"]*"\s*/>',
-        f'<meta property="og:title" content="{html_lib.escape(route.title, quote=True)}" />',
+        r'<link\s+rel="canonical"\s+href="[^"]*"\s*/>',
+        f'<link rel="canonical" href="{esc_url}" />',
     )
-    esc_desc = html_lib.escape(route.description, quote=True)
+    out = _replace_meta_tag(
+        out,
+        r'<meta\s+property="og:title"\s+content="[^"]*"\s*/>',
+        f'<meta property="og:title" content="{esc_title}" />',
+    )
     out = _replace_meta_tag(
         out,
         r'<meta\s+property="og:description"\s+content="[^"]*"\s*/>',
@@ -1008,17 +1091,49 @@ def _build_route_html(base_html: str, route: RouteSpec, *, noindex: bool = False
     out = _replace_meta_tag(
         out,
         r'<meta\s+property="og:url"\s+content="[^"]*"\s*/>',
-        f'<meta property="og:url" content="{html_lib.escape(url, quote=True)}" />',
+        f'<meta property="og:url" content="{esc_url}" />',
     )
     out = _replace_meta_tag(
         out,
         r'<meta\s+property="og:image"\s+content="[^"]*"\s*/>',
-        f'<meta property="og:image" content="{html_lib.escape(og_url, quote=True)}" />',
+        f'<meta property="og:image" content="{esc_og}" />',
+    )
+    out = _replace_meta_tag(
+        out,
+        r'<meta\s+property="og:image:alt"\s+content="[^"]*"\s*/>',
+        f'<meta property="og:image:alt" content="{esc_title}" />',
+    )
+    out = _replace_meta_tag(
+        out,
+        r'<meta\s+name="twitter:title"\s+content="[^"]*"\s*/>',
+        f'<meta name="twitter:title" content="{esc_title}" />',
+    )
+    out = _replace_meta_tag(
+        out,
+        r'<meta\s+name="twitter:description"\s+content="[^"]*"\s*/>',
+        f'<meta name="twitter:description" content="{esc_desc}" />',
+    )
+    out = _replace_meta_tag(
+        out,
+        r'<meta\s+name="twitter:image"\s+content="[^"]*"\s*/>',
+        f'<meta name="twitter:image" content="{esc_og}" />',
+    )
+    out = _replace_meta_tag(
+        out,
+        r'<meta\s+name="twitter:image:alt"\s+content="[^"]*"\s*/>',
+        f'<meta name="twitter:image:alt" content="{esc_title}" />',
+    )
+    out = _replace_meta_tag(
+        out,
+        r'<script\s+id="structured-data"\s+type="application/ld\+json">.*?</script>',
+        _render_route_jsonld(route, url=url, og_url=og_url, noindex=noindex),
     )
     out = replace_element_inner_html(out, "hero-title", html_lib.escape(route.hero_title))
     out = replace_element_inner_html(
         out, "hero-description", html_lib.escape(route.hero_description)
     )
+    out = replace_element_inner_html(out, "hub-view", "")
+    out = replace_element_inner_html(out, "app-panels", _render_static_route_summary(route))
     out = replace_element_inner_html(out, "seo-faq-block", _render_faq_html(route))
     return out
 

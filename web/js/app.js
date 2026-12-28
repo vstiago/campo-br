@@ -6131,7 +6131,7 @@ function switchTab(tabId, { mode = "", updateUrl = true } = {}) {
       heroDesc.textContent =
         "26 ferramentas organizadas por assunto para agricultura familiar, médio produtor, extensão rural (ATER) e contadores do campo — tudo roda no seu aparelho, sem cadastro e sem enviar dados pessoais.";
     }
-    document.title = "campo-br — Calculadoras Gratuitas e Offline para o Produtor Rural";
+    document.title = "campo-br — 26 Calculadoras Rurais Gratuitas e Offline";
     if (updateUrl && window.history?.pushState) {
       try {
         window.history.pushState({ tab: "hub" }, "", APP_ROOT_URL.href);
