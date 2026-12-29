@@ -372,7 +372,8 @@ def test_js_cultivares_loader_graceful_and_sha256_check(tmp_path: Path) -> None:
     const goodArr = new Uint8Array(validBytes);
     const badArr = new Uint8Array(goodArr);
     badArr[badArr.length - 1] ^= 0xff;
-    let cachePutCount = 0;
+    let manifestPutCount = 0;
+    let shardPutCount = 0;
     const fetchCalls = [];
     const store = new Map();
     globalThis.caches = {
@@ -385,7 +386,11 @@ def test_js_cultivares_loader_graceful_and_sha256_check(tmp_path: Path) -> None:
             return undefined;
           },
           async put(url, resp) {
-            cachePutCount += 1;
+            if (String(url).endsWith("-manifest.json")) {
+              manifestPutCount += 1;
+            } else {
+              shardPutCount += 1;
+            }
             store.set(url, new Uint8Array(await resp.arrayBuffer()));
           },
         };
@@ -405,13 +410,15 @@ def test_js_cultivares_loader_graceful_and_sha256_check(tmp_path: Path) -> None:
     const res = await loadCultivaresResumo();
     console.log(JSON.stringify({
       mtSoja: res.data.MT.soja.length,
-      cachePutCount,
+      manifestPutCount,
+      shardPutCount,
       fetchCalls,
     }));
     """
     out_retry = _run_node_cultivares(js_retry, {"manifest": man_ok, "validBytes": valid_bytes})
     assert out_retry["mtSoja"] == 1
-    assert out_retry["cachePutCount"] == 1
+    assert out_retry["manifestPutCount"] == 1
+    assert out_retry["shardPutCount"] == 1
     gz_calls = [
         c for c in out_retry["fetchCalls"] if c["url"].endswith("cultivares-resumo.json.gz")
     ]
