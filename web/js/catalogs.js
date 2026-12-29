@@ -67,6 +67,57 @@ async function fetchVerifyAndCacheGz(url, cacheName, verifyOpts, validator = nul
   });
 }
 
+/**
+ * Busca manifesto com `cache: "no-cache"`, persiste em Cache API ao obter 200 JSON válido
+ * e recai para o cache local apenas em falha de rede (reload offline).
+ */
+async function fetchManifestNetworkFirst(url, cacheName, label) {
+  try {
+    const resp = await fetch(url, { cache: "no-cache" });
+    if (!resp.ok) {
+      throw new Error(`Não foi possível carregar ${label} (HTTP ${resp.status}).`);
+    }
+    const parsed = await resp.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error(`Manifesto inválido para ${label}: esperado objeto JSON.`);
+    }
+    if (typeof globalThis.caches !== "undefined" && cacheName) {
+      try {
+        const cache = await globalThis.caches.open(cacheName);
+        await cache.put(
+          url,
+          new Response(JSON.stringify(parsed), {
+            status: 200,
+            headers: { "Content-Type": "application/json; charset=utf-8" },
+          }),
+        );
+      } catch {
+        // Ignora Cache API indisponível ou bloqueada por quota.
+      }
+    }
+    return parsed;
+  } catch (err) {
+    if (typeof globalThis.caches !== "undefined" && cacheName) {
+      try {
+        const cache = await globalThis.caches.open(cacheName);
+        const cached = await cache.match(url);
+        if (cached && cached.ok) {
+          const parsed = await cached.json();
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            return parsed;
+          }
+        }
+      } catch {
+        // Sem fallback de cache utilizável.
+      }
+    }
+    if (err instanceof Error && err.message.startsWith(`Não foi possível carregar ${label}`)) {
+      throw err;
+    }
+    throw new Error(`Não foi possível carregar ${label} (rede indisponível e sem cache local).`);
+  }
+}
+
 export async function loadParamsPayload() {
   if (memCache.params) return memCache.params;
   const resp = await fetch(resolveDataUrl("data/params.json"));
@@ -189,11 +240,11 @@ export function searchMunicipiosInMemory(all, query, limit = 15) {
 
 export async function loadZarcManifest() {
   if (memCache.zarcManifest) return memCache.zarcManifest;
-  const resp = await fetch(resolveDataUrl("data/zarc/zarc-manifest.json"));
-  if (!resp.ok) {
-    throw new Error(`Não foi possível carregar zarc-manifest.json (HTTP ${resp.status}).`);
-  }
-  memCache.zarcManifest = await resp.json();
+  memCache.zarcManifest = await fetchManifestNetworkFirst(
+    resolveDataUrl("data/zarc/zarc-manifest.json"),
+    ZARC_CACHE_NAME,
+    "zarc-manifest.json",
+  );
   return memCache.zarcManifest;
 }
 
@@ -299,11 +350,11 @@ export async function fetchOpenMeteoCentroid72h(muni) {
 
 export async function loadPncpManifest() {
   if (memCache.pncpManifest) return memCache.pncpManifest;
-  const resp = await fetch(resolveDataUrl("data/pncp/pncp-manifest.json"));
-  if (!resp.ok) {
-    throw new Error(`Não foi possível carregar pncp-manifest.json (HTTP ${resp.status}).`);
-  }
-  memCache.pncpManifest = await resp.json();
+  memCache.pncpManifest = await fetchManifestNetworkFirst(
+    resolveDataUrl("data/pncp/pncp-manifest.json"),
+    PNCP_CACHE_NAME,
+    "pncp-manifest.json",
+  );
   return memCache.pncpManifest;
 }
 
@@ -350,11 +401,11 @@ export async function loadVtnReferencia() {
   if (memCache.vtnData && memCache.vtnManifest) {
     return { manifest: memCache.vtnManifest, data: memCache.vtnData };
   }
-  const resp = await fetch(resolveDataUrl("data/vtn/vtn-manifest.json"));
-  if (!resp.ok) {
-    throw new Error(`Não foi possível carregar vtn-manifest.json (HTTP ${resp.status}).`);
-  }
-  const manifest = await resp.json();
+  const manifest = await fetchManifestNetworkFirst(
+    resolveDataUrl("data/vtn/vtn-manifest.json"),
+    VTN_CACHE_NAME,
+    "vtn-manifest.json",
+  );
   memCache.vtnManifest = manifest;
   if (manifest.status !== "ok") {
     memCache.vtnData = {};
@@ -377,11 +428,11 @@ export async function loadSisserResumo() {
   if (memCache.sisserData && memCache.sisserManifest) {
     return { manifest: memCache.sisserManifest, data: memCache.sisserData };
   }
-  const resp = await fetch(resolveDataUrl("data/sisser/sisser-manifest.json"));
-  if (!resp.ok) {
-    throw new Error(`Não foi possível carregar sisser-manifest.json (HTTP ${resp.status}).`);
-  }
-  const manifest = await resp.json();
+  const manifest = await fetchManifestNetworkFirst(
+    resolveDataUrl("data/sisser/sisser-manifest.json"),
+    SISSER_CACHE_NAME,
+    "sisser-manifest.json",
+  );
   memCache.sisserManifest = manifest;
   if (manifest.status !== "ok") {
     memCache.sisserData = {};
@@ -402,11 +453,11 @@ export async function loadSisserResumo() {
 
 export async function loadCultivaresManifest() {
   if (memCache.cultivaresManifest) return memCache.cultivaresManifest;
-  const resp = await fetch(resolveDataUrl("data/cultivares/cultivares-manifest.json"));
-  if (!resp.ok) {
-    throw new Error(`Não foi possível carregar cultivares-manifest.json (HTTP ${resp.status}).`);
-  }
-  memCache.cultivaresManifest = await resp.json();
+  memCache.cultivaresManifest = await fetchManifestNetworkFirst(
+    resolveDataUrl("data/cultivares/cultivares-manifest.json"),
+    CULTIVARES_CACHE_NAME,
+    "cultivares-manifest.json",
+  );
   return memCache.cultivaresManifest;
 }
 

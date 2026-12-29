@@ -180,3 +180,90 @@ def test_zarc_shard_corrupted_cache_retries_no_store_and_fails_closed() -> None:
     pr_calls = [c for c in fetch_calls if str(c["url"]).endswith("zarc-PR.json.gz")]
     assert len(mt_calls) == 1 and mt_calls[0]["cache"] == "no-store"
     assert len(pr_calls) == 1 and pr_calls[0]["cache"] == "no-store"
+
+
+def test_manifest_network_first_and_offline_reload() -> None:
+    mt_payload = json.dumps({"uf": "MT", "row_count": 1, "rows": []}).encode("utf-8")
+    mt_gz = gzip.compress(mt_payload, compresslevel=9, mtime=0)
+    mt_sha = hashlib.sha256(mt_gz).hexdigest().lower()
+    manifest = {
+        "schema_version": "1.0",
+        "ufs": {
+            "MT": {
+                "filename": "zarc-MT.json.gz",
+                "sha256": mt_sha,
+                "size_bytes": len(mt_gz),
+                "row_count": 1,
+            }
+        },
+    }
+
+    js_code = """
+    import fs from "node:fs";
+    const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+    const mtBytes = new Uint8Array(payload.mtBytes);
+
+    const stores = new Map();
+    globalThis.caches = {
+      async open(name) {
+        if (!stores.has(name)) stores.set(name, new Map());
+        const bucket = stores.get(name);
+        return {
+          async match(key) {
+            const entry = bucket.get(String(key));
+            return entry ? entry.clone() : undefined;
+          },
+          async put(key, resp) {
+            bucket.set(String(key), resp);
+          },
+        };
+      },
+    };
+
+    const onlineManifestCalls = [];
+    globalThis.fetch = async (url, init) => {
+      const u = String(url);
+      if (u.endsWith("zarc-manifest.json")) {
+        onlineManifestCalls.push({ url: u, cache: init?.cache ?? null });
+        return new Response(JSON.stringify(payload.manifest), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (u.endsWith("zarc-MT.json.gz")) {
+        return new Response(mtBytes, { status: 200 });
+      }
+      return new Response("", { status: 404 });
+    };
+
+    const mod1 = await import("./web/js/catalogs.js?online=1");
+    const onlineShard = await mod1.loadZarcShardForUf("MT");
+
+    // Simulate full page reload offline (fresh module instance + fetch rejects)
+    globalThis.fetch = async () => {
+      throw new TypeError("Failed to fetch");
+    };
+    const mod2 = await import("./web/js/catalogs.js?offline=2");
+    const cachedFlag = await mod2.isZarcUfCached("MT");
+    const offlineShard = await mod2.loadZarcShardForUf("MT");
+
+    console.log(JSON.stringify({
+      onlineManifestCalls,
+      onlineShard,
+      cachedFlag,
+      offlineShard,
+      zarcCacheKeys: [...(stores.get("campo-br-zarc-runtime")?.keys() ?? [])],
+    }));
+    """
+    out = _run_node(js_code, {"manifest": manifest, "mtBytes": list(mt_gz)})
+    calls = out["onlineManifestCalls"]
+    assert isinstance(calls, list) and len(calls) == 1
+    assert calls[0]["cache"] == "no-cache"
+    assert out["onlineShard"] == {"uf": "MT", "row_count": 1, "rows": []}
+    assert out["cachedFlag"] is True
+    assert out["offlineShard"] == {"uf": "MT", "row_count": 1, "rows": []}
+    raw_keys = out["zarcCacheKeys"]
+    assert isinstance(raw_keys, list)
+    keys = [str(k) for k in raw_keys]
+    assert any(k.endswith("zarc-manifest.json") for k in keys)
+    assert any(k.endswith("zarc-MT.json.gz") for k in keys)
