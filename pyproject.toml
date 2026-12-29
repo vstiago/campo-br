@@ -41,7 +41,7 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = [
-  "ecobr-core>=0.1.0,<0.2",
+  "ecobr-core>=0.1.1,<0.2",
   "pydantic>=2.10,<3",
   "mcp>=2.3.0,<3",
   "click>=8.1",

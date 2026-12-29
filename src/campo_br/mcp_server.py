@@ -438,15 +438,11 @@ def _sanitize_text(message: str) -> str:
 
 def _format_validation_error(exc: ValidationError) -> str:
     """Formata erros Pydantic via ``ecobr_core.mcp`` aplicando sanitização de domínio."""
-    formatted = _core_format_validation_error(exc, policy=CAMPO_ZERO_PII_POLICY)
-    parts: list[str] = []
-    for segment in formatted.split("; "):
-        if ": " in segment:
-            loc, msg = segment.split(": ", 1)
-            parts.append(f"{loc}: {_sanitize_text(msg)}")
-        else:
-            parts.append(_sanitize_text(segment))
-    return "; ".join(parts)
+    return _core_format_validation_error(
+        exc,
+        policy=CAMPO_ZERO_PII_POLICY,
+        sanitizer=_sanitize_text,
+    )
 
 
 def _safe_tool_error(exc: Exception) -> ToolError:
