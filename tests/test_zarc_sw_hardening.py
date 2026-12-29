@@ -172,7 +172,7 @@ def test_zarc_shard_corrupted_cache_retries_no_store_and_fails_closed() -> None:
     )
     assert out["mtRes"] == {"uf": "MT", "row_count": 1, "rows": []}
     assert out["putCounts"] == {"MT": 1, "PR": 0}
-    assert "SHA-256 divergente" in str(out["prError"]) or "SHA-256 inválido" in str(out["prError"])
+    assert "SHA-256 divergente" in str(out["prError"])
 
     fetch_calls = out["fetchCalls"]
     assert isinstance(fetch_calls, list)
@@ -267,3 +267,88 @@ def test_manifest_network_first_and_offline_reload() -> None:
     keys = [str(k) for k in raw_keys]
     assert any(k.endswith("zarc-manifest.json") for k in keys)
     assert any(k.endswith("zarc-MT.json.gz") for k in keys)
+
+
+def test_vtn_offline_reload_and_no_fallback_on_404_or_invalid_json() -> None:
+    vtn_payload = json.dumps({"uf": "MT", "ano": 2026, "rows": []}).encode("utf-8")
+    vtn_gz = gzip.compress(vtn_payload, compresslevel=9, mtime=0)
+    vtn_sha = hashlib.sha256(vtn_gz).hexdigest().lower()
+    manifest = {
+        "status": "ok",
+        "filename": "vtn-referencia.json.gz",
+        "sha256": vtn_sha,
+        "size_bytes": len(vtn_gz),
+    }
+
+    js_code = """
+    import assert from "node:assert/strict";
+    import fs from "node:fs";
+    const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+    const vtnBytes = new Uint8Array(payload.vtnBytes);
+
+    const stores = new Map();
+    globalThis.caches = {
+      async open(name) {
+        if (!stores.has(name)) stores.set(name, new Map());
+        const bucket = stores.get(name);
+        return {
+          async match(key) {
+            const entry = bucket.get(String(key));
+            return entry ? entry.clone() : undefined;
+          },
+          async put(key, resp) {
+            bucket.set(String(key), resp);
+          },
+        };
+      },
+    };
+
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.endsWith("vtn-manifest.json")) {
+        return new Response(JSON.stringify(payload.manifest), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (u.endsWith("vtn-referencia.json.gz")) {
+        return new Response(vtnBytes, { status: 200 });
+      }
+      return new Response("", { status: 404 });
+    };
+
+    const m1 = await import("./web/js/catalogs.js?vtn=1");
+    const online = await m1.loadVtnReferencia();
+    assert.deepEqual(online.data, { uf: "MT", ano: 2026, rows: [] });
+
+    // Offline (TypeError) falls back to Cache API
+    globalThis.fetch = async () => { throw new TypeError("Failed to fetch"); };
+    const m2 = await import("./web/js/catalogs.js?vtn=2");
+    const offline = await m2.loadVtnReferencia();
+    assert.deepEqual(offline.data, { uf: "MT", ano: 2026, rows: [] });
+
+    // HTTP 503 falls back to Cache API
+    globalThis.fetch = async () => new Response("err", { status: 503 });
+    const m3 = await import("./web/js/catalogs.js?vtn=3");
+    const on503 = await m3.loadVtnReferencia();
+    assert.deepEqual(on503.data, { uf: "MT", ano: 2026, rows: [] });
+
+    // HTTP 404 must NOT be masked by cached manifest
+    globalThis.fetch = async () => new Response("nope", { status: 404 });
+    const m4 = await import("./web/js/catalogs.js?vtn=4");
+    await assert.rejects(() => m4.loadVtnReferencia(), /HTTP 404/);
+
+    // HTTP 200 invalid JSON must NOT be masked by cached manifest
+    globalThis.fetch = async () => new Response("{bad-json", { status: 200 });
+    const m5 = await import("./web/js/catalogs.js?vtn=5");
+    await assert.rejects(() => m5.loadVtnReferencia(), SyntaxError);
+
+    // HTTP 200 non-object JSON must NOT be masked by cached manifest
+    globalThis.fetch = async () => new Response("[]", { status: 200 });
+    const m6 = await import("./web/js/catalogs.js?vtn=6");
+    await assert.rejects(() => m6.loadVtnReferencia(), /esperado objeto JSON/);
+
+    console.log(JSON.stringify({ ok: true }));
+    """
+    out = _run_node(js_code, {"manifest": manifest, "vtnBytes": list(vtn_gz)})
+    assert out == {"ok": True}
