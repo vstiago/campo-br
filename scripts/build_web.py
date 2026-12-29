@@ -1334,6 +1334,13 @@ def build_all() -> None:
             cache_prefix="campo-br-",
             allowed_hosts=("api.open-meteo.com",),
             require_all_js_precached=True,
+            required_sw_bypass_paths=(
+                "./data/zarc/",
+                "./data/pncp/",
+                "./data/vtn/",
+                "./data/sisser/",
+                "./data/cultivares/",
+            ),
         )
     )
     errors = [i for i in issues if i.level == "error"]

@@ -16,6 +16,7 @@ import {
   toCents,
   toScaled,
 } from "../vendor/ecobr/decimal-math.js";
+import { normalizeText } from "../vendor/ecobr/text-params.js";
 
 export {
   compareDecimal,
@@ -25,6 +26,7 @@ export {
   fromCents,
   fromScaled,
   mulDecimalHalfUp,
+  normalizeText,
   parseDecimalParts,
   toCents,
   toScaled,
@@ -244,18 +246,6 @@ export function formatDateBr(isoDate) {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(isoDate).trim());
   if (!match) return String(isoDate);
   return `${match[3]}/${match[2]}/${match[1]}`;
-}
-
-/**
- * Normaliza texto para comparação sem acentos, minúsculo e sem espaços extras.
- */
-export function normalizeText(value) {
-  return String(value ?? "")
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim()
-    .replace(/\s+/g, " ");
 }
 
 /**

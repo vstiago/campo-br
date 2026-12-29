@@ -46,7 +46,12 @@ jobs:
             --web-dir web \
             --cache-prefix campo-br- \
             --allow-host api.open-meteo.com \
-            --require-all-js-precached
+            --require-all-js-precached \
+            --require-sw-bypass ./data/zarc/ \
+            --require-sw-bypass ./data/pncp/ \
+            --require-sw-bypass ./data/vtn/ \
+            --require-sw-bypass ./data/sisser/ \
+            --require-sw-bypass ./data/cultivares/
 
       - name: Configure Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0

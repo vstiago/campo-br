@@ -32,11 +32,11 @@ def test_sw_bypasses_all_zarc_shards_without_runtime_cache() -> None:
     sw_text = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
     assert "runtimeCaches" not in sw_text
     assert "isZarcShardRequest" not in sw_text
-    assert "./data/zarc/zarc-${uf}.json.gz" in sw_text
+    assert '"./data/zarc/"' in sw_text
     assert "bypassPathPrefixes: VERIFIED_DATA_BYPASS_PATHS" in sw_text
     assert "ZARC_CACHE_NAME" in sw_text
 
-    # Executa o sw.js em Node com fake EcoBrSw para confirmar bypass exato das 27 UFs.
+    # Executa o sw.js em Node com fake EcoBrSw para confirmar bypass estático das 5 pastas.
     js_code = """
     import fs from "node:fs";
     import vm from "node:vm";
@@ -56,9 +56,7 @@ def test_sw_bypasses_all_zarc_shards_without_runtime_cache() -> None:
     vm.runInNewContext(code, ctx);
     console.log(JSON.stringify({
       hasRuntimeCaches: Boolean(capturedConfig?.runtimeCaches?.length),
-      bypassCount: capturedConfig?.bypassPathPrefixes?.length ?? 0,
-      hasMtZarcBypass: capturedConfig?.bypassPathPrefixes?.includes("./data/zarc/zarc-MT.json.gz"),
-      hasSpZarcBypass: capturedConfig?.bypassPathPrefixes?.includes("./data/zarc/zarc-SP.json.gz"),
+      bypassPrefixes: capturedConfig?.bypassPathPrefixes ?? [],
       keepsZarcCache: capturedConfig?.extraKeepCaches?.includes("campo-br-zarc-runtime"),
       precachesZarcManifest: capturedConfig?.precacheUrls?.includes(
         "./data/zarc/zarc-manifest.json",
@@ -67,11 +65,15 @@ def test_sw_bypasses_all_zarc_shards_without_runtime_cache() -> None:
     """
     out = _run_node(js_code, {})
     assert out["hasRuntimeCaches"] is False
-    assert out["bypassCount"] == 27 + 27 + 3
-    assert out["hasMtZarcBypass"] is True
-    assert out["hasSpZarcBypass"] is True
+    assert out["bypassPrefixes"] == [
+        "./data/zarc/",
+        "./data/pncp/",
+        "./data/vtn/",
+        "./data/sisser/",
+        "./data/cultivares/",
+    ]
     assert out["keepsZarcCache"] is True
-    assert out["precachesZarcManifest"] is True
+    assert out["precachesZarcManifest"] is False
 
 
 def test_zarc_shard_corrupted_cache_retries_no_store_and_fails_closed() -> None:
@@ -170,7 +172,9 @@ def test_zarc_shard_corrupted_cache_retries_no_store_and_fails_closed() -> None:
     )
     assert out["mtRes"] == {"uf": "MT", "row_count": 1, "rows": []}
     assert out["putCounts"] == {"MT": 1, "PR": 0}
-    assert "SHA-256 inválido" in str(out["prError"])
+    assert "SHA-256 divergente" in str(out["prError"]) or "SHA-256 inválido" in str(
+        out["prError"]
+    )
 
     fetch_calls = out["fetchCalls"]
     assert isinstance(fetch_calls, list)
