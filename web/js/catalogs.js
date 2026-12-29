@@ -47,14 +47,6 @@ function resolveDataUrl(relPath) {
   return new URL(relPath, APP_ROOT_URL).href;
 }
 
-async function fetchBytes(url, fetchInit = undefined) {
-  const resp = fetchInit ? await fetch(url, fetchInit) : await fetch(url);
-  if (!resp.ok) {
-    throw new Error(`Falha ao baixar ${url} (HTTP ${resp.status}).`);
-  }
-  return await resp.arrayBuffer();
-}
-
 async function fetchVerifyAndCacheGz(url, cacheName, verifyOpts, validator = null) {
   return await fetchVerifyAndCacheJson(url, {
     cacheName,
@@ -69,53 +61,69 @@ async function fetchVerifyAndCacheGz(url, cacheName, verifyOpts, validator = nul
 
 /**
  * Busca manifesto com `cache: "no-cache"`, persiste em Cache API ao obter 200 JSON válido
- * e recai para o cache local apenas em falha de rede (reload offline).
+ * e recai para o cache local exclusivamente em falha de rede ou HTTP 5xx (sem mascarar
+ * HTTP 4xx determinístico ou JSON 200 inválido).
  */
 async function fetchManifestNetworkFirst(url, cacheName, label) {
+  let isNetworkError = false;
+  let isServerError = false;
+  let resp;
   try {
-    const resp = await fetch(url, { cache: "no-cache" });
+    resp = await fetch(url, { cache: "no-cache" });
+  } catch {
+    isNetworkError = true;
+  }
+
+  let parsed = null;
+  let fetchError = null;
+  if (!isNetworkError && resp) {
     if (!resp.ok) {
-      throw new Error(`Não foi possível carregar ${label} (HTTP ${resp.status}).`);
-    }
-    const parsed = await resp.json();
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      throw new Error(`Manifesto inválido para ${label}: esperado objeto JSON.`);
-    }
-    if (typeof globalThis.caches !== "undefined" && cacheName) {
-      try {
-        const cache = await globalThis.caches.open(cacheName);
-        await cache.put(
-          url,
-          new Response(JSON.stringify(parsed), {
-            status: 200,
-            headers: { "Content-Type": "application/json; charset=utf-8" },
-          }),
-        );
-      } catch {
-        // Ignora Cache API indisponível ou bloqueada por quota.
+      isServerError = resp.status >= 500;
+      fetchError = new Error(`Não foi possível carregar ${label} (HTTP ${resp.status}).`);
+    } else {
+      const body = await resp.json();
+      if (!body || typeof body !== "object" || Array.isArray(body)) {
+        throw new Error(`Manifesto inválido para ${label}: esperado objeto JSON.`);
       }
+      parsed = body;
+      if (typeof globalThis.caches !== "undefined" && cacheName) {
+        try {
+          const cache = await globalThis.caches.open(cacheName);
+          await cache.put(
+            url,
+            new Response(JSON.stringify(parsed), {
+              status: 200,
+              headers: { "Content-Type": "application/json; charset=utf-8" },
+            }),
+          );
+        } catch {
+          // Ignora Cache API indisponível ou bloqueada por quota.
+        }
+      }
+      return parsed;
     }
-    return parsed;
-  } catch (err) {
+  }
+
+  if (isNetworkError || isServerError) {
     if (typeof globalThis.caches !== "undefined" && cacheName) {
       try {
         const cache = await globalThis.caches.open(cacheName);
         const cached = await cache.match(url);
         if (cached && cached.ok) {
-          const parsed = await cached.json();
-          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-            return parsed;
+          const cachedParsed = await cached.json();
+          if (cachedParsed && typeof cachedParsed === "object" && !Array.isArray(cachedParsed)) {
+            return cachedParsed;
           }
         }
       } catch {
         // Sem fallback de cache utilizável.
       }
     }
-    if (err instanceof Error && err.message.startsWith(`Não foi possível carregar ${label}`)) {
-      throw err;
-    }
-    throw new Error(`Não foi possível carregar ${label} (rede indisponível e sem cache local).`);
   }
+  if (fetchError) {
+    throw fetchError;
+  }
+  throw new Error(`Não foi possível carregar ${label} (rede indisponível e sem cache local).`);
 }
 
 export async function loadParamsPayload() {
@@ -204,7 +212,12 @@ export async function loadMunicipiosCatalog() {
   }
   const manifest = await manResp.json();
   const artifact = manifest.artifact;
-  const gzBuf = await fetchBytes(resolveDataUrl(`data/${artifact.filename}`));
+  const artifactUrl = resolveDataUrl(`data/${artifact.filename}`);
+  const gzResp = await fetch(artifactUrl);
+  if (!gzResp.ok) {
+    throw new Error(`Falha ao baixar ${artifactUrl} (HTTP ${gzResp.status}).`);
+  }
+  const gzBuf = await gzResp.arrayBuffer();
   const payload = await verifyAndGunzipJson(gzBuf, {
     expectedSha256: artifact.sha256,
     expectedSizeBytes: artifact.size_bytes,

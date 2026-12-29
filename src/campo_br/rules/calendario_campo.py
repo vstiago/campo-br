@@ -64,6 +64,8 @@ def build_ics_content(
     for ev in eventos:
         start_compact = ev.data_limite.strftime("%Y%m%d")
         end_compact = (ev.data_limite + timedelta(days=1)).strftime("%Y%m%d")
+        # Nota: sanitize_ics_single_line (ecobr_core.ics) remove [\r\n]+ -> "",
+        # enquanto calendario-campo.js substitui quebras por espaço (" ") em entradas malformadas.
         safe_codigo = sanitize_ics_single_line(ev.codigo)
         safe_url = sanitize_ics_single_line(ev.url_oficial)
         desc_full = (
