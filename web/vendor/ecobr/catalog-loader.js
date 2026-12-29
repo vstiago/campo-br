@@ -371,7 +371,7 @@ export async function readCachedBytes(url, cacheName) {
   try {
     const cache = await cacheStorage.open(cacheName);
     const match = await cache.match(url);
-    if (!match) {
+    if (!match || !match.ok) {
       return null;
     }
     const buf = await match.arrayBuffer();
@@ -415,18 +415,21 @@ export async function writeVerifiedCacheBytes(
 
 /**
  * Fluxo completo offline-first: lê cache -> verifica SHA-256/tamanho -> em falha ou miss
- * busca rede (com 1 retry `cache: "no-store"` se o cache estiver corrompido/obsoleto) ->
+ * busca rede (com limite streaming pré-hash `maxRawBytes`, sem retentar HTTP 4xx determinístico,
+ * e 1 retry `cache: "no-store"` em cache obsoleto/corrompido ou 5xx/rede/integridade) ->
  * verifica -> parseia (com ou sem gunzip) -> valida -> grava bytes verificados no cache.
  * @param {string} url
  * @param {{
  *   cacheName?: string,
  *   expectedSha256: string,
  *   expectedSizeBytes?: number,
+ *   maxRawBytes?: number,
  *   maxDecompressedBytes?: number,
  *   label?: string,
  *   validator?: (parsed: any) => void,
  *   gzip?: boolean,
  *   fetchImpl?: typeof globalThis.fetch,
+ *   initialFetchCache?: RequestCache,
  * }} options
  * @returns {Promise<any>}
  */
@@ -436,13 +439,20 @@ export async function fetchVerifyAndCacheJson(
     cacheName = "",
     expectedSha256,
     expectedSizeBytes,
+    maxRawBytes,
     maxDecompressedBytes = DEFAULT_MAX_DECOMPRESSED_BYTES,
     label = "recurso",
     validator,
     gzip = true,
     fetchImpl,
+    initialFetchCache,
   },
 ) {
+  const rawLimit = maxRawBytes ?? expectedSizeBytes ?? DEFAULT_MAX_DECOMPRESSED_BYTES;
+  if (!Number.isInteger(rawLimit) || rawLimit < 0) {
+    throw new RangeError(`maxRawBytes inválido para '${label}': esperado inteiro >= 0.`);
+  }
+
   /**
    * @param {Uint8Array<ArrayBuffer>} rawBytes
    * @returns {Promise<{ parsed: any, verified: Uint8Array<ArrayBuffer> }>}
@@ -490,15 +500,68 @@ export async function fetchVerifyAndCacheJson(
   const fetchBytes = async (init) => {
     const resp = await doFetch(url, init);
     if (!resp.ok) {
-      throw new Error(`Falha ao carregar '${label}' (HTTP ${resp.status}).`);
+      const httpErr = /** @type {Error & { httpStatus?: number }} */ (
+        new Error(`Falha ao carregar '${label}' (HTTP ${resp.status}).`)
+      );
+      httpErr.httpStatus = resp.status;
+      throw httpErr;
+    }
+    const makeOverflowError = () => {
+      const err = /** @type {Error & { noRetry?: boolean }} */ (
+        new Error(`Resposta bruta de '${label}' excedeu limite seguro (${rawLimit} bytes).`)
+      );
+      err.noRetry = true;
+      return err;
+    };
+    const contentLengthHeader = resp.headers?.get?.("content-length");
+    if (contentLengthHeader && /^\d+$/.test(contentLengthHeader.trim())) {
+      const declared = Number(contentLengthHeader.trim());
+      if (Number.isFinite(declared) && declared > rawLimit) {
+        await resp.body?.cancel?.().catch(() => {});
+        throw makeOverflowError();
+      }
+    }
+    if (resp.body && typeof resp.body.getReader === "function") {
+      const reader = resp.body.getReader();
+      /** @type {Uint8Array[]} */
+      const chunks = [];
+      let total = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!value) continue;
+          const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
+          total += chunk.byteLength;
+          if (total > rawLimit) {
+            await reader.cancel().catch(() => {});
+            throw makeOverflowError();
+          }
+          chunks.push(chunk);
+        }
+      } finally {
+        reader.releaseLock?.();
+      }
+      const out = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) {
+        out.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      return out;
     }
     const buf = await resp.arrayBuffer();
+    if (buf.byteLength > rawLimit) {
+      throw makeOverflowError();
+    }
     return new Uint8Array(buf);
   };
 
   let lastErr;
   /** @type {RequestInit[]} */
-  const attempts = hadCachedEntry ? [{ cache: "no-store" }] : [{}, { cache: "no-store" }];
+  const attempts = hadCachedEntry
+    ? [{ cache: "no-store" }]
+    : [initialFetchCache ? { cache: initialFetchCache } : {}, { cache: "no-store" }];
   for (let i = 0; i < attempts.length; i += 1) {
     try {
       const raw = await fetchBytes(attempts[i]);
@@ -511,6 +574,18 @@ export async function fetchVerifyAndCacheJson(
       return parsed;
     } catch (err) {
       lastErr = err;
+      const meta = /** @type {{ httpStatus?: number, noRetry?: boolean }} */ (err);
+      if (meta?.noRetry) {
+        break;
+      }
+      if (
+        !hadCachedEntry &&
+        typeof meta?.httpStatus === "number" &&
+        meta.httpStatus >= 400 &&
+        meta.httpStatus < 500
+      ) {
+        break;
+      }
     }
   }
   throw lastErr ?? new Error(`Falha ao carregar e validar '${label}'.`);
