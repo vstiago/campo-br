@@ -996,8 +996,6 @@ def load_params(version_or_date: str | date | None = None) -> StatutoryParams:
     normalized: str | date | None = (
         version_or_date.date() if isinstance(version_or_date, datetime) else version_or_date
     )
-    if isinstance(normalized, date) and normalized < versions[0].meta.effective_from:
-        return versions[0]
     try:
         return select_params_by_version_or_date(
             versions,

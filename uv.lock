@@ -141,7 +141,7 @@ web = [
 requires-dist = [
     { name = "click", specifier = ">=8.1" },
     { name = "duckdb", marker = "extra == 'etl'", specifier = ">=1.2" },
-    { name = "ecobr-core", specifier = ">=0.1.1,<0.2" },
+    { name = "ecobr-core", specifier = ">=0.1.2,<0.2" },
     { name = "httpx", marker = "extra == 'etl'", specifier = ">=0.27" },
     { name = "mcp", specifier = ">=2.3.0,<3" },
     { name = "openpyxl", marker = "extra == 'etl'", specifier = ">=3.1" },
@@ -152,12 +152,12 @@ provides-extras = ["etl"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "ecobr-kit", extras = ["graphics"], git = "https://github.com/vstiago/ecobr-kit.git?rev=v0.3.0" },
+    { name = "ecobr-kit", extras = ["graphics"], git = "https://github.com/vstiago/ecobr-kit.git?rev=v0.3.1" },
     { name = "mypy", specifier = ">=1.13" },
     { name = "pytest", specifier = ">=8.3" },
     { name = "ruff", specifier = ">=0.8" },
 ]
-web = [{ name = "ecobr-kit", extras = ["graphics"], git = "https://github.com/vstiago/ecobr-kit.git?rev=v0.3.0" }]
+web = [{ name = "ecobr-kit", extras = ["graphics"], git = "https://github.com/vstiago/ecobr-kit.git?rev=v0.3.1" }]
 
 [[package]]
 name = "certifi"
@@ -360,20 +360,20 @@ wheels = [
 
 [[package]]
 name = "ecobr-core"
-version = "0.1.1"
+version = "0.1.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c6/e9/27843f9a16c880e15b598c5c411ead07e90294750a6736c6bc4b55d6c0d9/ecobr_core-0.1.1.tar.gz", hash = "sha256:2215c2e810444386c55d58276c6ed0e032f9b1c8e93ab933f8642274fe9eea02", size = 47229, upload-time = "2026-12-29T05:11:33.096Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bd/5c/be430a45cc54caa0fb1c27390227eb483533dd4d5dd86d8a52e1a24a959e/ecobr_core-0.1.2.tar.gz", hash = "sha256:ce5fa64a11ab509c5c4b854a57d8abf48dc259753589ffd76eda22cdd64fdbc6", size = 50360, upload-time = "2026-12-29T10:32:25.767Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ab/bf/c61e725f4e804e6573000118e2abe0ea56250bcae2588d80427b8d360d06/ecobr_core-0.1.1-py3-none-any.whl", hash = "sha256:ede001528d4565ef6db67b93d431028e4d9ecd4a56c347005e009e83ed8e86eb", size = 39218, upload-time = "2026-12-29T05:11:31.828Z" },
+    { url = "https://files.pythonhosted.org/packages/91/ea/7ef54c3190405c65d1bfd98bb142a9d52457d1050aefdadd72773e9931d4/ecobr_core-0.1.2-py3-none-any.whl", hash = "sha256:8f9b6fd694fb098595391cad940a868684d821d43130319da6e8f4a8c79a5be1", size = 40496, upload-time = "2026-12-29T10:32:24.688Z" },
 ]
 
 [[package]]
 name = "ecobr-kit"
-version = "0.3.0"
-source = { git = "https://github.com/vstiago/ecobr-kit.git?rev=v0.3.0#9aee05efca7d5b5d2052328b4f085128e9f4fe0e" }
+version = "0.3.1"
+source = { git = "https://github.com/vstiago/ecobr-kit.git?rev=v0.3.1#f80be20cc907506154961c43b9d4edb6574bd8eb" }
 
 [package.optional-dependencies]
 graphics = [

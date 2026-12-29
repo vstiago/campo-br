@@ -41,7 +41,7 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = [
-  "ecobr-core>=0.1.1,<0.2",
+  "ecobr-core>=0.1.2,<0.2",
   "pydantic>=2.10,<3",
   "mcp>=2.3.0,<3",
   "click>=8.1",
@@ -57,7 +57,7 @@ etl = [
 
 [dependency-groups]
 web = [
-  "ecobr-kit[graphics] @ git+https://github.com/vstiago/ecobr-kit.git@v0.3.0",
+  "ecobr-kit[graphics] @ git+https://github.com/vstiago/ecobr-kit.git@v0.3.1",
 ]
 dev = [
   { include-group = "web" },

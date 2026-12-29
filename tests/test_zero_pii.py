@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -308,3 +309,60 @@ def test_strict_output_model_is_frozen_and_forbids_extra() -> None:
 
     with pytest.raises(ValidationError):
         _SampleOutput.model_validate({"resumo": "ok", "valor": "10.00", "extra": 1})
+
+
+def test_validation_error_semicolon_pii_and_exact_fs_prefixes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from ecobr_core.mcp import format_validation_error
+
+    import campo_br.catalog._fs as fs_mod
+    from campo_br.core.zero_pii import CAMPO_ZERO_PII_POLICY
+
+    secret_cpf = "123.456.789-01"
+    with pytest.raises(ValidationError) as exc_info:
+        _SampleInput.model_validate(
+            {
+                "codigo_ibge": "5107925",
+                "uf": "MT",
+                "area_ha": "120.5",
+                "observacao": f"ok; {secret_cpf}",
+            }
+        )
+    formatted = format_validation_error(exc_info.value, policy=CAMPO_ZERO_PII_POLICY)
+    assert secret_cpf not in formatted
+    assert "Zero-PII" in formatted
+
+    # Exact prefix check: http_get_bytes_with_backoff only converts HTTP limit prefix
+    monkeypatch.setattr(
+        fs_mod,
+        "http_get_bytes",
+        lambda *_a, **_kw: (_ for _ in ()).throw(ValueError("Resposta HTTP excedeu limite (10).")),
+    )
+    with pytest.raises(RuntimeError, match="Resposta HTTP excedeu limite"):
+        fs_mod.http_get_bytes_with_backoff("https://dados.gov.br/test")
+
+    monkeypatch.setattr(
+        fs_mod,
+        "http_get_bytes",
+        lambda *_a, **_kw: (_ for _ in ()).throw(ValueError("Download excedeu limite (10).")),
+    )
+    with pytest.raises(ValueError, match="Download excedeu limite"):
+        fs_mod.http_get_bytes_with_backoff("https://dados.gov.br/test")
+
+    # Exact prefix check: stream_https_to_file_nofollow only converts Download limit prefix
+    monkeypatch.setattr(
+        fs_mod,
+        "download_https_to_file",
+        lambda *_a, **_kw: (_ for _ in ()).throw(ValueError("Download excedeu limite (10).")),
+    )
+    with pytest.raises(RuntimeError, match="Download excedeu limite"):
+        fs_mod.stream_https_to_file_nofollow("https://dados.gov.br/test", tmp_path / "x.bin")
+
+    monkeypatch.setattr(
+        fs_mod,
+        "download_https_to_file",
+        lambda *_a, **_kw: (_ for _ in ()).throw(ValueError("Resposta HTTP excedeu limite (10).")),
+    )
+    with pytest.raises(ValueError, match="Resposta HTTP excedeu limite"):
+        fs_mod.stream_https_to_file_nofollow("https://dados.gov.br/test", tmp_path / "x.bin")
