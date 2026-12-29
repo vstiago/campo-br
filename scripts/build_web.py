@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import html as html_lib
 import json
 import re
@@ -11,6 +12,13 @@ from typing import Final
 
 from ecobr_kit.audit import WebAuditConfig, audit_web_dir
 from ecobr_kit.og_cards import OgCardSpec, inspect_png_dimensions, render_og_card_png
+from ecobr_kit.site_builder import (
+    DataStageMapping,
+    RouteSeoMeta,
+    render_robots_txt,
+    rewrite_seo_head,
+    stage_data_files,
+)
 from ecobr_kit.web_builder import (
     NotFoundLink,
     NotFoundPageConfig,
@@ -26,7 +34,58 @@ from campo_br import __version__
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "web"
+PKG_DATA_DIR = ROOT / "src" / "campo_br" / "data"
 OG_DIR = WEB_DIR / "og"
+
+STAGED_WEB_DATA_MAPPINGS: tuple[DataStageMapping, ...] = (
+    DataStageMapping(
+        PKG_DATA_DIR / "municipios-agro.json.gz",
+        WEB_DIR / "data" / "municipios-agro.json.gz",
+    ),
+    DataStageMapping(
+        PKG_DATA_DIR / "municipios-manifest.json",
+        WEB_DIR / "data" / "municipios-manifest.json",
+    ),
+    DataStageMapping(
+        PKG_DATA_DIR / "cultivares-resumo.json.gz",
+        WEB_DIR / "data" / "cultivares" / "cultivares-resumo.json.gz",
+    ),
+    DataStageMapping(
+        PKG_DATA_DIR / "cultivares-manifest.json",
+        WEB_DIR / "data" / "cultivares" / "cultivares-manifest.json",
+    ),
+    DataStageMapping(
+        PKG_DATA_DIR / "sisser-resumo.json.gz",
+        WEB_DIR / "data" / "sisser" / "sisser-resumo.json.gz",
+    ),
+    DataStageMapping(
+        PKG_DATA_DIR / "sisser-manifest.json",
+        WEB_DIR / "data" / "sisser" / "sisser-manifest.json",
+    ),
+    DataStageMapping(
+        PKG_DATA_DIR / "vtn-referencia.json.gz",
+        WEB_DIR / "data" / "vtn" / "vtn-referencia.json.gz",
+    ),
+    DataStageMapping(
+        PKG_DATA_DIR / "vtn-manifest.json",
+        WEB_DIR / "data" / "vtn" / "vtn-manifest.json",
+    ),
+    DataStageMapping(
+        PKG_DATA_DIR / "pncp-manifest.json",
+        WEB_DIR / "data" / "pncp" / "pncp-manifest.json",
+    ),
+    DataStageMapping(
+        PKG_DATA_DIR / "zarc-manifest.json",
+        WEB_DIR / "data" / "zarc" / "zarc-manifest.json",
+    ),
+)
+
+
+def stage_web_data(*, check: bool = False) -> list[Path]:
+    """Copia (ou valida) as 10 cópias canônicas de ``src/campo_br/data/`` em ``web/data/``."""
+    return stage_data_files(STAGED_WEB_DATA_MAPPINGS, check=check)
+
+
 BASE_URL: Final[str] = "https://vstiago.github.io/campo-br"
 SITEMAP_LASTMOD: Final[str] = "2026-12-28"
 CSP_CONTENT: Final[str] = (
@@ -1049,9 +1108,6 @@ def _build_route_html(base_html: str, route: RouteSpec, *, noindex: bool = False
     url = f"{BASE_URL}/{route.slug}/"
     og_url = f"{BASE_URL}/og-image.png" if noindex else f"{BASE_URL}/og/{route.slug}.png"
     esc_title = html_lib.escape(route.title, quote=True)
-    esc_desc = html_lib.escape(route.description, quote=True)
-    esc_url = html_lib.escape(url, quote=True)
-    esc_og = html_lib.escape(og_url, quote=True)
 
     out = rewrite_relative_asset_urls(base_html, prefix="../")
     out = out.replace(
@@ -1059,44 +1115,17 @@ def _build_route_html(base_html: str, route: RouteSpec, *, noindex: bool = False
         f'data-initial-tab="{route.slug}" class="is-tool-mode"',
         1,
     )
-    out = _replace_meta_tag(
-        out, r"<title>.*?</title>", f"<title>{html_lib.escape(route.title)}</title>"
+    meta = RouteSeoMeta(
+        title=route.title,
+        description=route.description,
+        canonical_url=url,
+        og_image_url=og_url,
+        robots="noindex, follow" if noindex else "index,follow,max-image-preview:large",
     )
-    out = _replace_meta_tag(
+    out = rewrite_seo_head(
         out,
-        r'<meta\s+name="description"\s+content="[^"]*"\s*/>',
-        f'<meta name="description" content="{esc_desc}" />',
-    )
-    if noindex:
-        out = _replace_meta_tag(
-            out,
-            r'<meta\s+name="robots"\s+content="[^"]*"\s*/>',
-            '<meta name="robots" content="noindex, follow" />',
-        )
-    out = _replace_meta_tag(
-        out,
-        r'<link\s+rel="canonical"\s+href="[^"]*"\s*/>',
-        f'<link rel="canonical" href="{esc_url}" />',
-    )
-    out = _replace_meta_tag(
-        out,
-        r'<meta\s+property="og:title"\s+content="[^"]*"\s*/>',
-        f'<meta property="og:title" content="{esc_title}" />',
-    )
-    out = _replace_meta_tag(
-        out,
-        r'<meta\s+property="og:description"\s+content="[^"]*"\s*/>',
-        f'<meta property="og:description" content="{esc_desc}" />',
-    )
-    out = _replace_meta_tag(
-        out,
-        r'<meta\s+property="og:url"\s+content="[^"]*"\s*/>',
-        f'<meta property="og:url" content="{esc_url}" />',
-    )
-    out = _replace_meta_tag(
-        out,
-        r'<meta\s+property="og:image"\s+content="[^"]*"\s*/>',
-        f'<meta property="og:image" content="{esc_og}" />',
+        meta,
+        jsonld_script_html=_render_route_jsonld(route, url=url, og_url=og_url, noindex=noindex),
     )
     out = _replace_meta_tag(
         out,
@@ -1105,28 +1134,8 @@ def _build_route_html(base_html: str, route: RouteSpec, *, noindex: bool = False
     )
     out = _replace_meta_tag(
         out,
-        r'<meta\s+name="twitter:title"\s+content="[^"]*"\s*/>',
-        f'<meta name="twitter:title" content="{esc_title}" />',
-    )
-    out = _replace_meta_tag(
-        out,
-        r'<meta\s+name="twitter:description"\s+content="[^"]*"\s*/>',
-        f'<meta name="twitter:description" content="{esc_desc}" />',
-    )
-    out = _replace_meta_tag(
-        out,
-        r'<meta\s+name="twitter:image"\s+content="[^"]*"\s*/>',
-        f'<meta name="twitter:image" content="{esc_og}" />',
-    )
-    out = _replace_meta_tag(
-        out,
         r'<meta\s+name="twitter:image:alt"\s+content="[^"]*"\s*/>',
         f'<meta name="twitter:image:alt" content="{esc_title}" />',
-    )
-    out = _replace_meta_tag(
-        out,
-        r'<script\s+id="structured-data"\s+type="application/ld\+json">.*?</script>',
-        _render_route_jsonld(route, url=url, og_url=og_url, noindex=noindex),
     )
     out = replace_element_inner_html(out, "hero-title", html_lib.escape(route.hero_title))
     out = replace_element_inner_html(
@@ -1264,10 +1273,11 @@ def _build_llms_full_txt() -> str:
 
 
 def _build_robots_txt() -> str:
-    return f"User-agent: *\nAllow: /\n\nSitemap: {BASE_URL}/sitemap.xml\n"
+    return render_robots_txt(BASE_URL)
 
 
 def build_all() -> None:
+    stage_web_data()
     index_path = WEB_DIR / "index.html"
     base_html = index_path.read_text(encoding="utf-8")
 
@@ -1355,5 +1365,21 @@ def build_all() -> None:
     )
 
 
-if __name__ == "__main__":
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Build estático PWA/SEO de campo-br.")
+    parser.add_argument(
+        "--stage-data-only",
+        action="store_true",
+        help="Apenas copia as 10 cópias canônicas de src/campo_br/data/ para web/data/.",
+    )
+    args = parser.parse_args(argv)
+    if args.stage_data_only:
+        staged = stage_web_data()
+        print(f"OK: {len(staged)} arquivo(s) staged em web/data/.")
+        return 0
     build_all()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

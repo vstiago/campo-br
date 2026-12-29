@@ -172,9 +172,7 @@ def test_zarc_shard_corrupted_cache_retries_no_store_and_fails_closed() -> None:
     )
     assert out["mtRes"] == {"uf": "MT", "row_count": 1, "rows": []}
     assert out["putCounts"] == {"MT": 1, "PR": 0}
-    assert "SHA-256 divergente" in str(out["prError"]) or "SHA-256 inválido" in str(
-        out["prError"]
-    )
+    assert "SHA-256 divergente" in str(out["prError"]) or "SHA-256 inválido" in str(out["prError"])
 
     fetch_calls = out["fetchCalls"]
     assert isinstance(fetch_calls, list)
