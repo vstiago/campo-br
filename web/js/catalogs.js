@@ -5,7 +5,14 @@
  * Zero dependências externas, compatível com navegador e Node v22 (via WebCrypto).
  */
 
+import {
+  fetchVerifyAndCacheJson,
+  sha256Hex,
+  verifyAndGunzipJson,
+} from "../vendor/ecobr/catalog-loader.js";
 import { normalizeText } from "./money.js";
+
+export { sha256Hex, verifyAndGunzipJson };
 
 export const ZARC_CACHE_NAME = "campo-br-zarc-runtime";
 export const PNCP_CACHE_NAME = "campo-br-pncp-runtime";
@@ -40,88 +47,6 @@ function resolveDataUrl(relPath) {
   return new URL(relPath, APP_ROOT_URL).href;
 }
 
-function bytesToHex(buffer) {
-  const arr = new Uint8Array(buffer);
-  let out = "";
-  for (let i = 0; i < arr.length; i += 1) {
-    out += arr[i].toString(16).padStart(2, "0");
-  }
-  return out;
-}
-
-/**
- * Calcula SHA-256 hexadecimal via WebCrypto (`crypto.subtle.digest`).
- */
-export async function sha256Hex(arrayBuffer) {
-  const digest = await globalThis.crypto.subtle.digest("SHA-256", arrayBuffer);
-  return bytesToHex(digest).toLowerCase();
-}
-
-/**
- * Verifica integridade (tamanho e SHA-256) ANTES de descomprimir com DecompressionStream('gzip').
- */
-export async function verifyAndGunzipJson(gzBytes, { expectedSha256, expectedSizeBytes, label }) {
-  const raw =
-    gzBytes instanceof ArrayBuffer
-      ? new Uint8Array(gzBytes)
-      : new Uint8Array(gzBytes.buffer, gzBytes.byteOffset, gzBytes.byteLength);
-  const expSize = Number(expectedSizeBytes);
-  if (!Number.isInteger(expSize) || expSize <= 0) {
-    throw new Error(`Manifesto sem tamanho esperado válido para ${label}.`);
-  }
-  if (raw.byteLength !== expSize) {
-    throw new Error(
-      `Integridade rejeitada para ${label}: tamanho esperado ${expSize} bytes, obtido ${raw.byteLength} bytes.`,
-    );
-  }
-  if (!expectedSha256) {
-    throw new Error(`Manifesto sem SHA-256 obrigatório para ${label}.`);
-  }
-  const actualSha = await sha256Hex(raw);
-  const expSha = String(expectedSha256).trim().toLowerCase();
-  if (actualSha !== expSha) {
-    throw new Error(
-      `SHA-256 inválido para ${label}: esperado ${expSha}, obtido ${actualSha}.`,
-    );
-  }
-  if (typeof globalThis.DecompressionStream !== "function") {
-    throw new Error("Navegador sem suporte a DecompressionStream('gzip'). Atualize o navegador.");
-  }
-  const stream = new Response(raw).body.pipeThrough(new globalThis.DecompressionStream("gzip"));
-  const text = await new Response(stream).text();
-  return JSON.parse(text);
-}
-
-async function readCachedBytes(url, cacheName) {
-  if (typeof globalThis.caches === "undefined" || !cacheName) return null;
-  try {
-    const cache = await globalThis.caches.open(cacheName);
-    const cached = await cache.match(url);
-    if (cached && cached.ok) {
-      return await cached.arrayBuffer();
-    }
-  } catch {
-    // Cache API indisponível (ex.: aba anônima restrita).
-  }
-  return null;
-}
-
-async function writeVerifiedCacheBytes(url, cacheName, rawBytes) {
-  if (typeof globalThis.caches === "undefined" || !cacheName) return;
-  try {
-    const cache = await globalThis.caches.open(cacheName);
-    await cache.put(
-      url,
-      new Response(rawBytes.slice(0), {
-        status: 200,
-        headers: { "Content-Type": "application/gzip" },
-      }),
-    );
-  } catch {
-    // Ignora falha de cota no armazenamento local.
-  }
-}
-
 async function fetchBytes(url, fetchInit = undefined) {
   const resp = fetchInit ? await fetch(url, fetchInit) : await fetch(url);
   if (!resp.ok) {
@@ -130,29 +55,66 @@ async function fetchBytes(url, fetchInit = undefined) {
   return await resp.arrayBuffer();
 }
 
-async function fetchBytesWithOptionalCache(url, cacheName = null) {
-  const cached = await readCachedBytes(url, cacheName);
-  if (cached) return { buf: cached, fromCache: true };
-  return { buf: await fetchBytes(url), fromCache: false };
+async function fetchVerifyAndCacheGz(url, cacheName, verifyOpts, validator = null) {
+  return await fetchVerifyAndCacheJson(url, {
+    cacheName,
+    expectedSha256: verifyOpts.expectedSha256,
+    expectedSizeBytes: verifyOpts.expectedSizeBytes,
+    maxDecompressedBytes: verifyOpts.maxDecompressedBytes,
+    label: verifyOpts.label,
+    validator: validator ?? undefined,
+    gzip: true,
+  });
 }
 
-async function fetchVerifyAndCacheGz(url, cacheName, verifyOpts, validator = null) {
-  const { buf, fromCache } = await fetchBytesWithOptionalCache(url, cacheName);
+/**
+ * Busca manifesto com `cache: "no-cache"`, persiste em Cache API ao obter 200 JSON válido
+ * e recai para o cache local apenas em falha de rede (reload offline).
+ */
+async function fetchManifestNetworkFirst(url, cacheName, label) {
   try {
-    const parsed = await verifyAndGunzipJson(buf, verifyOpts);
-    if (validator) validator(parsed);
-    if (!fromCache) {
-      await writeVerifiedCacheBytes(url, cacheName, buf);
+    const resp = await fetch(url, { cache: "no-cache" });
+    if (!resp.ok) {
+      throw new Error(`Não foi possível carregar ${label} (HTTP ${resp.status}).`);
+    }
+    const parsed = await resp.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error(`Manifesto inválido para ${label}: esperado objeto JSON.`);
+    }
+    if (typeof globalThis.caches !== "undefined" && cacheName) {
+      try {
+        const cache = await globalThis.caches.open(cacheName);
+        await cache.put(
+          url,
+          new Response(JSON.stringify(parsed), {
+            status: 200,
+            headers: { "Content-Type": "application/json; charset=utf-8" },
+          }),
+        );
+      } catch {
+        // Ignora Cache API indisponível ou bloqueada por quota.
+      }
     }
     return parsed;
   } catch (err) {
-    if (!fromCache) throw err;
-    // Cache local corrompido/obsoleto: refaz 1 fetch na rede sem cache HTTP e revalida antes de gravar.
-    const freshBuf = await fetchBytes(url, { cache: "no-store" });
-    const parsed = await verifyAndGunzipJson(freshBuf, verifyOpts);
-    if (validator) validator(parsed);
-    await writeVerifiedCacheBytes(url, cacheName, freshBuf);
-    return parsed;
+    if (typeof globalThis.caches !== "undefined" && cacheName) {
+      try {
+        const cache = await globalThis.caches.open(cacheName);
+        const cached = await cache.match(url);
+        if (cached && cached.ok) {
+          const parsed = await cached.json();
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            return parsed;
+          }
+        }
+      } catch {
+        // Sem fallback de cache utilizável.
+      }
+    }
+    if (err instanceof Error && err.message.startsWith(`Não foi possível carregar ${label}`)) {
+      throw err;
+    }
+    throw new Error(`Não foi possível carregar ${label} (rede indisponível e sem cache local).`);
   }
 }
 
@@ -278,11 +240,11 @@ export function searchMunicipiosInMemory(all, query, limit = 15) {
 
 export async function loadZarcManifest() {
   if (memCache.zarcManifest) return memCache.zarcManifest;
-  const resp = await fetch(resolveDataUrl("data/zarc/zarc-manifest.json"));
-  if (!resp.ok) {
-    throw new Error(`Não foi possível carregar zarc-manifest.json (HTTP ${resp.status}).`);
-  }
-  memCache.zarcManifest = await resp.json();
+  memCache.zarcManifest = await fetchManifestNetworkFirst(
+    resolveDataUrl("data/zarc/zarc-manifest.json"),
+    ZARC_CACHE_NAME,
+    "zarc-manifest.json",
+  );
   return memCache.zarcManifest;
 }
 
@@ -388,11 +350,11 @@ export async function fetchOpenMeteoCentroid72h(muni) {
 
 export async function loadPncpManifest() {
   if (memCache.pncpManifest) return memCache.pncpManifest;
-  const resp = await fetch(resolveDataUrl("data/pncp/pncp-manifest.json"));
-  if (!resp.ok) {
-    throw new Error(`Não foi possível carregar pncp-manifest.json (HTTP ${resp.status}).`);
-  }
-  memCache.pncpManifest = await resp.json();
+  memCache.pncpManifest = await fetchManifestNetworkFirst(
+    resolveDataUrl("data/pncp/pncp-manifest.json"),
+    PNCP_CACHE_NAME,
+    "pncp-manifest.json",
+  );
   return memCache.pncpManifest;
 }
 
@@ -439,11 +401,11 @@ export async function loadVtnReferencia() {
   if (memCache.vtnData && memCache.vtnManifest) {
     return { manifest: memCache.vtnManifest, data: memCache.vtnData };
   }
-  const resp = await fetch(resolveDataUrl("data/vtn/vtn-manifest.json"));
-  if (!resp.ok) {
-    throw new Error(`Não foi possível carregar vtn-manifest.json (HTTP ${resp.status}).`);
-  }
-  const manifest = await resp.json();
+  const manifest = await fetchManifestNetworkFirst(
+    resolveDataUrl("data/vtn/vtn-manifest.json"),
+    VTN_CACHE_NAME,
+    "vtn-manifest.json",
+  );
   memCache.vtnManifest = manifest;
   if (manifest.status !== "ok") {
     memCache.vtnData = {};
@@ -466,11 +428,11 @@ export async function loadSisserResumo() {
   if (memCache.sisserData && memCache.sisserManifest) {
     return { manifest: memCache.sisserManifest, data: memCache.sisserData };
   }
-  const resp = await fetch(resolveDataUrl("data/sisser/sisser-manifest.json"));
-  if (!resp.ok) {
-    throw new Error(`Não foi possível carregar sisser-manifest.json (HTTP ${resp.status}).`);
-  }
-  const manifest = await resp.json();
+  const manifest = await fetchManifestNetworkFirst(
+    resolveDataUrl("data/sisser/sisser-manifest.json"),
+    SISSER_CACHE_NAME,
+    "sisser-manifest.json",
+  );
   memCache.sisserManifest = manifest;
   if (manifest.status !== "ok") {
     memCache.sisserData = {};
@@ -491,11 +453,11 @@ export async function loadSisserResumo() {
 
 export async function loadCultivaresManifest() {
   if (memCache.cultivaresManifest) return memCache.cultivaresManifest;
-  const resp = await fetch(resolveDataUrl("data/cultivares/cultivares-manifest.json"));
-  if (!resp.ok) {
-    throw new Error(`Não foi possível carregar cultivares-manifest.json (HTTP ${resp.status}).`);
-  }
-  memCache.cultivaresManifest = await resp.json();
+  memCache.cultivaresManifest = await fetchManifestNetworkFirst(
+    resolveDataUrl("data/cultivares/cultivares-manifest.json"),
+    CULTIVARES_CACHE_NAME,
+    "cultivares-manifest.json",
+  );
   return memCache.cultivaresManifest;
 }
 

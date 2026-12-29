@@ -340,7 +340,8 @@ def test_js_catalog_retries_network_no_store_on_corrupted_cache() -> None:
     const badArr = new Uint8Array(goodArr);
     badArr[badArr.length - 1] ^= 0xff;
 
-    let cachePutCount = 0;
+    let manifestPutCount = 0;
+    let shardPutCount = 0;
     const fetchCalls = [];
     const store = new Map();
 
@@ -354,7 +355,11 @@ def test_js_catalog_retries_network_no_store_on_corrupted_cache() -> None:
             return undefined;
           },
           async put(url, resp) {
-            cachePutCount += 1;
+            if (String(url).endsWith("-manifest.json")) {
+              manifestPutCount += 1;
+            } else {
+              shardPutCount += 1;
+            }
             store.set(url, new Uint8Array(await resp.arrayBuffer()));
           },
         };
@@ -374,7 +379,9 @@ def test_js_catalog_retries_network_no_store_on_corrupted_cache() -> None:
     };
 
     const res = await loadPncpShardForUf("MG");
-    console.log(JSON.stringify({ count: res.editais.length, fetchCalls, cachePutCount }));
+    console.log(
+      JSON.stringify({ count: res.editais.length, fetchCalls, manifestPutCount, shardPutCount }),
+    );
     """
     proc = subprocess.run(
         [node, "--input-type=module", "-e", js_code],
@@ -386,7 +393,8 @@ def test_js_catalog_retries_network_no_store_on_corrupted_cache() -> None:
     )
     out = json.loads(proc.stdout)
     assert out["count"] == man["shards"]["MG"]["count"]
-    assert out["cachePutCount"] == 1
+    assert out["manifestPutCount"] == 1
+    assert out["shardPutCount"] == 1
     mg_calls = [c for c in out["fetchCalls"] if c["url"].endswith("pncp-MG.json.gz")]
     assert len(mg_calls) == 1
     assert mg_calls[0]["cache"] == "no-store"

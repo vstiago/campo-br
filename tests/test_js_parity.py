@@ -8,11 +8,11 @@ Cobre todos os motores determinísticos (`terra-itr`, `funrural`, `reforma-rural
 from __future__ import annotations
 
 import json
-import shutil
-import subprocess
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
+
+from ecobr_kit.parity import NodeParityRunner, norm_decimal
 
 from campo_br.catalog.municipios import get_municipio
 from campo_br.models.calendario_campo import CalendarioCampoInput
@@ -67,26 +67,19 @@ def _muni_to_js(muni: MunicipioAgro) -> dict[str, Any]:
     return muni.model_dump(mode="json")
 
 
+_NODE_RUNNER = NodeParityRunner(ROOT, min_node_major=22)
+
+
 def _run_node(js_code: str, payload: Any) -> Any:
-    node = shutil.which("node")
-    assert node is not None, "Node.js (v22+) não encontrado no PATH."
-    proc = subprocess.run(
-        [node, "--input-type=module", "-e", js_code],
-        input=json.dumps(payload),
-        capture_output=True,
-        text=True,
-        check=True,
-        cwd=ROOT,
-    )
-    return json.loads(proc.stdout)
+    return _NODE_RUNNER.run_esm(js_code, payload)
 
 
 def _norm_dec(val: Decimal | str | None, places: int | None = None) -> str | None:
     if val is None:
         return None
-    d = Decimal(str(val))
     if places is not None:
-        return f"{d:.{places}f}"
+        return norm_decimal(val, places=places)
+    d = Decimal(str(val))
     return format(d.normalize(), "f") if d != 0 else "0"
 
 

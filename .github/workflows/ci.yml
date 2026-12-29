@@ -64,6 +64,11 @@ jobs:
           --cache-prefix campo-br-
           --allow-host api.open-meteo.com
           --require-all-js-precached
+          --require-sw-bypass ./data/zarc/
+          --require-sw-bypass ./data/pncp/
+          --require-sw-bypass ./data/vtn/
+          --require-sw-bypass ./data/sisser/
+          --require-sw-bypass ./data/cultivares/
 
       - name: Check version parity
         run: >-
@@ -92,6 +97,9 @@ jobs:
 
       - name: Install Playwright Chromium
         run: uv run --with "playwright==1.65.2" playwright install --with-deps chromium
+
+      - name: Stage canonical web/data files
+        run: uv run python scripts/build_web.py --stage-data-only
 
       - name: Run Playwright mobile/desktop smoke across 27 routes
         env:

@@ -32,11 +32,11 @@ def test_sw_bypasses_all_zarc_shards_without_runtime_cache() -> None:
     sw_text = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
     assert "runtimeCaches" not in sw_text
     assert "isZarcShardRequest" not in sw_text
-    assert "./data/zarc/zarc-${uf}.json.gz" in sw_text
+    assert '"./data/zarc/"' in sw_text
     assert "bypassPathPrefixes: VERIFIED_DATA_BYPASS_PATHS" in sw_text
     assert "ZARC_CACHE_NAME" in sw_text
 
-    # Executa o sw.js em Node com fake EcoBrSw para confirmar bypass exato das 27 UFs.
+    # Executa o sw.js em Node com fake EcoBrSw para confirmar bypass estático das 5 pastas.
     js_code = """
     import fs from "node:fs";
     import vm from "node:vm";
@@ -56,9 +56,7 @@ def test_sw_bypasses_all_zarc_shards_without_runtime_cache() -> None:
     vm.runInNewContext(code, ctx);
     console.log(JSON.stringify({
       hasRuntimeCaches: Boolean(capturedConfig?.runtimeCaches?.length),
-      bypassCount: capturedConfig?.bypassPathPrefixes?.length ?? 0,
-      hasMtZarcBypass: capturedConfig?.bypassPathPrefixes?.includes("./data/zarc/zarc-MT.json.gz"),
-      hasSpZarcBypass: capturedConfig?.bypassPathPrefixes?.includes("./data/zarc/zarc-SP.json.gz"),
+      bypassPrefixes: capturedConfig?.bypassPathPrefixes ?? [],
       keepsZarcCache: capturedConfig?.extraKeepCaches?.includes("campo-br-zarc-runtime"),
       precachesZarcManifest: capturedConfig?.precacheUrls?.includes(
         "./data/zarc/zarc-manifest.json",
@@ -67,11 +65,15 @@ def test_sw_bypasses_all_zarc_shards_without_runtime_cache() -> None:
     """
     out = _run_node(js_code, {})
     assert out["hasRuntimeCaches"] is False
-    assert out["bypassCount"] == 27 + 27 + 3
-    assert out["hasMtZarcBypass"] is True
-    assert out["hasSpZarcBypass"] is True
+    assert out["bypassPrefixes"] == [
+        "./data/zarc/",
+        "./data/pncp/",
+        "./data/vtn/",
+        "./data/sisser/",
+        "./data/cultivares/",
+    ]
     assert out["keepsZarcCache"] is True
-    assert out["precachesZarcManifest"] is True
+    assert out["precachesZarcManifest"] is False
 
 
 def test_zarc_shard_corrupted_cache_retries_no_store_and_fails_closed() -> None:
@@ -170,7 +172,7 @@ def test_zarc_shard_corrupted_cache_retries_no_store_and_fails_closed() -> None:
     )
     assert out["mtRes"] == {"uf": "MT", "row_count": 1, "rows": []}
     assert out["putCounts"] == {"MT": 1, "PR": 0}
-    assert "SHA-256 inválido" in str(out["prError"])
+    assert "SHA-256 divergente" in str(out["prError"]) or "SHA-256 inválido" in str(out["prError"])
 
     fetch_calls = out["fetchCalls"]
     assert isinstance(fetch_calls, list)
@@ -178,3 +180,90 @@ def test_zarc_shard_corrupted_cache_retries_no_store_and_fails_closed() -> None:
     pr_calls = [c for c in fetch_calls if str(c["url"]).endswith("zarc-PR.json.gz")]
     assert len(mt_calls) == 1 and mt_calls[0]["cache"] == "no-store"
     assert len(pr_calls) == 1 and pr_calls[0]["cache"] == "no-store"
+
+
+def test_manifest_network_first_and_offline_reload() -> None:
+    mt_payload = json.dumps({"uf": "MT", "row_count": 1, "rows": []}).encode("utf-8")
+    mt_gz = gzip.compress(mt_payload, compresslevel=9, mtime=0)
+    mt_sha = hashlib.sha256(mt_gz).hexdigest().lower()
+    manifest = {
+        "schema_version": "1.0",
+        "ufs": {
+            "MT": {
+                "filename": "zarc-MT.json.gz",
+                "sha256": mt_sha,
+                "size_bytes": len(mt_gz),
+                "row_count": 1,
+            }
+        },
+    }
+
+    js_code = """
+    import fs from "node:fs";
+    const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+    const mtBytes = new Uint8Array(payload.mtBytes);
+
+    const stores = new Map();
+    globalThis.caches = {
+      async open(name) {
+        if (!stores.has(name)) stores.set(name, new Map());
+        const bucket = stores.get(name);
+        return {
+          async match(key) {
+            const entry = bucket.get(String(key));
+            return entry ? entry.clone() : undefined;
+          },
+          async put(key, resp) {
+            bucket.set(String(key), resp);
+          },
+        };
+      },
+    };
+
+    const onlineManifestCalls = [];
+    globalThis.fetch = async (url, init) => {
+      const u = String(url);
+      if (u.endsWith("zarc-manifest.json")) {
+        onlineManifestCalls.push({ url: u, cache: init?.cache ?? null });
+        return new Response(JSON.stringify(payload.manifest), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (u.endsWith("zarc-MT.json.gz")) {
+        return new Response(mtBytes, { status: 200 });
+      }
+      return new Response("", { status: 404 });
+    };
+
+    const mod1 = await import("./web/js/catalogs.js?online=1");
+    const onlineShard = await mod1.loadZarcShardForUf("MT");
+
+    // Simulate full page reload offline (fresh module instance + fetch rejects)
+    globalThis.fetch = async () => {
+      throw new TypeError("Failed to fetch");
+    };
+    const mod2 = await import("./web/js/catalogs.js?offline=2");
+    const cachedFlag = await mod2.isZarcUfCached("MT");
+    const offlineShard = await mod2.loadZarcShardForUf("MT");
+
+    console.log(JSON.stringify({
+      onlineManifestCalls,
+      onlineShard,
+      cachedFlag,
+      offlineShard,
+      zarcCacheKeys: [...(stores.get("campo-br-zarc-runtime")?.keys() ?? [])],
+    }));
+    """
+    out = _run_node(js_code, {"manifest": manifest, "mtBytes": list(mt_gz)})
+    calls = out["onlineManifestCalls"]
+    assert isinstance(calls, list) and len(calls) == 1
+    assert calls[0]["cache"] == "no-cache"
+    assert out["onlineShard"] == {"uf": "MT", "row_count": 1, "rows": []}
+    assert out["cachedFlag"] is True
+    assert out["offlineShard"] == {"uf": "MT", "row_count": 1, "rows": []}
+    raw_keys = out["zarcCacheKeys"]
+    assert isinstance(raw_keys, list)
+    keys = [str(k) for k in raw_keys]
+    assert any(k.endswith("zarc-manifest.json") for k in keys)
+    assert any(k.endswith("zarc-MT.json.gz") for k in keys)
