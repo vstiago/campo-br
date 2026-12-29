@@ -145,7 +145,7 @@ campo-br
 └── 13. Polimento UX Pós-v0.7.0 & Sincronização Ecossistema [M9: v0.7.1]
     ├── 13.1 Tabelas Responsivas, Classes Utilitárias & A11y Fina ..................... [#69 📋]
     ├── 13.2 Paridade Fina de Formatação PT-BR, Validações & WebMCP ................... [#70 📋]
-    └── 13.3 Sincronização ecobr-kit (v0.2.11), Hub Central & Cross-links ............. [#71 📋]
+    └── 13.3 Sincronização ecobr-kit (v0.3.1), Hub Central & Cross-links .............. [#71 📋]
 ```
 
 ---
@@ -333,6 +333,6 @@ campo-br
 
 - `[ ]` **13.1 Tabelas Responsivas, Classes Utilitárias & A11y Fina** *(Issue `#69`)*
 - `[ ]` **13.2 Paridade Fina de Formatação PT-BR, Validações & WebMCP** *(Issue `#70`)*
-- `[ ]` **13.3 Sincronização `ecobr-kit` (`v0.2.11`), Hub Central & Cross-links** *(Issue `#71`)*
+- `[ ]` **13.3 Sincronização `ecobr-kit` (`v0.3.1`), Hub Central & Cross-links** *(Issue `#71`)*
 
 
