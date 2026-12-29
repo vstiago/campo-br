@@ -19,6 +19,10 @@ from ecobr_core.snapshots import (
 )
 
 _DEFAULT_NON_RETRYABLE_STATUSES: frozenset[int] = frozenset({400, 401, 403, 404, 405, 422})
+_LIMIT_EXCEEDED_PREFIXES: tuple[str, ...] = (
+    "Resposta HTTP excedeu limite",
+    "Download excedeu limite",
+)
 
 
 def read_regular_file_nofollow(path: Path, max_bytes: int) -> bytes:
@@ -65,7 +69,7 @@ def http_get_bytes_with_backoff(
             non_retryable_statuses=non_retryable_statuses,
         )
     except ValueError as exc:
-        if "excedeu limite" in str(exc):
+        if str(exc).startswith(_LIMIT_EXCEEDED_PREFIXES):
             raise RuntimeError(str(exc)) from exc
         raise
 
@@ -93,7 +97,7 @@ def stream_https_to_file_nofollow(
             redirect_policy="no_redirect",
         )
     except ValueError as exc:
-        if "excedeu limite" in str(exc):
+        if str(exc).startswith(_LIMIT_EXCEEDED_PREFIXES):
             raise RuntimeError(str(exc)) from exc
         raise
     return total
