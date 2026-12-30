@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html as html_lib
 import importlib.util
 import json
 import re
@@ -137,3 +138,78 @@ def test_ecosystem_json_campo_matches_release_metadata() -> None:
     description = campo["description"]
     assert isinstance(description, str)
     assert f"{campo['modulesCount']} {campo['modulesUnit']}" in description
+
+
+def _static_microbar_pills(html_text: str) -> list[dict[str, str]]:
+    nav_match = re.search(
+        r'<nav class="eco-microbar-nav"[^>]*>(.*?)</nav>', html_text, flags=re.DOTALL
+    )
+    assert nav_match is not None, "Micro-Bar estática (.eco-microbar-nav) ausente"
+    pills: list[dict[str, str]] = []
+    for attrs, label in re.findall(
+        r'<a\s+([^>]*class="eco-pill"[^>]*)>(.*?)</a>', nav_match.group(1), flags=re.DOTALL
+    ):
+        parsed = dict(re.findall(r'([\w-]+)="([^"]*)"', attrs))
+        parsed["label"] = html_lib.unescape(label.strip())
+        pills.append(parsed)
+    return pills
+
+
+def test_static_microbar_matches_ecosystem_json() -> None:
+    """A Micro-Bar é renderizada estaticamente (primeiro paint); deve espelhar o ecosystem.json."""
+    registry = _load_json_dict(ECOSYSTEM_JSON)
+    index_html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    pills = _static_microbar_pills(index_html)
+
+    expected = [(s["navLabel"], s["url"]) for s in registry["sites"]]
+    expected.append(("Dev & MCP", registry["devHubUrl"]))
+
+    campo_url = next(s["url"] for s in registry["sites"] if s["id"] == "campo")
+    normalized = [
+        (p["label"], campo_url if p.get("id") == "eco-pill-current" else p["href"]) for p in pills
+    ]
+    assert normalized == expected, "Micro-Bar estática fora de sincronia com ecosystem.json"
+
+    current = [p for p in pills if p.get("aria-current") == "page"]
+    assert len(current) == 1, "Exatamente uma pill deve ter aria-current=page"
+    assert current[0]["label"] == "Campo"
+    assert current[0]["href"] == "./"
+    assert current[0].get("id") == "eco-pill-current"
+
+    for btn_id in ("btn-font-dec", "btn-font-reset", "btn-font-inc", "btn-theme-toggle"):
+        count = index_html.count(f'id="{btn_id}"')
+        assert count == 1, f"#{btn_id} deve aparecer exatamente uma vez"
+
+
+def test_static_microbar_propagated_to_all_routes() -> None:
+    index_html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    root_pills = _static_microbar_pills(index_html)
+    expected = [
+        {**p, "href": "../"} if p.get("id") == "eco-pill-current" else p for p in root_pills
+    ]
+    route_pages = sorted(
+        p for p in (ROOT / "web").glob("*/index.html") if p.parent.name not in {"vendor"}
+    )
+    assert len(route_pages) >= 26
+    for page in route_pages:
+        html_text = page.read_text(encoding="utf-8")
+        assert _static_microbar_pills(html_text) == expected, (
+            f"Micro-Bar divergente em {page.relative_to(ROOT)} — rode scripts/build_web.py"
+        )
+
+
+def test_header_bar_order_matches_ecosystem_layout() -> None:
+    """Ordem: Micro-Bar → site-header → emergency-bar → active-tool-bar (como saude-br)."""
+    pages = [ROOT / "web" / "index.html", *sorted((ROOT / "web").glob("*/index.html"))]
+    for page in pages:
+        html_text = page.read_text(encoding="utf-8")
+        if 'id="eco-microbar-host"' not in html_text:
+            continue
+        microbar = html_text.index('id="eco-microbar-host"')
+        header_open = html_text.index('<header class="site-header"')
+        header_close = html_text.index("</header>")
+        emergency = html_text.index('<aside class="emergency-bar"')
+        tool_bar = html_text.index('id="active-tool-bar"')
+        assert microbar < header_open < header_close < emergency < tool_bar, (
+            f"Ordem das barras do topo incorreta em {page.relative_to(ROOT)}"
+        )
