@@ -55,17 +55,24 @@
 <body data-initial-tab="terra-itr" class="is-tool-mode">
   <a class="skip-link" href="#main-content">Ir para o conteúdo principal</a>
 
-  <div class="eco-microbar" id="eco-microbar-host" aria-label="Navegação do Ecossistema Aberto BR"></div>
-
-  <div class="emergency-bar" aria-label="Telefones úteis e emergência no campo">
-    <div class="wrap emergency-bar-inner">
-      <span class="emergency-label">Canais úteis:</span>
-      <a class="emergency-link" href="tel:199">Defesa Civil 199</a>
-      <a class="emergency-link" href="tel:193">Bombeiros 193</a>
-      <a class="emergency-link" href="tel:192">SAMU 192</a>
-      <a class="emergency-link" href="tel:135">INSS 135</a>
-      <a class="emergency-link" href="tel:167">ANEEL 167</a>
-      <a class="emergency-link" href="https://falabr.cgu.gov.br/" rel="noopener noreferrer">Ouvidoria MAPA</a>
+  <div class="eco-microbar" id="eco-microbar-host" aria-label="Navegação do Ecossistema Aberto BR">
+    <div class="eco-microbar-inner">
+      <nav class="eco-microbar-nav" aria-label="Portais do Ecossistema Aberto BR">
+        <a class="eco-pill" href="https://vstiago.github.io/">Início</a>
+        <a class="eco-pill" href="https://vstiago.github.io/direitos-br/">Direitos</a>
+        <a class="eco-pill" href="https://vstiago.github.io/mei-br/">MEI &amp; ME</a>
+        <a class="eco-pill" href="https://vstiago.github.io/estudante-br/">Estudante</a>
+        <a class="eco-pill" href="https://vstiago.github.io/saude-br/">Saúde</a>
+        <a class="eco-pill" href="../" aria-current="page" id="eco-pill-current">Campo</a>
+        <a class="eco-pill" href="https://vstiago.github.io/atlas-risco-br/">Atlas Risco</a>
+        <a class="eco-pill" href="https://vstiago.github.io/dev/">Dev &amp; MCP</a>
+      </nav>
+      <div class="eco-microbar-utils">
+        <button type="button" class="eco-util-btn" id="btn-font-dec" aria-label="Diminuir fonte">A−</button>
+        <button type="button" class="eco-util-btn" id="btn-font-reset" aria-label="Fonte padrão">A</button>
+        <button type="button" class="eco-util-btn" id="btn-font-inc" aria-label="Aumentar fonte">A+</button>
+        <button type="button" class="eco-util-btn" id="btn-theme-toggle" aria-label="Alternar tema claro, escuro ou automático">Tema: Auto</button>
+      </div>
     </div>
   </div>
 
@@ -97,6 +104,18 @@
       </div>
     </div>
   </header>
+
+  <div class="emergency-bar" aria-label="Telefones úteis e emergência no campo">
+    <div class="wrap emergency-bar-inner">
+      <span class="emergency-label">Canais úteis:</span>
+      <a class="emergency-link" href="tel:199">Defesa Civil 199</a>
+      <a class="emergency-link" href="tel:193">Bombeiros 193</a>
+      <a class="emergency-link" href="tel:192">SAMU 192</a>
+      <a class="emergency-link" href="tel:135">INSS 135</a>
+      <a class="emergency-link" href="tel:167">ANEEL 167</a>
+      <a class="emergency-link" href="https://falabr.cgu.gov.br/" rel="noopener noreferrer">Ouvidoria MAPA</a>
+    </div>
+  </div>
 
   <nav class="active-tool-bar is-hidden" id="active-tool-bar" aria-label="Navegação rápida entre ferramentas">
     <div class="wrap active-tool-bar-inner">
