@@ -6347,22 +6347,37 @@ function applyHashState(hashStr, currentTab = "hub") {
 
 async function setupEcoShell() {
   const microHost = document.getElementById("eco-microbar-host");
-  const utilsEl = el("div", { className: "eco-microbar-utils" });
+  // A Micro-Bar é renderizada estaticamente no HTML (como nos demais portais) para
+  // aparecer já no primeiro paint; o JS apenas liga os botões de preferência.
+  const hasStaticMicroBar = Boolean(microHost?.querySelector(".eco-microbar-nav"));
+  const utilsEl = hasStaticMicroBar
+    ? microHost.querySelector(".eco-microbar-utils")
+    : el("div", { className: "eco-microbar-utils" });
 
-  const fontDecBtn = el("button", { type: "button", className: "eco-util-btn", "aria-label": "Diminuir fonte", text: "A−" });
-  const fontResetBtn = el("button", { type: "button", className: "eco-util-btn", "aria-label": "Fonte padrão", text: "A" });
-  const fontIncBtn = el("button", { type: "button", className: "eco-util-btn", "aria-label": "Aumentar fonte", text: "A+" });
-  const themeBtn = el("button", {
-    type: "button",
-    className: "eco-util-btn",
-    "aria-label": "Alternar tema claro, escuro ou automático",
-    text: "Tema: Auto",
-  });
+  const fontDecBtn =
+    document.getElementById("btn-font-dec") ||
+    el("button", { type: "button", className: "eco-util-btn", "aria-label": "Diminuir fonte", text: "A−" });
+  const fontResetBtn =
+    document.getElementById("btn-font-reset") ||
+    el("button", { type: "button", className: "eco-util-btn", "aria-label": "Fonte padrão", text: "A" });
+  const fontIncBtn =
+    document.getElementById("btn-font-inc") ||
+    el("button", { type: "button", className: "eco-util-btn", "aria-label": "Aumentar fonte", text: "A+" });
+  const themeBtn =
+    document.getElementById("btn-theme-toggle") ||
+    el("button", {
+      type: "button",
+      className: "eco-util-btn",
+      "aria-label": "Alternar tema claro, escuro ou automático",
+      text: "Tema: Auto",
+    });
 
-  utilsEl.appendChild(fontDecBtn);
-  utilsEl.appendChild(fontResetBtn);
-  utilsEl.appendChild(fontIncBtn);
-  utilsEl.appendChild(themeBtn);
+  if (!hasStaticMicroBar) {
+    utilsEl.appendChild(fontDecBtn);
+    utilsEl.appendChild(fontResetBtn);
+    utilsEl.appendChild(fontIncBtn);
+    utilsEl.appendChild(themeBtn);
+  }
 
   initEcoPrefs({
     cycle: "tri",
@@ -6374,7 +6389,9 @@ async function setupEcoShell() {
     win: window,
   });
 
-  if (microHost) {
+  if (hasStaticMicroBar) {
+    document.getElementById("eco-pill-current")?.setAttribute("href", APP_ROOT_URL.href);
+  } else if (microHost) {
     let registry = null;
     try {
       const resp = await fetch(new URL("vendor/ecobr/ecosystem.json", APP_ROOT_URL).href);
