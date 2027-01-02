@@ -131,7 +131,7 @@ class SicorProagroResumo(StrictOutputModel):
     adicional_total_brl: Decimal = Field(ge=0)
     cops_count: int = Field(ge=0)
     frequencia_cop_pct: Decimal | None = None
-    cobertura_deferida_brl: Decimal | None = None
+    cobertura_deferida_brl: Decimal | None = Field(default=None, ge=0)
     sinistralidade_sobre_adicional_pct: Decimal | None = None
     taxa_sinistro_custeio_pct: Decimal | None = None
 
@@ -393,8 +393,8 @@ def _hydrate_proagro(
     if not isinstance(rows_raw, list):
         return ()
     cult_filter = _normalize_text(cultura) if cultura and cultura.strip() else None
-    exact_matches: list[SicorProagroResumo] = []
-    partial_matches: list[SicorProagroResumo] = []
+    exact_raw: list[tuple[dict[str, Any], str]] = []
+    partial_raw: list[tuple[dict[str, Any], str]] = []
     for raw in rows_raw:
         if not isinstance(raw, dict):
             continue
@@ -402,11 +402,14 @@ def _hydrate_proagro(
         if not cult_raw:
             continue
         norm_cult = _normalize_text(cult_raw)
-        is_exact = cult_filter is None or norm_cult == cult_filter
-        is_partial = cult_filter is not None and cult_filter in norm_cult
-        if not is_exact and not is_partial:
-            continue
-        item = SicorProagroResumo(
+        if cult_filter is None or norm_cult == cult_filter:
+            exact_raw.append((raw, cult_raw))
+        elif cult_filter in norm_cult:
+            partial_raw.append((raw, cult_raw))
+
+    chosen_raw = exact_raw if exact_raw else partial_raw
+    return tuple(
+        SicorProagroResumo(
             uf=uf,
             cultura=cult_raw,
             modalidade=str(raw.get("m", "proagro_tradicional")),
@@ -421,11 +424,8 @@ def _hydrate_proagro(
             ),
             taxa_sinistro_custeio_pct=_to_decimal_opt(raw.get("sin_cust"), field_name="sin_cust"),
         )
-        if is_exact:
-            exact_matches.append(item)
-        else:
-            partial_matches.append(item)
-    return tuple(exact_matches if exact_matches else partial_matches)
+        for raw, cult_raw in chosen_raw
+    )
 
 
 def get_sicor_municipio(
