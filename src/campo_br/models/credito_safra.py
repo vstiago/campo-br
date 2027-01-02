@@ -232,10 +232,10 @@ class CreditoSafraInput(StrictInputModel):
         ),
     )
 
-    @field_validator("cultura_garantia_safra", "cultura_credito")
+    @field_validator("cultura_garantia_safra", "cultura_credito", mode="before")
     @classmethod
-    def _reject_control_chars_cultura(cls, value: str | None) -> str | None:
-        if value is not None and any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+    def _reject_control_chars_cultura(cls, value: object) -> object:
+        if isinstance(value, str) and any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
             raise ValueError("Caracteres de controle não são permitidos no nome da cultura.")
         return value
 
