@@ -1,0 +1,21 @@
+{
+  "data_referencia": "2027-01-02",
+  "distribuidoras_count": 0,
+  "embedded_in_wheel": true,
+  "filename": "aneel-tarifas-rurais.json.gz",
+  "fonte": "ANEEL — Tarifas Homologadas e INDGER (Dados Abertos)",
+  "gerado_em": "2027-01-02T12:11:24-03:00",
+  "license": "Dados Abertos ANEEL (Lei 12.527/2011)",
+  "municipios_count": 0,
+  "notas": [
+    "Tarifas homologadas de aplicação sem tributos (ICMS/PIS/COFINS) nem bandeiras tarifárias.",
+    "Zero-PII: CNPJs das distribuidoras são usados apenas em join efêmero em memória e nunca persistidos; saída indexada por IDs inteiros determinísticos.",
+    "Coleta inicial offline (--no-network): aguardando dados ANEEL."
+  ],
+  "schema_version": "campo-br-aneel-v1",
+  "sha256": "694735d2026dd25f1fcedb44649393c5ae6c3644b717e84d9cc9f44750c50e2a",
+  "size_bytes": 22,
+  "source_url": "https://dadosabertos.aneel.gov.br/dataset/tarifas-distribuidoras-energia-eletrica",
+  "status": "aguardando_coleta",
+  "uncompressed_size_bytes": 2
+}
