@@ -1,0 +1,128 @@
+name: ETL Tarifas Rurais ANEEL
+
+on:
+  workflow_dispatch:
+    inputs:
+      data_referencia:
+        description: Data de referência de vigência tarifária (YYYY-MM-DD, opcional)
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv and Python 3.12
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen --group dev
+
+      - name: Download ANEEL tariffs and INDGER commercial data to temp and run Zero-PII ETL
+        env:
+          INPUT_DATA_REF: ${{ inputs.data_referencia }}
+        run: |
+          set -euo pipefail
+
+          if [[ -n "$INPUT_DATA_REF" && ! "$INPUT_DATA_REF" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            echo "::error::Invalid data_referencia format (expected YYYY-MM-DD)." >&2
+            exit 1
+          fi
+
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TMP_DIR"' EXIT
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+          TARIFAS_URL="https://dadosabertos.aneel.gov.br/dataset/tarifas-distribuidoras-energia-eletrica/resource/fcf2906c-7c32-4b9b-a637-054e7a5234f4/download/tarifas-homologadas-distribuidoras-energia-eletrica.csv"
+          INDGER_PKG_URL="https://dadosabertos.aneel.gov.br/api/3/action/package_show?id=indger-indicadores-gerenciais-da-distribuicao"
+
+          curl_safe() {
+            local url="$1"
+            local out="$2"
+            local max_time="${3:-300}"
+            curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 \
+              -A "$UA" --max-time "$max_time" -o "$out" -- "$url"
+          }
+
+          if ! curl_safe "$TARIFAS_URL" "$TMP_DIR/tarifas.csv" 300; then
+            echo "::error::Falha ao baixar CSV de tarifas homologadas ANEEL." >&2
+            exit 1
+          fi
+
+          if ! curl_safe "$INDGER_PKG_URL" "$TMP_DIR/indger_pkg.json" 60; then
+            echo "::error::Falha ao consultar API CKAN INDGER da ANEEL." >&2
+            exit 1
+          fi
+
+          INDGER_META="$(uv run python - "$TMP_DIR/indger_pkg.json" <<'PY'
+          import json, sys
+          from pathlib import Path
+          from urllib.parse import urlsplit
+          from campo_br.catalog._fs import assert_safe_https_gov_url
+
+          pkg = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          resources = pkg.get("result", {}).get("resources", []) if isinstance(pkg, dict) else []
+          candidates = []
+          for res in resources:
+              if not isinstance(res, dict):
+                  continue
+              name = str(res.get("name", "")).lower()
+              url = str(res.get("url", "")).strip()
+              fmt = str(res.get("format", "")).lower()
+              blob = f"{name} {url.lower()}"
+              if "dados-comerciais" in blob or "dados comerciais" in blob:
+                  if fmt in {"csv", "zip"} or url.lower().endswith((".csv", ".zip")):
+                      ext = "zip" if (fmt == "zip" or url.lower().endswith(".zip")) else "csv"
+                      candidates.append((str(res.get("last_modified") or res.get("created") or ""), ext, url))
+          if not candidates:
+              print("::error::Recurso INDGER dados-comerciais (CSV/ZIP) não encontrado na API CKAN.", file=sys.stderr)
+              sys.exit(1)
+          candidates.sort(key=lambda item: item[0], reverse=True)
+          _, ext, url = candidates[0]
+          safe_url = assert_safe_https_gov_url(url)
+          parsed = urlsplit(safe_url)
+          if parsed.scheme != "https" or not (parsed.hostname or "").lower().endswith(".gov.br"):
+              print("::error::URL INDGER fora do domínio HTTPS .gov.br permitido.", file=sys.stderr)
+              sys.exit(1)
+          print(f"{ext}|{safe_url}")
+          PY
+          )"
+
+          INDGER_EXT="${INDGER_META%%|*}"
+          INDGER_URL="${INDGER_META#*|}"
+          INDGER_FILE="$TMP_DIR/indger.$INDGER_EXT"
+
+          if ! curl_safe "$INDGER_URL" "$INDGER_FILE" 420; then
+            echo "::error::Falha ao baixar dados comerciais INDGER da ANEEL." >&2
+            exit 1
+          fi
+
+          EXTRA_ARGS=()
+          if [[ -n "$INPUT_DATA_REF" ]]; then
+            EXTRA_ARGS+=("--data-ref" "$INPUT_DATA_REF")
+          fi
+
+          uv run python scripts/etl_aneel.py \
+            --tarifas-csv "$TMP_DIR/tarifas.csv" \
+            --indger-csv "$INDGER_FILE" \
+            "${EXTRA_ARGS[@]}"
+
+      - name: Upload ANEEL aggregated snapshot artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aneel-snapshot
+          path: |
+            src/campo_br/data/aneel-manifest.json
+            src/campo_br/data/aneel-tarifas-rurais.json.gz
+          retention-days: 7
