@@ -519,7 +519,7 @@ export async function loadSicorResumo() {
     return { manifest, data: memCache.sicorData };
   }
   if (String(manifest.filename || "") !== "sicor-resumo.json.gz") {
-    throw new Error(`Nome de arquivo SICOR inválido: '${manifest.filename}'.`);
+    throw new Error("Nome de arquivo SICOR inválido no manifesto.");
   }
   const url = resolveDataUrl(`data/sicor/${manifest.filename}`);
   const payload = await fetchVerifyAndCacheGz(url, SICOR_CACHE_NAME, {

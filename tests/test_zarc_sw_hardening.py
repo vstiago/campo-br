@@ -436,3 +436,59 @@ def test_sicor_resumo_corrupted_cache_retries_no_store_and_fails_closed() -> Non
     """
     out = _run_node(js_code, {"manifest": manifest, "goodBytes": list(gz_bytes)})
     assert out == {"ok": True}
+
+
+def test_sicor_resumo_aguardando_coleta_and_tampered_filename() -> None:
+    js_code = """
+    import assert from "node:assert/strict";
+
+    // Caso 1: aguardando_coleta retorna {} sem baixar .json.gz
+    let dataFetched = false;
+    globalThis.caches = undefined;
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.endsWith("sicor-manifest.json")) {
+        return new Response(
+          JSON.stringify({ status: "aguardando_coleta", filename: "sicor-resumo.json.gz" }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      dataFetched = true;
+      return new Response("", { status: 404 });
+    };
+    const m1 = await import("./web/js/catalogs.js?sicor_wait=1");
+    const waiting = await m1.loadSicorResumo();
+    assert.deepEqual(waiting.data, {});
+    assert.equal(dataFetched, false);
+
+    // Caso 2: filename adulterado rejeitado sem ecoar o nome adulterado
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.endsWith("sicor-manifest.json")) {
+        return new Response(
+          JSON.stringify({
+            status: "ok",
+            filename: "../evil.json.gz",
+            sha256: "0".repeat(64),
+            size_bytes: 10,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response("", { status: 404 });
+    };
+    const m2 = await import("./web/js/catalogs.js?sicor_evil=1");
+    let errMsg = "";
+    try {
+      await m2.loadSicorResumo();
+      assert.fail("Deveria rejeitar filename adulterado");
+    } catch (err) {
+      errMsg = String(err?.message ?? err);
+    }
+    assert.equal(errMsg, "Nome de arquivo SICOR inválido no manifesto.");
+    assert.equal(errMsg.includes("evil"), false);
+
+    console.log(JSON.stringify({ ok: true }));
+    """
+    out = _run_node(js_code, {})
+    assert out == {"ok": True}
