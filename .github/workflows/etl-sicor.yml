@@ -1,0 +1,135 @@
+name: ETL SICOR/PROAGRO (BCB)
+
+on:
+  workflow_dispatch:
+    inputs:
+      safra_credito:
+        description: Ano-safra de crédito rural (formato AAAA/AAAA+1)
+        required: true
+        default: "2025/2026"
+        type: string
+      safras_proagro:
+        description: Janela fechada de anos-safra PROAGRO separados por vírgula
+        required: true
+        default: "2022/2023,2023/2024,2024/2025"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv and Python 3.12
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen --group dev
+
+      - name: Download SICOR/PROAGRO microdata to temp and run Zero-PII ETL
+        env:
+          INPUT_SAFRA_CREDITO: ${{ inputs.safra_credito }}
+          INPUT_SAFRAS_PROAGRO: ${{ inputs.safras_proagro }}
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$INPUT_SAFRA_CREDITO" =~ ^[0-9]{4}/[0-9]{4}$ ]]; then
+            echo "::error::Invalid safra_credito format: $INPUT_SAFRA_CREDITO" >&2
+            exit 1
+          fi
+          if [[ ! "$INPUT_SAFRAS_PROAGRO" =~ ^[0-9]{4}/[0-9]{4}(,[0-9]{4}/[0-9]{4})*$ ]]; then
+            echo "::error::Invalid safras_proagro format: $INPUT_SAFRAS_PROAGRO" >&2
+            exit 1
+          fi
+
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TMP_DIR"' EXIT
+          BASE="https://www.bcb.gov.br/htms/sicor/DadosBrutos"
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+          curl_safe() {
+            local url="$1"
+            local out="$2"
+            local max_time="${3:-300}"
+            curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 \
+              -A "$UA" --max-time "$max_time" -o "$out" "$url"
+          }
+
+          # Seção 1 — Tabelas de domínio
+          EXTRA_ARGS=()
+          for pair in \
+            "IFsSicor.csv:--ifs-csv" \
+            "Programa.csv:--programa-csv" \
+            "Empreendimento.csv:--empreendimento-csv" \
+            "TipoEncargoFinanceiro.csv:--tipo-encargo-csv" \
+            "TipoSeguro.csv:--tipo-seguro-csv"; do
+            fname="${pair%%:*}"
+            flag="${pair##*:}"
+            if curl_safe "$BASE/$fname" "$TMP_DIR/$fname" 120; then
+              EXTRA_ARGS+=("$flag" "$TMP_DIR/$fname")
+            fi
+          done
+
+          # Seção 2 e 3 — Tabelas auxiliares / joins efêmeros
+          for pair in \
+            "SICOR_COMPLEMENTO_OPERACAO_BASICA.gz:--complemento-csv" \
+            "SICOR_LISTA_RENEGOCIACAO.gz:--renegociacao-csv" \
+            "SICOR_PARCELAS_PROAGRO.gz:--parcelas-proagro-csv" \
+            "SICOR_COP_BASICO.gz:--cop-csv" \
+            "SICOR_SUMULA_JULGAMENTO.gz:--sumula-csv"; do
+            fname="${pair%%:*}"
+            flag="${pair##*:}"
+            if curl_safe "$BASE/$fname" "$TMP_DIR/$fname" 300; then
+              EXTRA_ARGS+=("$flag" "$TMP_DIR/$fname")
+            fi
+          done
+
+          # Descobre anos cobertos pelas safras solicitadas (ex.: 2022/2023 -> 2022 e 2023)
+          YEARS="$(python3 - <<'PY'
+          import os, re
+          safras = [os.environ["INPUT_SAFRA_CREDITO"], *os.environ["INPUT_SAFRAS_PROAGRO"].split(",")]
+          years = set()
+          for s in safras:
+              m = re.fullmatch(r"(\d{4})/(\d{4})", s.strip())
+              if m:
+                  years.add(int(m.group(1)))
+                  years.add(int(m.group(2)))
+          print(" ".join(str(y) for y in sorted(years)))
+          PY
+          )"
+
+          OP_ARGS=()
+          for year in $YEARS; do
+            fname="SICOR_OPERACAO_BASICA_ESTADO_${year}.gz"
+            if curl_safe "$BASE/$fname" "$TMP_DIR/$fname" 420; then
+              OP_ARGS+=("--operacao-csv" "$TMP_DIR/$fname")
+            fi
+          done
+
+          if [ "${#OP_ARGS[@]}" -eq 0 ]; then
+            echo "::error::Nenhum arquivo SICOR_OPERACAO_BASICA_ESTADO_*.gz foi baixado." >&2
+            exit 1
+          fi
+
+          uv run python scripts/etl_sicor.py \
+            "${OP_ARGS[@]}" \
+            "${EXTRA_ARGS[@]}" \
+            --safra-credito "$INPUT_SAFRA_CREDITO" \
+            --safras-proagro "$INPUT_SAFRAS_PROAGRO"
+
+      - name: Upload SICOR aggregated snapshot artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sicor-snapshot
+          path: |
+            src/campo_br/data/sicor-manifest.json
+            src/campo_br/data/sicor-resumo.json.gz
+          retention-days: 7
