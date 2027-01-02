@@ -237,7 +237,11 @@ def _verify_and_parse_sicor(manifest: SicorManifest, gz_bytes: bytes) -> dict[st
             f"Tamanho descompactado inválido para {manifest.filename}: "
             f"esperado {manifest.uncompressed_size_bytes} bytes, obtido {len(decompressed)} bytes."
         )
-    payload = json.loads(decompressed.decode("utf-8"), parse_float=_reject_float)
+    payload = json.loads(
+        decompressed.decode("utf-8"),
+        parse_float=_reject_float,
+        parse_constant=_reject_float,
+    )
     if not isinstance(payload, dict):
         raise ValueError("Formato inválido na base SICOR.")
     return payload
@@ -472,7 +476,8 @@ def get_sicor_municipio(
                 if resolved_prog is None:
                     resolved_prog = u_key
 
-    t_key, taxa = _hydrate_taxa(payload.get("juros_uf"), uf, prog_candidates, fin_key)
+    taxa_candidates = (resolved_prog,) if resolved_prog is not None else prog_candidates
+    t_key, taxa = _hydrate_taxa(payload.get("juros_uf"), uf, taxa_candidates, fin_key)
     if resolved_prog is None and t_key is not None:
         resolved_prog = t_key
 
