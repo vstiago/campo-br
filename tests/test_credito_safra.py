@@ -1359,3 +1359,153 @@ def test_credito_safra_integracao_sicor_e_retrocompatibilidade(tmp_path: Path) -
     assert res_emp.referencia_sicor.escopo_ifs == "universo_completo_uf"
     assert res_emp.referencia_sicor.instituicoes_ativas[0].nome == "Banco do Brasil S.A."
     assert any("UF PE (universo completo)" in a for a in res_emp.alertas)
+
+
+def test_credito_safra_proagro_guard_and_modality_selection(tmp_path: Path) -> None:
+    import gzip
+    import hashlib
+    import json
+
+    out_dir = tmp_path / "sicor_mod"
+    out_dir.mkdir()
+    payload = {
+        "ifs": {"1": ["Banco do Brasil S.A.", "banco_publico"]},
+        "juros_uf": {},
+        "ifs_uf": {
+            "PE": {
+                "pronaf": [[1, 15, "100.00", "100.00", "4.00"]],
+                "pronamp": [[1, 15, "100.00", "100.00", "8.00"]],
+                "demais": [[1, 15, "100.00", "100.00", "12.00"]],
+            }
+        },
+        "ifs_muni": {},
+        "proagro_uf": {
+            "PE": [
+                {
+                    "c": "feijao",
+                    "m": "proagro_mais",
+                    "n": 25,
+                    "enq": "250000.00",
+                    "adic": "12500.00",
+                    "cop": 5,
+                    "fcop": "20.00",
+                    "cob": "15000.00",
+                    "sin_adic": "120.00",
+                    "sin_cust": "6.00",
+                },
+                {
+                    "c": "feijao",
+                    "m": "proagro_tradicional",
+                    "n": 12,
+                    "enq": "240000.00",
+                    "adic": "12000.00",
+                    "cop": 1,
+                    "fcop": "8.33",
+                    "cob": "6000.00",
+                    "sin_adic": "50.00",
+                    "sin_cust": "2.50",
+                },
+            ]
+        },
+    }
+    uncomp = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode(
+        "utf-8"
+    )
+    comp = gzip.compress(uncomp, compresslevel=9, mtime=0)
+    (out_dir / "sicor-resumo.json.gz").write_bytes(comp)
+    (out_dir / "sicor-manifest.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "campo-br-sicor-v1",
+                "status": "ok",
+                "gerado_em": "2027-01-02T04:00:00-03:00",
+                "fonte": "Banco Central do Brasil — SICOR/PROAGRO (Dados Abertos)",
+                "license": "Dados Abertos BCB (Lei 12.527/2011)",
+                "source_url": (
+                    "https://www.bcb.gov.br/estabilidadefinanceira/"
+                    "creditorural?modalAberto=sobre_sicor"
+                ),
+                "safra_credito": "2025/2026",
+                "safras_proagro": ["2022/2023", "2023/2024", "2024/2025"],
+                "min_n_bucket": 10,
+                "min_n_quartis": 20,
+                "filename": "sicor-resumo.json.gz",
+                "sha256": hashlib.sha256(comp).hexdigest().lower(),
+                "size_bytes": len(comp),
+                "uncompressed_size_bytes": len(uncomp),
+                "ufs_count": 1,
+                "municipios_count": 0,
+                "ifs_count": 1,
+                "proagro_series_count": 2,
+                "embedded_in_wheel": True,
+                "notas": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    # Sem cultura informada: NÃO deve emitir alerta PROAGRO empírico
+    res_no_cult = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_PETROLINA_PE,
+            area_total_ha=Decimal("10.00"),
+            renda_bruta_anual_brl=Decimal("100000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+            possui_caf_ativo=True,
+        ),
+        version_or_date="2026-12",
+        sicor_local_dir=out_dir,
+    )
+    assert res_no_cult.referencia_sicor is not None
+    assert len(res_no_cult.referencia_sicor.proagro_resumo) == 2
+    assert not any("PROAGRO empírico" in a for a in res_no_cult.alertas)
+
+    # PRONAF com cultura -> escolhe proagro_mais
+    res_pronaf = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_PETROLINA_PE,
+            area_total_ha=Decimal("10.00"),
+            renda_bruta_anual_brl=Decimal("100000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+            possui_caf_ativo=True,
+            cultura_credito="feijao",
+        ),
+        version_or_date="2026-12",
+        sicor_local_dir=out_dir,
+    )
+    assert any("PROAGRO empírico" in a and "proagro_mais" in a for a in res_pronaf.alertas)
+    assert not any(
+        "PROAGRO empírico" in a and "proagro_tradicional" in a for a in res_pronaf.alertas
+    )
+
+    # PRONAMP com cultura -> escolhe proagro_tradicional (mesmo com proagro_mais tendo mais ops)
+    res_pronamp = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_PETROLINA_PE,
+            area_total_ha=Decimal("50.00"),
+            renda_bruta_anual_brl=Decimal("1000000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+            possui_caf_ativo=False,
+            cultura_credito="feijao",
+        ),
+        version_or_date="2026-12",
+        sicor_local_dir=out_dir,
+    )
+    assert res_pronamp.enquadramento_plano_safra == "pronamp"
+    assert any("PROAGRO empírico" in a and "proagro_tradicional" in a for a in res_pronamp.alertas)
+    assert not any("PROAGRO empírico" in a and "proagro_mais" in a for a in res_pronamp.alertas)
+
+    # Empresarial com cultura -> escolhe proagro_tradicional
+    res_emp = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_PETROLINA_PE,
+            area_total_ha=Decimal("100.00"),
+            renda_bruta_anual_brl=Decimal("5000000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+            cultura_credito="feijao",
+        ),
+        version_or_date="2026-12",
+        sicor_local_dir=out_dir,
+    )
+    assert res_emp.enquadramento_plano_safra == "empresarial"
+    assert any("PROAGRO empírico" in a and "proagro_tradicional" in a for a in res_emp.alertas)

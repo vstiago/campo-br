@@ -1209,3 +1209,137 @@ def test_raio_x_triade_sicor_sisser_alerts(tmp_path: Path) -> None:
     assert "42 apólices" in sisser_alerta.detalhe
     assert "20,00%" in sisser_alerta.detalhe
     assert res.alertas_priorizados == sorted(res.alertas_priorizados, key=_alert_sort_key)
+
+
+def test_raio_x_proagro_guard_and_modality_selection(tmp_path: Path) -> None:
+    import gzip
+    import hashlib
+    import json
+
+    sicor_dir = tmp_path / "sicor_mod"
+    sicor_dir.mkdir()
+    sicor_payload = {
+        "ifs": {"1": ["Banco do Brasil S.A.", "banco_publico"]},
+        "juros_uf": {},
+        "ifs_uf": {
+            "MT": {
+                "pronaf": [[1, 20, "100.00", "100.00", "4.50"]],
+                "pronamp": [[1, 20, "100.00", "100.00", "8.00"]],
+                "demais": [[1, 20, "100.00", "100.00", "12.00"]],
+            }
+        },
+        "ifs_muni": {},
+        "proagro_uf": {
+            "MT": [
+                {
+                    "c": "soja",
+                    "m": "proagro_mais",
+                    "n": 30,
+                    "enq": "300000.00",
+                    "adic": "15000.00",
+                    "cop": 4,
+                    "fcop": "13.33",
+                    "cob": "18000.00",
+                    "sin_adic": "120.00",
+                    "sin_cust": "6.00",
+                },
+                {
+                    "c": "soja",
+                    "m": "proagro_tradicional",
+                    "n": 15,
+                    "enq": "450000.00",
+                    "adic": "22500.00",
+                    "cop": 2,
+                    "fcop": "13.33",
+                    "cob": "9000.00",
+                    "sin_adic": "40.00",
+                    "sin_cust": "2.00",
+                },
+            ]
+        },
+    }
+    s_uncomp = json.dumps(
+        sicor_payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True
+    ).encode("utf-8")
+    s_comp = gzip.compress(s_uncomp, compresslevel=9, mtime=0)
+    (sicor_dir / "sicor-resumo.json.gz").write_bytes(s_comp)
+    (sicor_dir / "sicor-manifest.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "campo-br-sicor-v1",
+                "status": "ok",
+                "gerado_em": "2027-01-02T04:00:00-03:00",
+                "fonte": "Banco Central do Brasil — SICOR/PROAGRO (Dados Abertos)",
+                "license": "Dados Abertos BCB (Lei 12.527/2011)",
+                "source_url": (
+                    "https://www.bcb.gov.br/estabilidadefinanceira/"
+                    "creditorural?modalAberto=sobre_sicor"
+                ),
+                "safra_credito": "2025/2026",
+                "safras_proagro": ["2022/2023", "2023/2024", "2024/2025"],
+                "min_n_bucket": 10,
+                "min_n_quartis": 20,
+                "filename": "sicor-resumo.json.gz",
+                "sha256": hashlib.sha256(s_comp).hexdigest().lower(),
+                "size_bytes": len(s_comp),
+                "uncompressed_size_bytes": len(s_uncomp),
+                "ufs_count": 1,
+                "municipios_count": 0,
+                "ifs_count": 1,
+                "proagro_series_count": 2,
+                "embedded_in_wheel": True,
+                "notas": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    # Sem cultura_principal: NÃO deve incluir resumo PROAGRO no alerta SICOR
+    res_none = calcular_raio_x(
+        RaioXProdutorInput(
+            code_muni=5107925,
+            area_total_ha=Decimal("100"),
+            receita_bruta_anual_brl=Decimal("1200000.00"),
+            perfil_produtor="pf_produtor",
+            cultura_principal=None,
+            params_version="2027-01",
+        ),
+        zarc_local_dir=Path("/nonexistent"),
+        sicor_local_dir=sicor_dir,
+    )
+    sicor_none = next(a for a in res_none.alertas_priorizados if "SICOR 2025/2026" in a.titulo)
+    assert "PROAGRO" not in sicor_none.detalhe
+
+    # PRONAMP com cultura_principal="soja" -> escolhe proagro_tradicional
+    res_pronamp = calcular_raio_x(
+        RaioXProdutorInput(
+            code_muni=5107925,
+            area_total_ha=Decimal("100"),
+            receita_bruta_anual_brl=Decimal("1200000.00"),
+            perfil_produtor="pf_produtor",
+            cultura_principal="soja",
+            params_version="2027-01",
+        ),
+        zarc_local_dir=Path("/nonexistent"),
+        sicor_local_dir=sicor_dir,
+    )
+    sicor_p = next(a for a in res_pronamp.alertas_priorizados if "SICOR 2025/2026" in a.titulo)
+    assert "PROAGRO soja/proagro_tradicional" in sicor_p.detalhe
+    assert "proagro_mais" not in sicor_p.detalhe
+
+    # PRONAF (pf_familiar_caf) com cultura_principal="soja" -> escolhe proagro_mais
+    res_pronaf = calcular_raio_x(
+        RaioXProdutorInput(
+            code_muni=5107925,
+            area_total_ha=Decimal("50"),
+            receita_bruta_anual_brl=Decimal("120000.00"),
+            perfil_produtor="pf_familiar_caf",
+            cultura_principal="soja",
+            params_version="2027-01",
+        ),
+        zarc_local_dir=Path("/nonexistent"),
+        sicor_local_dir=sicor_dir,
+    )
+    sicor_f = next(a for a in res_pronaf.alertas_priorizados if "SICOR 2025/2026" in a.titulo)
+    assert "PROAGRO soja/proagro_mais" in sicor_f.detalhe
+    assert "proagro_tradicional" not in sicor_f.detalhe
