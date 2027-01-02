@@ -394,13 +394,13 @@ def test_safeguard_6_proagro_multi_safra_and_zero_denominators(tmp_path: Path) -
     cop_rows: list[str] = []
     sumula_rows: list[str] = []
 
-    # 12 ops PROAGRO Mais (PRONAF soja) dentro da janela 2022/2023..2024/2025
+    # 12 ops PROAGRO Mais (PRONAF soja) com 10 COPs (>= k=10 para emitir cob/sin_adic/sin_cust)
     for idx in range(1, 13):
         ref = f"PM{idx:04d}"
         dt = "2022-09-01" if idx <= 4 else ("2023-10-01" if idx <= 8 else "2025-02-01")
         op_rows.append(f"{ref};1;{dt};RS;0001;10;10000,00;1")
         parcelas_rows.append(f"{ref};1;10000,00;500,00")
-        if idx <= 3:
+        if idx <= 10:
             cop_rows.append(f"{ref};1")
         if idx <= 2:
             # Cobertura deferida: 4000 + 2000 = 6000
@@ -416,8 +416,8 @@ def test_safeguard_6_proagro_multi_safra_and_zero_denominators(tmp_path: Path) -
         ref = f"PT{idx:04d}"
         op_rows.append(f"{ref};1;2024-03-01;RS;0999;20;20000,00;2")
         parcelas_rows.append(f"{ref};1;20000,00;0,00")
+        cop_rows.append(f"{ref};1")
         if idx == 1:
-            cop_rows.append(f"{ref};1")
             # Testa soma de VL_COB_CRED_DEFERIDO + VL_COB_REC_PROP_DEFERIDO
             sumula_rows.append(f"{ref};1;1500,00;500,00;DEFERIDO")
 
@@ -466,8 +466,8 @@ def test_safeguard_6_proagro_multi_safra_and_zero_denominators(tmp_path: Path) -
     assert soja_mais["n"] == 12
     assert soja_mais["enq"] == "120000.00"
     assert soja_mais["adic"] == "6000.00"
-    assert soja_mais["cop"] == 3
-    assert soja_mais["fcop"] == "25.00"
+    assert soja_mais["cop"] == 10
+    assert soja_mais["fcop"] == "83.33"
     assert soja_mais["cob"] == "6000.00"
     assert soja_mais["sin_adic"] == "100.00"
     assert soja_mais["sin_cust"] == "5.00"
@@ -476,8 +476,8 @@ def test_safeguard_6_proagro_multi_safra_and_zero_denominators(tmp_path: Path) -
     assert milho_trad["n"] == 10
     assert milho_trad["enq"] == "200000.00"
     assert milho_trad["adic"] == "0.00"
-    assert milho_trad["cop"] == 1
-    assert milho_trad["fcop"] == "10.00"
+    assert milho_trad["cop"] == 10
+    assert milho_trad["fcop"] == "100.00"
     assert "sin_adic" not in milho_trad  # denominador zero omitido
 
     # Valida também colunas split cred+rec_prop em SICOR_SUMULA_JULGAMENTO
@@ -526,13 +526,11 @@ def test_safeguard_7_dynamic_compaction_guard() -> None:
         state.ifs_muni[(ibge, "pronaf")] = gb
 
     # Confirma que sem compactação ultrapassa o alvo de 250 KB gzip
-    import gzip as _gz
-
     raw_ifs, raw_uf, raw_muni = _build_if_payload(state, top_k_muni=None, muni_floor=10)
     raw_bytes = _serialize_json_compact(
         {"ifs": raw_ifs, "ifs_muni": raw_muni, "ifs_uf": raw_uf, "juros_uf": {}, "proagro_uf": {}}
     )
-    assert len(_gz.compress(raw_bytes, compresslevel=9, mtime=0)) > TARGET_GZIP_BYTES
+    assert len(gzip.compress(raw_bytes, compresslevel=9, mtime=0)) > TARGET_GZIP_BYTES
 
     payload, _uncomp, comp, notes = _compact_state_to_payload(state)
     assert len(comp) <= TARGET_GZIP_BYTES
@@ -670,7 +668,7 @@ def test_proagro_positive_decision_matching_and_no_status_column(tmp_path: Path)
         ],
     )
     loaded = _load_sumula_map(sumula_csv)
-    assert loaded == {("R1", "1"): Decimal("100.00"), ("R2", "1"): Decimal("200.00")}
+    assert loaded == {("r1", "1"): Decimal("100.00"), ("r2", "1"): Decimal("200.00")}
 
     # Sem coluna de decisão no CSV: assume pré-filtragem externa da tabela de súmulas
     sumula_no_dec = _write_plain_csv(
@@ -678,7 +676,7 @@ def test_proagro_positive_decision_matching_and_no_status_column(tmp_path: Path)
         "REF_BACEN;NU_ORDEM;VL_COBERTURA_DEFERIDA",
         ["R1;1;250,00"],
     )
-    assert _load_sumula_map(sumula_no_dec) == {("R1", "1"): Decimal("250.00")}
+    assert _load_sumula_map(sumula_no_dec) == {("r1", "1"): Decimal("250.00")}
 
 
 def test_exact_quartile_boundaries_and_proagro_suppression_enq_zero(tmp_path: Path) -> None:
@@ -761,3 +759,227 @@ def test_exact_quartile_boundaries_and_proagro_suppression_enq_zero(tmp_path: Pa
     assert pr_row["enq"] == "0.00"
     assert "sin_cust" not in pr_row
     assert pr_row["sin_adic"] == "0.00"
+
+
+def test_wbs_14_6_etl_hardening_and_polish(tmp_path: Path) -> None:
+    import io
+
+    from scripts.etl_sicor import (
+        _BoundedPrefixBinaryReader,
+        _is_deferred_decision,
+    )
+
+    # 1. _BoundedPrefixBinaryReader limita read(-1) a remaining + 1 bytes
+    inner = io.BytesIO(b"x" * 100)
+    reader = _BoundedPrefixBinaryReader(inner, b"abc", max_bytes=10, close_callback=lambda: None)
+    with pytest.raises(ValueError, match="excede limite seguro"):
+        reader.read(-1)
+    assert inner.tell() == 8  # (10 - 3) + 1 = 8 bytes lidos, não 100!
+
+    # 2. _DEFERIDO_EXCL_RE cobre negações hifenizadas/underscore
+    for neg in ("NÃO-DEFERIDO", "nao_aprovado", "nao-procedente", "sem_deferimento"):
+        assert _is_deferred_decision(neg) is False
+
+    # 3. Normalização ref_bacen com zeros à esquerda, CNPJ_INST_FINANC, rate_kind desconhecido != 0,
+    #    PROAGRO explícito tradicional mesmo no PRONAF, dedup cross-file e rótulos IF distintos
+    emp_csv = _write_plain_csv(
+        tmp_path / "Empreendimento.csv",
+        "#CODIGO;FINALIDADE;ATIVIDADE;PRODUTO",
+        ["1;Custeio;Agrícola;Soja"],
+    )
+    seg_csv = _write_plain_csv(
+        tmp_path / "TipoSeguro.csv",
+        "#CODIGO;DESCRICAO",
+        ["2;PROAGRO Tradicional"],
+    )
+    reneg_csv = _write_plain_csv(tmp_path / "reneg.csv", "REF_BACEN", ["000999"])
+    # Sem IFsSicor.csv: 2 IFs distintas -> rótulos determinísticos distintos
+    op_rows_1: list[str] = []
+    op_rows_2: list[str] = []
+    for i in range(1, 21):
+        cnpj = "11111111000101" if i <= 10 else "22222222000102"
+        # Sem CD_TIPO_ENCARG_FINANC (desconhecido) e taxa 0 -> NÃO deve entrar em z_pct!
+        op_rows_1.append(f"{i:06d};1;2025-10-01;MT;{cnpj};0001;1;10000,00;0,00;;")
+    # Renegociação com zeros à esquerda divergentes ('999' vs '000999') -> excluída!
+    op_rows_1.append("999;1;2025-10-01;MT;11111111000101;0001;1;10000,00;5,00;1;")
+
+    # 10 ops PROAGRO Tradicional no PRONAF (não deve virar proagro_mais!)
+    # Duplicadas em op_rows_2 -> deduplicação cross-file mantém n == 10!
+    sumula_rows: list[str] = []
+    for i in range(100, 110):
+        op_rows_1.append(f"{i:06d};1;2024-03-01;MT;11111111000101;0001;1;10000,00;;;2")
+        op_rows_2.append(f"{i};1;2024-03-01;MT;11111111000101;0001;1;10000,00;;;2")
+        if i == 100:
+            # Súmula deferida sem entrada em cop_set -> reconciliação incrementa cop=1
+            sumula_rows.append(f"{i};1;500,00;DEFERIDO")
+
+    op_1 = _write_plain_csv(
+        tmp_path / "ops1.csv",
+        "REF_BACEN;NU_ORDEM;DT_EMISSAO;SG_UF;CNPJ_INST_FINANC;CD_PROGRAMA;"
+        "CD_EMPREENDIMENTO;VL_PARC_CREDITO;VL_JUROS;CD_TIPO_ENCARG_FINANC;CD_TIPO_SEGURO",
+        op_rows_1,
+    )
+    op_2 = _write_plain_csv(
+        tmp_path / "ops2.csv",
+        "REF_BACEN;NU_ORDEM;DT_EMISSAO;SG_UF;CNPJ_INST_FINANC;CD_PROGRAMA;"
+        "CD_EMPREENDIMENTO;VL_PARC_CREDITO;VL_JUROS;CD_TIPO_ENCARG_FINANC;CD_TIPO_SEGURO",
+        op_rows_2,
+    )
+    sumula_csv = _write_plain_csv(
+        tmp_path / "sumula.csv",
+        "REF_BACEN;NU_ORDEM;VL_COBERTURA_DEFERIDA;DECISAO",
+        sumula_rows,
+    )
+
+    payload, _, _, stats = aggregate_sicor_files(
+        operacao_files=[op_1, op_2],
+        safra_credito="2025/2026",
+        safras_proagro=("2023/2024",),
+        renegociacao_csv=reneg_csv,
+        sumula_csv=sumula_csv,
+        empreendimento_csv=emp_csv,
+        tipo_seguro_csv=seg_csv,
+    )
+    assert stats["reneg_excluded"] == 1
+    assert payload["juros_uf"]["MT"]["pronaf"]["custeio"]["z_pct"] == "0.00"
+    if_names = {v[0] for v in payload["ifs"].values()}
+    assert if_names == {"Instituição Financeira #1", "Instituição Financeira #2"}
+
+    # PROAGRO explícito tradicional no PRONAF + dedup cross-file (n=10) + cop reconciliado (cop=1)
+    # Com 0 < cop < 10 -> cob, sin_adic e sin_cust suprimidos!
+    mt_proagro = payload["proagro_uf"]["MT"][0]
+    assert mt_proagro["m"] == "proagro_tradicional"
+    assert mt_proagro["n"] == 10
+    assert mt_proagro["cop"] == 1
+    assert "cob" not in mt_proagro
+    assert "sin_adic" not in mt_proagro
+    assert "sin_cust" not in mt_proagro
+
+    # 4. Probe UTF-8 vs Latin-1 de 256 KiB detecta byte Latin-1 após 64 KiB
+    latin_file = tmp_path / "late_latin1.csv"
+    latin_file.write_bytes(b"A;B\n" + (b"x;1\n" * 20000) + "São José;2\n".encode("latin-1"))
+    with _open_csv_nofollow(latin_file) as fh:
+        tail_txt = fh.read()
+    assert "São José" in tail_txt
+
+    # 5. Preserva compaction_notes mesmo se a compactação esvaziar a única tabela
+    from scripts.etl_sicor import (
+        _AggregationState,
+        _compact_state_to_payload,
+        _GroupIfBucket,
+        _IfInfo,
+        _IfStats,
+    )
+
+    c_state = _AggregationState()
+    munis = [str(m.code_muni) for m in list_all_municipios()[:5500]]
+    for i in range(1, 20):
+        c_state.if_info_by_key[f"if{i:03d}"] = _IfInfo(f"Banco {i:03d}", "banco_privado")
+    for ibge in munis:
+        gb = _GroupIfBucket(n=12, vol=Decimal("1000.00"))
+        for i in range(1, 20):
+            gb.by_if[f"if{i:03d}"] = _IfStats(n=10, vol=Decimal("500.00"))
+        c_state.ifs_muni[(ibge, "pronaf")] = gb
+    # Elevar piso municipal para 15 esvazia ifs_muni -> notas de compactação preservadas!
+    import scripts.etl_sicor as etl_mod
+
+    orig_target = etl_mod.TARGET_GZIP_BYTES
+    try:
+        etl_mod.TARGET_GZIP_BYTES = 1
+        empty_p, _, _, empty_notes = _compact_state_to_payload(c_state)
+        assert empty_p == {}
+        assert any("Compactação etapa 3" in n for n in empty_notes)
+    finally:
+        etl_mod.TARGET_GZIP_BYTES = orig_target
+
+
+def test_etl_to_catalog_roundtrip_proagro_cop_suppression(tmp_path: Path) -> None:
+    from campo_br.catalog.sicor import get_sicor_municipio
+
+    emp_csv = _write_plain_csv(
+        tmp_path / "Empreendimento.csv",
+        "#CODIGO;FINALIDADE;ATIVIDADE;PRODUTO",
+        [
+            "1;Custeio;Agrícola;Soja",
+            "2;Custeio;Agrícola;Milho",
+        ],
+    )
+    seg_csv = _write_plain_csv(
+        tmp_path / "TipoSeguro.csv",
+        "#CODIGO;DESCRICAO",
+        ["1;PROAGRO Mais"],
+    )
+    op_rows: list[str] = []
+    parcelas_rows: list[str] = []
+    cop_rows: list[str] = []
+    sumula_rows: list[str] = []
+
+    # Soja: 12 ops, 4 COPs (0 < cop < 10) -> ETL omite cob/sin_adic/sin_cust; catálogo retorna None
+    for i in range(1, 13):
+        op_rows.append(f"SJ{i:03d};1;2024-03-01;MT;0001;1;10000,00;1")
+        parcelas_rows.append(f"SJ{i:03d};1;10000,00;500,00")
+        if i <= 4:
+            cop_rows.append(f"SJ{i:03d};1")
+            sumula_rows.append(f"SJ{i:03d};1;1000,00;DEFERIDO")
+
+    # Milho: 10 ops, 0 COPs -> ETL emite "0.00" para cob/sin_adic/sin_cust
+    for i in range(1, 11):
+        op_rows.append(f"ML{i:03d};1;2024-03-01;MT;0001;2;10000,00;1")
+        parcelas_rows.append(f"ML{i:03d};1;10000,00;500,00")
+
+    op_csv = _write_plain_csv(
+        tmp_path / "ops_rt.csv",
+        "REF_BACEN;NU_ORDEM;DT_EMISSAO;SG_UF;CD_PROGRAMA;CD_EMPREENDIMENTO;"
+        "VL_PARC_CREDITO;CD_TIPO_SEGURO",
+        op_rows,
+    )
+    parcelas_csv = _write_plain_csv(
+        tmp_path / "parcelas_rt.csv",
+        "REF_BACEN;NU_ORDEM;VL_ENQUADRADO;VL_ADICIONAL",
+        parcelas_rows,
+    )
+    cop_csv = _write_plain_csv(tmp_path / "cop_rt.csv", "REF_BACEN;NU_ORDEM", cop_rows)
+    sumula_csv = _write_plain_csv(
+        tmp_path / "sumula_rt.csv",
+        "REF_BACEN;NU_ORDEM;VL_COBERTURA_DEFERIDA;DECISAO",
+        sumula_rows,
+    )
+
+    payload, uncomp, comp, _ = aggregate_sicor_files(
+        operacao_files=[op_csv],
+        safra_credito="2025/2026",
+        safras_proagro=("2023/2024",),
+        parcelas_proagro_csv=parcelas_csv,
+        cop_csv=cop_csv,
+        sumula_csv=sumula_csv,
+        empreendimento_csv=emp_csv,
+        tipo_seguro_csv=seg_csv,
+    )
+    out_dir = tmp_path / "sicor_rt"
+    write_sicor_artifacts(
+        payload,
+        uncompressed=uncomp,
+        compressed=comp,
+        pkg_data_dir=out_dir,
+        gerado_em="2027-01-02T04:00:00-03:00",
+        status="ok",
+        safra_credito="2025/2026",
+        safras_proagro=("2023/2024",),
+    )
+
+    manifest, ctx = get_sicor_municipio("5107925", local_dir=out_dir)
+    assert manifest.status == "ok"
+    assert ctx is not None
+    by_cult = {row.cultura: row for row in ctx.proagro_resumo}
+
+    soja = by_cult["soja"]
+    assert soja.cops_count == 4
+    assert soja.cobertura_deferida_brl is None
+    assert soja.sinistralidade_sobre_adicional_pct is None
+    assert soja.taxa_sinistro_custeio_pct is None
+
+    milho = by_cult["milho"]
+    assert milho.cops_count == 0
+    assert milho.cobertura_deferida_brl == Decimal("0.00")
+    assert milho.sinistralidade_sobre_adicional_pct == Decimal("0.00")
+    assert milho.taxa_sinistro_custeio_pct == Decimal("0.00")
