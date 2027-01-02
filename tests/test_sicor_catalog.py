@@ -342,3 +342,29 @@ def test_invalid_ibge_env_var_and_clear_cache(
     assert manifest.status == "ok"
     assert ctx is not None
     assert ctx.nivel_geografico_ifs == "municipio"
+
+
+def test_programa_none_consistent_and_rejects_nan_constant(tmp_path: Path) -> None:
+    payload = _sample_payload()
+    # ifs_muni tem APENAS pronamp; juros_uf tem pronaf E pronamp
+    payload["ifs_muni"] = {
+        "5107925": {
+            "pronamp": {"n": 18, "p50": "8.25", "ifs": [[1, 18, "100.00"]]},
+        }
+    }
+    sicor_dir, _, _ = _make_snapshot(tmp_path / "sicor_prog", payload)
+    _, ctx = get_sicor_municipio("5107925", programa=None, local_dir=sicor_dir)
+    assert ctx is not None
+    assert ctx.programa == "pronamp"
+    assert ctx.nivel_geografico_ifs == "municipio"
+    assert ctx.taxa_praticada is not None
+    assert ctx.taxa_praticada.programa == "pronamp"
+    assert ctx.taxa_praticada.p50_pct == Decimal("8.25")
+
+    nan_dir, _, _ = _make_snapshot(
+        tmp_path / "nan_dir",
+        {},
+        raw_bytes_override=b'{"juros_uf":{"MT":{"pronaf":{"custeio":{"n":10,"vol":NaN}}}}}',
+    )
+    with pytest.raises(ValueError, match="float não permitido"):
+        get_sicor_municipio("5107925", local_dir=nan_dir)
