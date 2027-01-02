@@ -1081,6 +1081,7 @@ def _build_v2_opportunities(
     historico: HistoricoClimaticoMunicipal,
     possui_caf_ativo: bool,
     base_prefix: str,
+    aneel_local_dir: Path | None = None,
 ) -> tuple[list[OportunidadeV2RaioX], list[AlertaRaioX], dict[str, str]]:
     oportunidades: list[OportunidadeV2RaioX] = []
     alertas_v2: list[AlertaRaioX] = []
@@ -1388,9 +1389,19 @@ def _build_v2_opportunities(
                 horas_diarias_totais=payload.horas_irrigacao_dia,
                 regiao_tarifaria=regiao,
                 competencia=ver_literal,  # type: ignore[arg-type]
+                code_muni=muni.code_muni,
             ),
             data_referencia=ver_literal,
+            aneel_local_dir=aneel_local_dir,
         )
+        if eng_res.referencia_aneel is not None:
+            dist = eng_res.referencia_aneel.distribuidora_principal
+            tarifa_nota = (
+                f"tarifa homologada ANEEL {dist.sigla}: "
+                f"R$ {_fmt_pct_br(eng_res.tarifa_brl_kwh)}/kWh"
+            )
+        else:
+            tarifa_nota = "tarifa ilustrativa editável"
         _add(
             modulo="energia-irrigacao",
             severidade="info",
@@ -1399,7 +1410,7 @@ def _build_v2_opportunities(
                 f"Desconto de {_fmt_pct_br(eng_res.desconto_pct)}% ({eng_res.regiao_nome}): "
                 f"economia estimada de {format_brl(eng_res.economia_mensal_brl)}/mês "
                 f"({format_brl(eng_res.economia_anual_brl)}/ano) pela REN ANEEL nº 1.000/2021 "
-                "e Portaria MME nº 137/2026 (tarifa ilustrativa editável)."
+                f"e Portaria MME nº 137/2026 ({tarifa_nota})."
             ),
             economia_estimada_brl=eng_res.economia_anual_brl,
             provisional=eng_res.provisional,
@@ -1421,6 +1432,7 @@ def calcular_raio_x(
     http_opener: HttpOpener | None = None,
     sicor_local_dir: Path | None = None,
     sisser_local_dir: Path | None = None,
+    aneel_local_dir: Path | None = None,
 ) -> RaioXResult:
     """Executa o diagnóstico unificado Raio-X orquestrando os 5 motores base + v2 opcional.
 
@@ -1576,6 +1588,7 @@ def calcular_raio_x(
         historico=historico,
         possui_caf_ativo=possui_caf_ativo,
         base_prefix=base_prefix,
+        aneel_local_dir=aneel_local_dir,
     )
     if alertas_v2:
         alertas_priorizados.extend(alertas_v2)
