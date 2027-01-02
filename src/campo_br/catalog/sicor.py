@@ -81,14 +81,14 @@ class SicorManifest(StrictOutputModel):
     @classmethod
     def _check_filename(cls, value: str) -> str:
         if Path(value).name != value or value != SICOR_DATA_FILENAME:
-            raise ValueError(f"Nome de arquivo SICOR inválido: {value!r}.")
+            raise ValueError("Nome de arquivo SICOR inválido.")
         return value
 
     @field_validator("sha256")
     @classmethod
     def _check_sha256(cls, value: str) -> str:
         if _SHA256_HEX_RE.fullmatch(value) is None:
-            raise ValueError(f"SHA-256 inválido em SicorManifest: {value!r}.")
+            raise ValueError("SHA-256 inválido em SicorManifest.")
         return value.lower()
 
 
@@ -149,6 +149,7 @@ class SicorContextoCredito(StrictOutputModel):
     nivel_geografico_ifs: NivelGeograficoIfs | None = None
     escopo_ifs: EscopoIfs | None = None
     instituicoes_ativas: tuple[SicorInstituicaoAtiva, ...] = ()
+    taxa_p50_municipal_pct: Decimal | None = None
     taxa_praticada: SicorTaxaPraticada | None = None
     proagro_resumo: tuple[SicorProagroResumo, ...] = ()
     fonte: str = Field(min_length=1)
@@ -167,25 +168,30 @@ def _normalize_ibge(codigo_ibge: int | str) -> str:
         raise ValueError("Código IBGE inválido: booleano não permitido.")
     cleaned = str(codigo_ibge).strip()
     if not (cleaned.isascii() and cleaned.isdigit() and len(cleaned) == 7):
-        raise ValueError(f"Código IBGE inválido: {codigo_ibge!r}. Informe 7 dígitos.")
+        raise ValueError("Código IBGE inválido. Informe 7 dígitos.")
     return cleaned
 
 
 def _reject_float(raw: str) -> Any:
-    raise ValueError(f"Valor float não permitido na base SICOR: {raw!r}.")
+    del raw
+    raise ValueError("Valor float não permitido na base SICOR.")
+
+
+def _to_int(raw: Any, *, field_name: str) -> int:
+    if isinstance(raw, (bool, float)) or not isinstance(raw, int):
+        raise ValueError(f"Valor inteiro inválido para campo SICOR '{field_name}'.")
+    return raw
 
 
 def _to_decimal(raw: Any, *, field_name: str) -> Decimal:
     if isinstance(raw, (bool, float)) or raw is None:
-        raise ValueError(f"Valor inválido para campo Decimal SICOR '{field_name}': {raw!r}.")
+        raise ValueError(f"Valor inválido para campo Decimal SICOR '{field_name}'.")
     try:
         dec = Decimal(str(raw))
     except InvalidOperation as exc:
-        raise ValueError(
-            f"Valor Decimal inválido para campo SICOR '{field_name}': {raw!r}."
-        ) from exc
+        raise ValueError(f"Valor Decimal inválido para campo SICOR '{field_name}'.") from exc
     if not dec.is_finite():
-        raise ValueError(f"Valor Decimal não finito para campo SICOR '{field_name}': {raw!r}.")
+        raise ValueError(f"Valor Decimal não finito para campo SICOR '{field_name}'.")
     return dec
 
 
@@ -326,9 +332,7 @@ def _hydrate_if_rows(
     for row in rows_raw:
         if not isinstance(row, list) or len(row) < 3:
             continue
-        raw_id = row[0]
-        if isinstance(raw_id, bool) or not isinstance(raw_id, int):
-            continue
+        raw_id = _to_int(row[0], field_name="if_id")
         meta = ifs_dict.get(str(raw_id))
         if not isinstance(meta, list) or len(meta) < 2:
             continue
@@ -339,7 +343,7 @@ def _hydrate_if_rows(
                 if_id=raw_id,
                 nome=str(meta[0]),
                 segmento=str(meta[1]),
-                operacoes_count=int(row[1]),
+                operacoes_count=_to_int(row[1], field_name="n"),
                 participacao_ops_pct=_to_decimal(row[2], field_name="pct_ops"),
                 participacao_vol_pct=pct_vol,
                 taxa_p50_pct=p50,
@@ -366,7 +370,7 @@ def _hydrate_taxa(
     return prog_key, SicorTaxaPraticada(
         programa=prog_key,
         finalidade=fin_key,
-        n_operacoes=int(raw["n"]),
+        n_operacoes=_to_int(raw["n"], field_name="n"),
         volume_total_brl=_to_decimal(raw["vol"], field_name="vol"),
         p25_pct=_to_decimal_opt(raw.get("p25"), field_name="p25"),
         p50_pct=_to_decimal_opt(raw.get("p50"), field_name="p50"),
@@ -389,35 +393,39 @@ def _hydrate_proagro(
     if not isinstance(rows_raw, list):
         return ()
     cult_filter = _normalize_text(cultura) if cultura and cultura.strip() else None
-    results: list[SicorProagroResumo] = []
+    exact_matches: list[SicorProagroResumo] = []
+    partial_matches: list[SicorProagroResumo] = []
     for raw in rows_raw:
         if not isinstance(raw, dict):
             continue
         cult_raw = str(raw.get("c", "")).strip()
         if not cult_raw:
             continue
-        if cult_filter is not None and cult_filter not in _normalize_text(cult_raw):
+        norm_cult = _normalize_text(cult_raw)
+        is_exact = cult_filter is None or norm_cult == cult_filter
+        is_partial = cult_filter is not None and cult_filter in norm_cult
+        if not is_exact and not is_partial:
             continue
-        results.append(
-            SicorProagroResumo(
-                uf=uf,
-                cultura=cult_raw,
-                modalidade=str(raw.get("m", "proagro_tradicional")),
-                n_operacoes=int(raw["n"]),
-                valor_enquadrado_brl=_to_decimal(raw["enq"], field_name="enq"),
-                adicional_total_brl=_to_decimal(raw["adic"], field_name="adic"),
-                cops_count=int(raw["cop"]),
-                frequencia_cop_pct=_to_decimal_opt(raw.get("fcop"), field_name="fcop"),
-                cobertura_deferida_brl=_to_decimal(raw["cob"], field_name="cob"),
-                sinistralidade_sobre_adicional_pct=_to_decimal_opt(
-                    raw.get("sin_adic"), field_name="sin_adic"
-                ),
-                taxa_sinistro_custeio_pct=_to_decimal_opt(
-                    raw.get("sin_cust"), field_name="sin_cust"
-                ),
-            )
+        item = SicorProagroResumo(
+            uf=uf,
+            cultura=cult_raw,
+            modalidade=str(raw.get("m", "proagro_tradicional")),
+            n_operacoes=_to_int(raw["n"], field_name="n"),
+            valor_enquadrado_brl=_to_decimal(raw["enq"], field_name="enq"),
+            adicional_total_brl=_to_decimal(raw["adic"], field_name="adic"),
+            cops_count=_to_int(raw["cop"], field_name="cop"),
+            frequencia_cop_pct=_to_decimal_opt(raw.get("fcop"), field_name="fcop"),
+            cobertura_deferida_brl=_to_decimal(raw["cob"], field_name="cob"),
+            sinistralidade_sobre_adicional_pct=_to_decimal_opt(
+                raw.get("sin_adic"), field_name="sin_adic"
+            ),
+            taxa_sinistro_custeio_pct=_to_decimal_opt(raw.get("sin_cust"), field_name="sin_cust"),
         )
-    return tuple(results)
+        if is_exact:
+            exact_matches.append(item)
+        else:
+            partial_matches.append(item)
+    return tuple(exact_matches if exact_matches else partial_matches)
 
 
 def get_sicor_municipio(
@@ -452,6 +460,7 @@ def get_sicor_municipio(
 
     ifs_muni_all = payload.get("ifs_muni", {})
     ifs_uf_all = payload.get("ifs_uf", {})
+    taxa_p50_muni: Decimal | None = None
 
     if not prefer_uf and isinstance(ifs_muni_all, dict):
         muni_entry = ifs_muni_all.get(ibge)
@@ -463,6 +472,7 @@ def get_sicor_municipio(
                 nivel_geo = "municipio"
                 escopo_ifs = "credito_publico_e_proagro"
                 resolved_prog = m_key
+                taxa_p50_muni = _to_decimal_opt(m_val.get("p50"), field_name="p50_muni")
 
     if not instituicoes and isinstance(ifs_uf_all, dict):
         uf_entry = ifs_uf_all.get(uf)
@@ -500,6 +510,7 @@ def get_sicor_municipio(
         nivel_geografico_ifs=nivel_geo,
         escopo_ifs=escopo_ifs,
         instituicoes_ativas=instituicoes,
+        taxa_p50_municipal_pct=taxa_p50_muni,
         taxa_praticada=taxa,
         proagro_resumo=proagro,
         fonte=manifest.fonte,
