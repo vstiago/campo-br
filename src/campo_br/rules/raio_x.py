@@ -750,8 +750,14 @@ def _build_alerts(
                 if sin_adic is not None
                 else ""
             )
+            sin_cust = p0.taxa_sinistro_custeio_pct
+            cust_p = (
+                f", taxa de sinistro s/ custeio {_fmt_pct_br(sin_cust)}%"
+                if sin_cust is not None
+                else ""
+            )
             partes_sicor.append(
-                f"PROAGRO {p0.cultura}/{p0.modalidade}: {p0.n_operacoes} ops{sin_p}"
+                f"PROAGRO {p0.cultura}/{p0.modalidade}: {p0.n_operacoes} ops{sin_p}{cust_p}"
             )
         if partes_sicor:
             alertas.append(

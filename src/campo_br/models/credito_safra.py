@@ -6,7 +6,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import Field, StrictBool, model_validator
+from pydantic import Field, StrictBool, field_validator, model_validator
 
 from campo_br.catalog.sicor import SicorContextoCredito
 from campo_br.core.citations import ActionStep, LegalCitation
@@ -201,6 +201,7 @@ class CreditoSafraInput(StrictInputModel):
     cultura_garantia_safra: str | None = Field(
         default=None,
         min_length=1,
+        max_length=80,
         description=(
             "Cultura principal plantada para conferência na lista oficial do "
             "Garantia-Safra (feijão, milho, arroz, mandioca ou algodão)."
@@ -224,11 +225,19 @@ class CreditoSafraInput(StrictInputModel):
     cultura_credito: str | None = Field(
         default=None,
         min_length=1,
+        max_length=80,
         description=(
             "Cultura opcional para consulta de sinistralidade empírica PROAGRO no SICOR. "
             "Quando None, utiliza cultura_garantia_safra."
         ),
     )
+
+    @field_validator("cultura_garantia_safra", "cultura_credito")
+    @classmethod
+    def _reject_control_chars_cultura(cls, value: str | None) -> str | None:
+        if value is not None and any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+            raise ValueError("Caracteres de controle não são permitidos no nome da cultura.")
+        return value
 
     @model_validator(mode="after")
     def _validate_consistency(self) -> CreditoSafraInput:

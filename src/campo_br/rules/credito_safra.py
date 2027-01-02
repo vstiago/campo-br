@@ -979,17 +979,25 @@ def calcular_credito_safra(
 
     if referencia_sicor is not None:
         taxa_ref = referencia_sicor.taxa_praticada
-        if taxa_ref is not None and taxa_ref.p50_pct is not None:
+        pode_comparar_spread = (
+            linha_avaliada.elegivel and linha_selecionada.enquadramento == enquadramento
+        )
+        if pode_comparar_spread and taxa_ref is not None and taxa_ref.p50_pct is not None:
             diferenca_p50_vs_teto_pp = quantize_pct(
                 taxa_ref.p50_pct - simulacao.taxa_nominal_anual_pct,
                 places=2,
             )
             sinal = "+" if diferenca_p50_vs_teto_pp > ZERO else ""
+            rotulo_taxa = (
+                "taxa simulada (override)"
+                if payload.taxa_anual_override_pct is not None
+                else "teto nominal da linha"
+            )
             alertas.append(
                 f"SICOR {referencia_sicor.safra_credito} ({muni.uf}, {enquadramento.upper()}, "
                 f"{payload.finalidade_credito}): taxa P50 praticada de "
                 f"{_fmt_pct_br(taxa_ref.p50_pct)}% a.a. ({taxa_ref.n_operacoes} ops) vs. "
-                f"teto nominal da linha de {_fmt_pct_br(simulacao.taxa_nominal_anual_pct)}% a.a. "
+                f"{rotulo_taxa} de {_fmt_pct_br(simulacao.taxa_nominal_anual_pct)}% a.a. "
                 f"(diferença {sinal}{_fmt_pct_br(diferenca_p50_vs_teto_pp)} p.p.)."
             )
         if referencia_sicor.instituicoes_ativas:
@@ -1015,6 +1023,12 @@ def calcular_credito_safra(
                 if sin_adic is not None
                 else ""
             )
+            sin_cust = p0.taxa_sinistro_custeio_pct
+            cust_txt = (
+                f", taxa de sinistro s/ custeio {_fmt_pct_br(sin_cust)}%"
+                if sin_cust is not None
+                else ""
+            )
             fcop_txt = (
                 f", frequência COP {_fmt_pct_br(p0.frequencia_cop_pct)}%"
                 if p0.frequencia_cop_pct is not None
@@ -1023,7 +1037,7 @@ def calcular_credito_safra(
             alertas.append(
                 f"PROAGRO empírico ({muni.uf}, {p0.cultura}, {p0.modalidade}, "
                 f"safras {', '.join(referencia_sicor.safras_proagro)}): "
-                f"{p0.n_operacoes} ops{fcop_txt}{sin_txt}."
+                f"{p0.n_operacoes} ops{fcop_txt}{sin_txt}{cust_txt}."
             )
         alertas.append(SICOR_AVISO_PADRAO)
 
