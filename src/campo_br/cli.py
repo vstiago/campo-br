@@ -3704,7 +3704,12 @@ def cmd_dados_sicor(
     as_json: bool,
 ) -> None:
     def _exec() -> None:
+        _reject_control_chars(municipio, "municipio")
         _reject_control_chars(cultura, "cultura")
+        if cultura is not None:
+            pii_reason = detect_pii_in_string(cultura)
+            if pii_reason is not None:
+                raise ValueError(f"Entrada rejeitada pela política Zero-PII: {pii_reason}")
         manifest, ctx = get_sicor_municipio(
             municipio,
             programa=programa,
@@ -3734,6 +3739,8 @@ def cmd_dados_sicor(
             return
         if ctx is None:
             click.echo(f"Sem registros agregados SICOR/PROAGRO para o município IBGE {municipio}.")
+            click.echo(f"\nAviso SICOR: {SICOR_AVISO_PADRAO}")
+            click.echo(f"Aviso: {AVISO_LEGAL_CAMPO}")
             return
         click.echo(
             f"SICOR/PROAGRO - {ctx.municipio}/{ctx.uf} (IBGE {ctx.codigo_ibge}) | "
@@ -3742,7 +3749,13 @@ def cmd_dados_sicor(
         if ctx.taxa_praticada is not None:
             t = ctx.taxa_praticada
             p50 = f"{_fmt_pct_br_cli(t.p50_pct)}% a.a." if t.p50_pct is not None else "n/d"
-            click.echo(f"  Taxa P50 ({ctx.uf}): {p50} ({t.n_operacoes} ops)")
+            extras: list[str] = []
+            if t.pct_pos_fixado is not None:
+                extras.append(f"pós-fixado={_fmt_pct_br_cli(t.pct_pos_fixado)}%")
+            if t.pct_taxa_zero is not None:
+                extras.append(f"taxa zero={_fmt_pct_br_cli(t.pct_taxa_zero)}%")
+            extra_txt = f" | {' | '.join(extras)}" if extras else ""
+            click.echo(f"  Taxa P50 ({ctx.uf}): {p50} ({t.n_operacoes} ops){extra_txt}")
         if ctx.instituicoes_ativas:
             click.echo(f"  Instituições ativas ({ctx.nivel_geografico_ifs}, {ctx.escopo_ifs}):")
             for inst in ctx.instituicoes_ativas[:5]:
@@ -3758,9 +3771,14 @@ def cmd_dados_sicor(
                     if pr.sinistralidade_sobre_adicional_pct is not None
                     else "n/d"
                 )
+                cust_txt = (
+                    f" | sinistro s/ custeio={_fmt_pct_br_cli(pr.taxa_sinistro_custeio_pct)}%"
+                    if pr.taxa_sinistro_custeio_pct is not None
+                    else ""
+                )
                 click.echo(
                     f"    - {pr.cultura} ({pr.modalidade}): {pr.n_operacoes} ops | "
-                    f"COPs={pr.cops_count} | sinistralidade s/ adicional={sin}"
+                    f"COPs={pr.cops_count} | sinistralidade s/ adicional={sin}{cust_txt}"
                 )
         click.echo(f"\nAviso SICOR: {SICOR_AVISO_PADRAO}")
         click.echo(f"Aviso: {AVISO_LEGAL_CAMPO}")
