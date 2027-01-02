@@ -131,7 +131,7 @@ class SicorProagroResumo(StrictOutputModel):
     adicional_total_brl: Decimal = Field(ge=0)
     cops_count: int = Field(ge=0)
     frequencia_cop_pct: Decimal | None = None
-    cobertura_deferida_brl: Decimal = Field(ge=0)
+    cobertura_deferida_brl: Decimal | None = None
     sinistralidade_sobre_adicional_pct: Decimal | None = None
     taxa_sinistro_custeio_pct: Decimal | None = None
 
@@ -415,7 +415,7 @@ def _hydrate_proagro(
             adicional_total_brl=_to_decimal(raw["adic"], field_name="adic"),
             cops_count=_to_int(raw["cop"], field_name="cop"),
             frequencia_cop_pct=_to_decimal_opt(raw.get("fcop"), field_name="fcop"),
-            cobertura_deferida_brl=_to_decimal(raw["cob"], field_name="cob"),
+            cobertura_deferida_brl=_to_decimal_opt(raw.get("cob"), field_name="cob"),
             sinistralidade_sobre_adicional_pct=_to_decimal_opt(
                 raw.get("sin_adic"), field_name="sin_adic"
             ),
