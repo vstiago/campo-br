@@ -1509,3 +1509,177 @@ def test_credito_safra_proagro_guard_and_modality_selection(tmp_path: Path) -> N
     )
     assert res_emp.enquadramento_plano_safra == "empresarial"
     assert any("PROAGRO empírico" in a and "proagro_tradicional" in a for a in res_emp.alertas)
+
+
+def test_wbs_14_8_credito_safra_polish_and_edge_cases(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import gzip
+    import hashlib
+    import json
+
+    # 1. Rejeição de caracteres de controle e max_length=80 nas culturas
+    for field_name in ("cultura_credito", "cultura_garantia_safra"):
+        for bad_val in ("soja\x00", "milho\n", "a" * 81):
+            with pytest.raises(ValidationError):
+                CreditoSafraInput.model_validate(
+                    {
+                        "code_muni": IBGE_PETROLINA_PE,
+                        "area_total_ha": Decimal("10.00"),
+                        "renda_bruta_anual_brl": Decimal("100000.00"),
+                        "pct_renda_agropecuaria": Decimal("90.00"),
+                        field_name: bad_val,
+                    }
+                )
+
+    sicor_dir = _write_sicor_fixture(tmp_path / "sicor_p")
+
+    # 2. Propagação fail-closed de ValueError (SHA-256 corrompido / symlink)
+    bad_dir = tmp_path / "sicor_bad"
+    bad_dir.mkdir()
+    (bad_dir / "sicor-manifest.json").write_text(
+        (sicor_dir / "sicor-manifest.json").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    (bad_dir / "sicor-resumo.json.gz").symlink_to(sicor_dir / "sicor-resumo.json.gz")
+    with pytest.raises(ValueError, match="Acesso seguro recusado"):
+        calcular_credito_safra(
+            CreditoSafraInput(
+                code_muni=IBGE_PETROLINA_PE,
+                area_total_ha=Decimal("10.00"),
+                renda_bruta_anual_brl=Decimal("100000.00"),
+                pct_renda_agropecuaria=Decimal("90.00"),
+            ),
+            version_or_date="2026-12",
+            sicor_local_dir=bad_dir,
+        )
+
+    # 3. Fallback gracioso em FileNotFoundError
+    def _raise_fnf(*_args: Any, **_kwargs: Any) -> Any:
+        raise FileNotFoundError("ausente")
+
+    monkeypatch.setattr("campo_br.rules.credito_safra.get_sicor_municipio", _raise_fnf)
+    res_fnf = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_PETROLINA_PE,
+            area_total_ha=Decimal("10.00"),
+            renda_bruta_anual_brl=Decimal("100000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+        ),
+        version_or_date="2026-12",
+    )
+    assert res_fnf.referencia_sicor is None
+    assert res_fnf.diferenca_p50_vs_teto_pp is None
+    monkeypatch.undo()
+
+    # 4. Override: formatação '+' / '-' / '0' e wording "taxa simulada (override)"
+    #    (no fixture PE pronaf custeio, P50 = 4.25%)
+    for override_val, expected_token in (
+        (Decimal("3.00"), "diferença +1,25 p.p."),
+        (Decimal("5.00"), "diferença -0,75 p.p."),
+        (Decimal("4.25"), "diferença 0,00 p.p."),
+    ):
+        res_ov = calcular_credito_safra(
+            CreditoSafraInput(
+                code_muni=IBGE_PETROLINA_PE,
+                area_total_ha=Decimal("10.00"),
+                renda_bruta_anual_brl=Decimal("100000.00"),
+                pct_renda_agropecuaria=Decimal("90.00"),
+                possui_caf_ativo=True,
+                taxa_anual_override_pct=override_val,
+                cultura_credito="feijao",
+            ),
+            version_or_date="2026-12",
+            sicor_local_dir=sicor_dir,
+        )
+        assert any("taxa simulada (override)" in a and expected_token in a for a in res_ov.alertas)
+        assert any("taxa de sinistro s/ custeio 6,00%" in a for a in res_ov.alertas)
+
+    # 5. Linha inelegível / enquadramento cruzado omite diferenca_p50_vs_teto_pp
+    res_cross = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_PETROLINA_PE,
+            area_total_ha=Decimal("10.00"),
+            renda_bruta_anual_brl=Decimal("100000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+            possui_caf_ativo=True,
+            linha_codigo="pronamp_geral",
+        ),
+        version_or_date="2026-12",
+        sicor_local_dir=sicor_dir,
+    )
+    assert res_cross.simulacao.linha_enquadramento == "pronamp"
+    assert res_cross.enquadramento_plano_safra == "pronaf"
+    assert res_cross.diferenca_p50_vs_teto_pp is None
+
+    # 6. taxa_praticada sem p50_pct -> omite diferenca_p50_vs_teto_pp
+    no_p50_dir = tmp_path / "sicor_nop50"
+    no_p50_dir.mkdir()
+    no_p50_payload = {
+        "ifs": {"1": ["Banco do Brasil S.A.", "banco_publico"]},
+        "juros_uf": {
+            "PE": {
+                "pronaf": {
+                    "custeio": {
+                        "n": 12,
+                        "vol": "100000.00",
+                        "pos_pct": "100.00",
+                        "z_pct": "0.00",
+                    }
+                }
+            }
+        },
+        "ifs_uf": {"PE": {"pronaf": [[1, 12, "100.00", "100.00", None]]}},
+        "ifs_muni": {},
+        "proagro_uf": {},
+    }
+    np_uncomp = json.dumps(
+        no_p50_payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True
+    ).encode("utf-8")
+    np_comp = gzip.compress(np_uncomp, compresslevel=9, mtime=0)
+    (no_p50_dir / "sicor-resumo.json.gz").write_bytes(np_comp)
+    (no_p50_dir / "sicor-manifest.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "campo-br-sicor-v1",
+                "status": "ok",
+                "gerado_em": "2027-01-02T04:00:00-03:00",
+                "fonte": "Banco Central do Brasil — SICOR/PROAGRO (Dados Abertos)",
+                "license": "Dados Abertos BCB (Lei 12.527/2011)",
+                "source_url": (
+                    "https://www.bcb.gov.br/estabilidadefinanceira/"
+                    "creditorural?modalAberto=sobre_sicor"
+                ),
+                "safra_credito": "2025/2026",
+                "safras_proagro": ["2022/2023", "2023/2024", "2024/2025"],
+                "min_n_bucket": 10,
+                "min_n_quartis": 20,
+                "filename": "sicor-resumo.json.gz",
+                "sha256": hashlib.sha256(np_comp).hexdigest().lower(),
+                "size_bytes": len(np_comp),
+                "uncompressed_size_bytes": len(np_uncomp),
+                "ufs_count": 1,
+                "municipios_count": 0,
+                "ifs_count": 1,
+                "proagro_series_count": 0,
+                "embedded_in_wheel": True,
+                "notas": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    res_np = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_PETROLINA_PE,
+            area_total_ha=Decimal("10.00"),
+            renda_bruta_anual_brl=Decimal("100000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+            possui_caf_ativo=True,
+        ),
+        version_or_date="2026-12",
+        sicor_local_dir=no_p50_dir,
+    )
+    assert res_np.referencia_sicor is not None
+    assert res_np.referencia_sicor.taxa_praticada is not None
+    assert res_np.referencia_sicor.taxa_praticada.p50_pct is None
+    assert res_np.diferenca_p50_vs_teto_pp is None

@@ -1205,6 +1205,7 @@ def test_raio_x_triade_sicor_sisser_alerts(tmp_path: Path) -> None:
     assert "Taxa P50 8,00%" in sicor_alerta.detalhe
     assert "Banco do Brasil S.A." in sicor_alerta.detalhe
     assert "PROAGRO soja/proagro_tradicional" in sicor_alerta.detalhe
+    assert "taxa de sinistro s/ custeio 2,50%" in sicor_alerta.detalhe
     sisser_alerta = next(a for a in res.alertas_priorizados if "SISSER/PSR" in a.titulo)
     assert "42 apólices" in sisser_alerta.detalhe
     assert "20,00%" in sisser_alerta.detalhe
