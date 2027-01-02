@@ -368,3 +368,136 @@ def test_programa_none_consistent_and_rejects_nan_constant(tmp_path: Path) -> No
     )
     with pytest.raises(ValueError, match="float não permitido"):
         get_sicor_municipio("5107925", local_dir=nan_dir)
+
+
+def test_wbs_14_7_catalog_hardening(tmp_path: Path) -> None:
+    from campo_br.catalog.sicor import _to_int
+
+    # 1. _to_int rejeita bool, float e não-inteiros
+    assert _to_int(42, field_name="n") == 42
+    for bad in (True, False, 3.14, "42", None):
+        with pytest.raises(ValueError, match="Valor inteiro inválido"):
+            _to_int(bad, field_name="n")
+
+    # 2. Constantes JSON Infinity / -Infinity rejeitadas
+    for token in (b"Infinity", b"-Infinity"):
+        raw_bytes = b'{"juros_uf":{"MT":{"pronaf":{"custeio":{"n":10,"vol":' + token + b"}}}}}"
+        bad_dir, _, _ = _make_snapshot(
+            tmp_path / f"inf_{token.decode()}",
+            {},
+            raw_bytes_override=raw_bytes,
+        )
+        with pytest.raises(ValueError, match="float não permitido"):
+            get_sicor_municipio("5107925", local_dir=bad_dir)
+
+    # 3. Mensagens estáticas sem eco bruto (preservando "Código IBGE inválido")
+    sentinel = "9999-SECRET-PII"
+    with pytest.raises(ValueError, match="Código IBGE inválido") as exc_info:
+        get_sicor_municipio(sentinel)
+    assert sentinel not in str(exc_info.value)
+
+    from pydantic import ValidationError
+
+    _, man_dict, _ = _make_snapshot(tmp_path / "man_check", _sample_payload())
+    with pytest.raises(ValidationError, match="Nome de arquivo SICOR inválido") as fn_exc:
+        SicorManifest.model_validate({**man_dict, "filename": "secret_evil.gz"})
+    assert "secret_evil.gz" not in fn_exc.value.errors()[0]["msg"]
+    bad_sha = "z" * 64
+    with pytest.raises(ValidationError, match="SHA-256 inválido") as sha_exc:
+        SicorManifest.model_validate({**man_dict, "sha256": bad_sha})
+    assert bad_sha not in sha_exc.value.errors()[0]["msg"]
+
+    # 4. Hidratação de taxa_p50_municipal_pct (município -> preenchido, UF -> None)
+    sicor_dir, _, _ = _make_snapshot(tmp_path / "sicor_p50", _sample_payload())
+    _, ctx_muni = get_sicor_municipio("5107925", programa="pronaf", local_dir=sicor_dir)
+    assert ctx_muni is not None
+    assert ctx_muni.nivel_geografico_ifs == "municipio"
+    assert ctx_muni.taxa_p50_municipal_pct == Decimal("5.00")
+
+    _, ctx_uf = get_sicor_municipio("5107925", programa="pronamp", local_dir=sicor_dir)
+    assert ctx_uf is not None
+    assert ctx_uf.nivel_geografico_ifs == "uf"
+    assert ctx_uf.taxa_p50_municipal_pct is None
+
+    # 5. nivel_geografico_ifs is None quando apenas proagro_uf existe
+    only_proagro = {
+        "ifs": {},
+        "juros_uf": {},
+        "ifs_uf": {},
+        "ifs_muni": {},
+        "proagro_uf": {
+            "MT": [
+                {
+                    "c": "soja",
+                    "m": "proagro_tradicional",
+                    "n": 15,
+                    "enq": "100000.00",
+                    "adic": "5000.00",
+                    "cop": 10,
+                    "fcop": "66.67",
+                    "cob": "2500.00",
+                    "sin_adic": "50.00",
+                    "sin_cust": "2.50",
+                },
+                {
+                    "c": "soja_irrigada",
+                    "m": "proagro_tradicional",
+                    "n": 12,
+                    "enq": "120000.00",
+                    "adic": "6000.00",
+                    "cop": 0,
+                    "fcop": "0.00",
+                    "cob": "0.00",
+                    "sin_adic": "0.00",
+                    "sin_cust": "0.00",
+                },
+            ]
+        },
+    }
+    p_dir, _, _ = _make_snapshot(tmp_path / "only_proagro", only_proagro)
+    _, ctx_p = get_sicor_municipio("5107925", cultura="Soja", local_dir=p_dir)
+    assert ctx_p is not None
+    assert ctx_p.nivel_geografico_ifs is None
+    assert ctx_p.escopo_ifs is None
+    assert ctx_p.taxa_p50_municipal_pct is None
+    # 6. Match exato-primeiro: "Soja" retorna apenas "soja", não "soja_irrigada"
+    assert [r.cultura for r in ctx_p.proagro_resumo] == ["soja"]
+    # Fallback para substring quando não há match exato
+    _, ctx_sub = get_sicor_municipio("5107925", cultura="irrigada", local_dir=p_dir)
+    assert ctx_sub is not None
+    assert [r.cultura for r in ctx_sub.proagro_resumo] == ["soja_irrigada"]
+
+    # 7. Ausência de .json.gz local cai para embedded (aguardando_coleta -> vazio/None)
+    missing_gz_dir, _, _ = _make_snapshot(tmp_path / "missing_gz", _sample_payload())
+    (missing_gz_dir / SICOR_DATA_FILENAME).unlink()
+    with pytest.raises(ValueError, match="Tamanho inválido"):
+        get_sicor_municipio("5107925", local_dir=missing_gz_dir)
+
+    # 8. Omissão de 'cob' (quando 0 < cop < 10 no ETL WBS 14.6) hidrata como None sem KeyError
+    suppressed_cob_payload = {
+        "ifs": {},
+        "juros_uf": {},
+        "ifs_uf": {},
+        "ifs_muni": {},
+        "proagro_uf": {
+            "MT": [
+                {
+                    "c": "milho",
+                    "m": "proagro_mais",
+                    "n": 15,
+                    "enq": "150000.00",
+                    "adic": "7500.00",
+                    "cop": 5,
+                    "fcop": "33.33",
+                }
+            ]
+        },
+    }
+    sup_dir, _, _ = _make_snapshot(tmp_path / "sup_cob", suppressed_cob_payload)
+    _, ctx_sup = get_sicor_municipio("5107925", cultura="milho", local_dir=sup_dir)
+    assert ctx_sup is not None
+    p0 = ctx_sup.proagro_resumo[0]
+    assert p0.cops_count == 5
+    assert p0.cobertura_deferida_brl is None
+    assert p0.sinistralidade_sobre_adicional_pct is None
+    assert p0.taxa_sinistro_custeio_pct is None
