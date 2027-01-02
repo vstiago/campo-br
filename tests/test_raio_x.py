@@ -1344,3 +1344,74 @@ def test_raio_x_proagro_guard_and_modality_selection(tmp_path: Path) -> None:
     sicor_f = next(a for a in res_pronaf.alertas_priorizados if "SICOR 2025/2026" in a.titulo)
     assert "PROAGRO soja/proagro_mais" in sicor_f.detalhe
     assert "proagro_tradicional" not in sicor_f.detalhe
+
+
+def test_raio_x_energia_aneel_forwarding(tmp_path: Path) -> None:
+    import gzip
+    import hashlib
+    import json
+
+    aneel_dir = tmp_path / "aneel_rx"
+    aneel_dir.mkdir()
+    payload = {
+        "dists": {
+            "1": {
+                "s": "CEMIG-D",
+                "n": "CEMIG Distribuição",
+                "t": "concessionaria",
+                "reh": "REH 200/2026",
+                "vi": "2026-05-28",
+                "b2_tusd": "0.4123",
+                "b2_te": "0.2891",
+                "b2": "0.7014",
+            }
+        },
+        "muni": {"3106200": [1]},
+    }
+    uncomp = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode(
+        "utf-8"
+    )
+    comp = gzip.compress(uncomp, compresslevel=9, mtime=0)
+    (aneel_dir / "aneel-tarifas-rurais.json.gz").write_bytes(comp)
+    (aneel_dir / "aneel-manifest.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "campo-br-aneel-v1",
+                "status": "ok",
+                "gerado_em": "2027-01-02T12:00:00-03:00",
+                "data_referencia": "2027-01-02",
+                "fonte": "ANEEL — Tarifas Homologadas e INDGER (Dados Abertos)",
+                "license": "Dados Abertos ANEEL (Lei 12.527/2011)",
+                "source_url": (
+                    "https://dadosabertos.aneel.gov.br/dataset/"
+                    "tarifas-distribuidoras-energia-eletrica"
+                ),
+                "filename": "aneel-tarifas-rurais.json.gz",
+                "sha256": hashlib.sha256(comp).hexdigest().lower(),
+                "size_bytes": len(comp),
+                "uncompressed_size_bytes": len(uncomp),
+                "distribuidoras_count": 1,
+                "municipios_count": 1,
+                "embedded_in_wheel": True,
+                "notas": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    res = calcular_raio_x(
+        RaioXProdutorInput(
+            code_muni=3106200,
+            area_total_ha=Decimal("20"),
+            receita_bruta_anual_brl=Decimal("100000.00"),
+            perfil_produtor="pf_familiar_caf",
+            potencia_irrigacao_cv=Decimal("15"),
+            horas_irrigacao_dia=Decimal("8"),
+            params_version="2027-01",
+        ),
+        zarc_local_dir=Path("/nonexistent"),
+        aneel_local_dir=aneel_dir,
+    )
+    eng_op = next(op for op in res.modulos_complementares_v2 if op.modulo == "energia-irrigacao")
+    assert "tarifa homologada ANEEL CEMIG-D" in eng_op.resumo
+    assert "0,7014" in eng_op.resumo
