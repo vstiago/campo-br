@@ -72,7 +72,25 @@ from campo_br.catalog.zarc import (
     query_zarc,
 )
 
+# Importado após catálogos base para evitar ciclo com models.energia_irrigacao -> catalog.aneel.
+# isort: off
+from campo_br.catalog.aneel import (
+    ANEEL_AVISO_PADRAO,
+    ANEEL_DATA_FILENAME,
+    ANEEL_MANIFEST_FILENAME,
+    AneelContextoMunicipio,
+    AneelManifest,
+    AneelTarifaDistribuidora,
+    clear_aneel_cache,
+    get_aneel_manifest,
+    get_aneel_municipio,
+)
+# isort: on
+
 __all__ = [
+    "ANEEL_AVISO_PADRAO",
+    "ANEEL_DATA_FILENAME",
+    "ANEEL_MANIFEST_FILENAME",
     "CULTIVARES_DATA_FILENAME",
     "CULTIVARES_MANIFEST_FILENAME",
     "PNCP_MANIFEST_FILENAME",
@@ -85,6 +103,9 @@ __all__ = [
     "VTN_DATA_FILENAME",
     "VTN_MANIFEST_FILENAME",
     "ZARC_MANIFEST_FILENAME",
+    "AneelContextoMunicipio",
+    "AneelManifest",
+    "AneelTarifaDistribuidora",
     "CultivarZarcItem",
     "CultivaresManifest",
     "MunicipioAgro",
@@ -107,10 +128,13 @@ __all__ = [
     "ZarcSoloInfo",
     "ZarcSourceInfo",
     "ZarcUfEntry",
+    "clear_aneel_cache",
     "clear_sicor_cache",
     "consultar_cultivares",
     "decode_decendios",
     "download_zarc_ufs",
+    "get_aneel_manifest",
+    "get_aneel_municipio",
     "get_cultivares_manifest",
     "get_municipio",
     "get_municipios_manifest",
