@@ -32,6 +32,8 @@ web/data/cultivares/cultivares-resumo.json.gz
 web/data/cultivares/cultivares-manifest.json
 web/data/sisser/sisser-resumo.json.gz
 web/data/sisser/sisser-manifest.json
+web/data/sicor/sicor-resumo.json.gz
+web/data/sicor/sicor-manifest.json
 web/data/vtn/vtn-referencia.json.gz
 web/data/vtn/vtn-manifest.json
 web/data/pncp/pncp-manifest.json
