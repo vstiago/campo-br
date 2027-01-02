@@ -387,6 +387,7 @@ def _is_deferred_decision(raw_decisao: str) -> bool:
         return False
     return _DEFERIDO_POS_RE.search(norm) is not None
 
+
 RateKind = Literal["pre", "pos", "desconhecido"]
 ProagroMod = Literal["proagro_mais", "proagro_tradicional"]
 

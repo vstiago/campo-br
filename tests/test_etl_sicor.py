@@ -600,3 +600,164 @@ def test_no_network_cli_and_committed_manifest_integrity(tmp_path: Path) -> None
     )
     assert (web_dir / SICOR_MANIFEST_FILENAME).exists()
     assert (web_dir / SICOR_FILENAME).exists()
+
+
+def test_main_fail_closed_preserves_existing_artifacts(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pkg_dir = tmp_path / "pkg_keep"
+    pkg_dir.mkdir()
+    sentinel_manifest = '{"sentinel": true}\n'
+    sentinel_gz = b"sentinel-gz-bytes"
+    (pkg_dir / SICOR_MANIFEST_FILENAME).write_text(sentinel_manifest, encoding="utf-8")
+    (pkg_dir / SICOR_FILENAME).write_bytes(sentinel_gz)
+
+    real_file = tmp_path / "real_ops.csv"
+    real_file.write_text("REF_BACEN;DT_EMISSAO\n", encoding="utf-8")
+    sym_file = tmp_path / "secret_symlink_ops.csv"
+    sym_file.symlink_to(real_file)
+
+    rc = main(["--operacao-csv", str(sym_file), "--pkg-data-dir", str(pkg_dir)])
+    assert rc == 1
+    assert (pkg_dir / SICOR_MANIFEST_FILENAME).read_text(encoding="utf-8") == sentinel_manifest
+    assert (pkg_dir / SICOR_FILENAME).read_bytes() == sentinel_gz
+    err = capsys.readouterr().err
+    assert "ValueError" in err
+    assert "secret_symlink_ops.csv" not in err
+
+
+def test_proagro_positive_decision_matching_and_no_status_column(tmp_path: Path) -> None:
+    from scripts.etl_sicor import _is_deferred_decision, _load_sumula_map
+
+    accepted = ["DEFERIDO", "PARCIALMENTE DEFERIDO", "PROCEDENTE", "APROVADO"]
+    rejected = [
+        "",
+        "   ",
+        "NÃO DEFERIDO",
+        "NAO DEFERIDO",
+        "INDEFERIDO",
+        "SEM COBERTURA",
+        "EM ANÁLISE",
+        "PENDENTE",
+        "ANULADO",
+        "DESCLASSIFICADO",
+        "EXTINTO",
+        "CANCELADO",
+        "NEGADO",
+        "REJEITADO",
+        "IMPROCEDENTE",
+        "STATUS DESCONHECIDO",
+    ]
+    for label in accepted:
+        assert _is_deferred_decision(label) is True, f"Deveria aceitar {label!r}"
+    for label in rejected:
+        assert _is_deferred_decision(label) is False, f"Deveria rejeitar {label!r}"
+
+    sumula_csv = _write_plain_csv(
+        tmp_path / "sumula_decisoes.csv",
+        "REF_BACEN;NU_ORDEM;VL_COBERTURA_DEFERIDA;DECISAO",
+        [
+            "R1;1;100,00;DEFERIDO",
+            "R2;1;200,00;PROCEDENTE",
+            "R3;1;300,00;NÃO DEFERIDO",
+            "R4;1;400,00;SEM COBERTURA",
+            "R5;1;500,00;EM ANÁLISE",
+            "R6;1;600,00;PENDENTE",
+            "R7;1;700,00;ANULADO",
+            "R8;1;800,00;DESCLASSIFICADO",
+            "R9;1;900,00;EXTINTO",
+            "R10;1;1000,00;",
+        ],
+    )
+    loaded = _load_sumula_map(sumula_csv)
+    assert loaded == {("R1", "1"): Decimal("100.00"), ("R2", "1"): Decimal("200.00")}
+
+    # Sem coluna de decisão no CSV: assume pré-filtragem externa da tabela de súmulas
+    sumula_no_dec = _write_plain_csv(
+        tmp_path / "sumula_no_dec.csv",
+        "REF_BACEN;NU_ORDEM;VL_COBERTURA_DEFERIDA",
+        ["R1;1;250,00"],
+    )
+    assert _load_sumula_map(sumula_no_dec) == {("R1", "1"): Decimal("250.00")}
+
+
+def test_exact_quartile_boundaries_and_proagro_suppression_enq_zero(tmp_path: Path) -> None:
+    emp_csv = _write_plain_csv(
+        tmp_path / "Empreendimento.csv",
+        "#CODIGO;FINALIDADE;ATIVIDADE;PRODUTO",
+        [
+            "1;Custeio;Agrícola;Soja",
+            "2;Custeio;Agrícola;Trigo",
+        ],
+    )
+    enc_csv = _write_plain_csv(
+        tmp_path / "TipoEncargoFinanceiro.csv",
+        "#CODIGO;DESCRICAO",
+        ["1;Taxa pré-fixada"],
+    )
+    seg_csv = _write_plain_csv(
+        tmp_path / "TipoSeguro.csv",
+        "#CODIGO;DESCRICAO",
+        ["1;PROAGRO Mais"],
+    )
+    op_rows: list[str] = []
+    # RO: exatamente 10 pré-fixadas -> p50 presente, p25/p75 ausentes
+    for i in range(1, 11):
+        op_rows.append(f"RO{i:03d};1;2025-10-01;RO;0001;1;10000,00;{i},00;1;")
+    # AC: exatamente 19 pré-fixadas -> p50 presente, p25/p75 ausentes
+    for i in range(1, 20):
+        op_rows.append(f"AC{i:03d};1;2025-10-01;AC;0001;1;10000,00;{i},00;1;")
+    # AM: exatamente 20 pré-fixadas -> p25, p50 e p75 presentes
+    for i in range(1, 21):
+        op_rows.append(f"AM{i:03d};1;2025-10-01;AM;0001;1;10000,00;{i},00;1;")
+
+    parcelas_rows: list[str] = []
+    # SC: 9 ops PROAGRO -> suprimido (< 10)
+    for i in range(1, 10):
+        op_rows.append(f"SC{i:03d};1;2024-05-01;SC;0001;1;10000,00;1;1")
+        parcelas_rows.append(f"SC{i:03d};1;10000,00;300,00")
+    # PR: 10 ops PROAGRO com enq=0 e adic=500 -> omite sin_cust
+    for i in range(1, 11):
+        op_rows.append(f"PR{i:03d};1;2024-05-01;PR;0001;2;0,00;1;1")
+        parcelas_rows.append(f"PR{i:03d};1;0,00;500,00")
+
+    op_csv = _write_plain_csv(
+        tmp_path / "ops_bounds.csv",
+        "REF_BACEN;NU_ORDEM;DT_EMISSAO;SG_UF;CD_PROGRAMA;CD_EMPREENDIMENTO;"
+        "VL_PARC_CREDITO;VL_JUROS;CD_TIPO_ENCARG_FINANC;CD_TIPO_SEGURO",
+        op_rows,
+    )
+    parcelas_csv = _write_plain_csv(
+        tmp_path / "parcelas_bounds.csv",
+        "REF_BACEN;NU_ORDEM;VL_ENQUADRADO;VL_ADICIONAL",
+        parcelas_rows,
+    )
+    payload, _, _, _ = aggregate_sicor_files(
+        operacao_files=[op_csv],
+        safra_credito="2025/2026",
+        safras_proagro=("2023/2024",),
+        parcelas_proagro_csv=parcelas_csv,
+        empreendimento_csv=emp_csv,
+        tipo_encargo_csv=enc_csv,
+        tipo_seguro_csv=seg_csv,
+    )
+    _assert_no_floats(payload)
+
+    ro = payload["juros_uf"]["RO"]["pronaf"]["custeio"]
+    assert ro["n"] == 10
+    assert "p50" in ro and "p25" not in ro and "p75" not in ro
+
+    ac = payload["juros_uf"]["AC"]["pronaf"]["custeio"]
+    assert ac["n"] == 19
+    assert "p50" in ac and "p25" not in ac and "p75" not in ac
+
+    am = payload["juros_uf"]["AM"]["pronaf"]["custeio"]
+    assert am["n"] == 20
+    assert "p25" in am and "p50" in am and "p75" in am
+
+    assert "SC" not in payload["proagro_uf"]
+    pr_row = payload["proagro_uf"]["PR"][0]
+    assert pr_row["n"] == 10
+    assert pr_row["enq"] == "0.00"
+    assert "sin_cust" not in pr_row
+    assert pr_row["sin_adic"] == "0.00"
