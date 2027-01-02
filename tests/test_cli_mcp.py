@@ -2804,3 +2804,120 @@ def test_cli_dados_sicor_and_mcp_simular_credito_sicor(
     clear_sicor_cache()
     mcp_wait = asyncio.run(_call_mcp())
     assert mcp_wait["referencia_sicor"] is None
+
+
+def test_cli_dados_sicor_wbs_14_9_defense_in_depth(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import gzip
+    import hashlib
+
+    from campo_br.catalog.sicor import SICOR_AVISO_PADRAO, clear_sicor_cache
+
+    runner = CliRunner()
+
+    # 1. Rejeita caracteres de controle em --municipio e --cultura, e PII em --cultura
+    bad_muni = runner.invoke(cli_main, ["dados", "sicor", "--municipio", "5107925\n"])
+    assert bad_muni.exit_code != 0
+    bad_cult = runner.invoke(
+        cli_main, ["dados", "sicor", "--municipio", "5107925", "--cultura", "soja\x07"]
+    )
+    assert bad_cult.exit_code != 0
+    secret_cpf = "123.456.789-01"
+    pii_cult = runner.invoke(
+        cli_main, ["dados", "sicor", "--municipio", "5107925", "--cultura", secret_cpf]
+    )
+    assert pii_cult.exit_code != 0
+    assert secret_cpf not in pii_cult.output
+
+    # 2. Snapshot com SP sem dados (ctx=None) e MT com p50=None, sin_adic=None, custeio/pos/zero
+    sicor_dir = tmp_path / "sicor_cli_edge"
+    sicor_dir.mkdir()
+    sample = {
+        "ifs": {"1": ["Banco do Brasil S.A.", "banco_publico"]},
+        "juros_uf": {
+            "MT": {
+                "pronaf": {
+                    "custeio": {
+                        "n": 15,
+                        "vol": "150000.00",
+                        "pos_pct": "20.00",
+                        "z_pct": "13.33",
+                    }
+                }
+            }
+        },
+        "ifs_uf": {"MT": {"pronaf": [[1, 15, "100.00", "100.00", None]]}},
+        "ifs_muni": {},
+        "proagro_uf": {
+            "MT": [
+                {
+                    "c": "milho",
+                    "m": "proagro_mais",
+                    "n": 12,
+                    "enq": "120000.00",
+                    "adic": "0.00",
+                    "cop": 10,
+                    "fcop": "83.33",
+                    "cob": "6000.00",
+                    "sin_cust": "5.00",
+                }
+            ]
+        },
+    }
+    uncomp = json.dumps(sample, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode(
+        "utf-8"
+    )
+    comp = gzip.compress(uncomp, compresslevel=9, mtime=0)
+    (sicor_dir / "sicor-resumo.json.gz").write_bytes(comp)
+    (sicor_dir / "sicor-manifest.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "campo-br-sicor-v1",
+                "status": "ok",
+                "gerado_em": "2027-01-02T04:00:00-03:00",
+                "fonte": "Banco Central do Brasil — SICOR/PROAGRO (Dados Abertos)",
+                "license": "Dados Abertos BCB (Lei 12.527/2011)",
+                "source_url": (
+                    "https://www.bcb.gov.br/estabilidadefinanceira/"
+                    "creditorural?modalAberto=sobre_sicor"
+                ),
+                "safra_credito": "2025/2026",
+                "safras_proagro": ["2022/2023", "2023/2024", "2024/2025"],
+                "min_n_bucket": 10,
+                "min_n_quartis": 20,
+                "filename": "sicor-resumo.json.gz",
+                "sha256": hashlib.sha256(comp).hexdigest().lower(),
+                "size_bytes": len(comp),
+                "uncompressed_size_bytes": len(uncomp),
+                "ufs_count": 1,
+                "municipios_count": 0,
+                "ifs_count": 1,
+                "proagro_series_count": 1,
+                "embedded_in_wheel": True,
+                "notas": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setenv("CAMPO_BR_SICOR_DIR", str(sicor_dir))
+    clear_sicor_cache()
+
+    # ctx is None (SP sem registros) -> inclui ambos os avisos
+    res_none = runner.invoke(cli_main, ["dados", "sicor", "--municipio", "3550308"])
+    assert res_none.exit_code == 0, res_none.output
+    assert "Sem registros agregados" in res_none.output
+    assert SICOR_AVISO_PADRAO in res_none.output
+    assert "Aviso:" in res_none.output
+
+    # MT com p50=None, sin_adic=None, custeio=5,00%, pos=20,00%, taxa zero=13,33%
+    res_edge = runner.invoke(
+        cli_main, ["dados", "sicor", "--municipio", "5107925", "--programa", "pronaf"]
+    )
+    assert res_edge.exit_code == 0, res_edge.output
+    assert "n/d" in res_edge.output
+    assert "pós-fixado=20,00%" in res_edge.output
+    assert "taxa zero=13,33%" in res_edge.output
+    assert "sinistralidade s/ adicional=n/d" in res_edge.output
+    assert "sinistro s/ custeio=5,00%" in res_edge.output
