@@ -98,14 +98,23 @@ jobs:
 
           # Descobre anos cobertos pelas safras solicitadas (ex.: 2022/2023 -> 2022 e 2023)
           YEARS="$(python3 - <<'PY'
-          import os, re
+          import os, re, sys
           safras = [os.environ["INPUT_SAFRA_CREDITO"], *os.environ["INPUT_SAFRAS_PROAGRO"].split(",")]
           years = set()
           for s in safras:
               m = re.fullmatch(r"(\d{4})/(\d{4})", s.strip())
-              if m:
-                  years.add(int(m.group(1)))
-                  years.add(int(m.group(2)))
+              if not m:
+                  print("::error::Formato de ano-safra inválido (esperado YYYY/YYYY+1).", file=sys.stderr)
+                  sys.exit(1)
+              start, end = int(m.group(1)), int(m.group(2))
+              if end != start + 1:
+                  print("::error::Ano-safra deve ter anos consecutivos (YYYY/YYYY+1).", file=sys.stderr)
+                  sys.exit(1)
+              years.add(start)
+              years.add(end)
+          if len(years) > 6:
+              print("::error::Janela de anos solicitada excede o limite máximo de 6 anos.", file=sys.stderr)
+              sys.exit(1)
           print(" ".join(str(y) for y in sorted(years)))
           PY
           )"
