@@ -310,6 +310,7 @@ _OPERACAO_ALIASES: dict[str, str] = {
     "cd_cnpj_if": "cnpj_if",
     "nr_cnpj_if": "cnpj_if",
     "cnpj_basico": "cnpj_if",
+    "cnpj_inst_financ": "cnpj_if",
     "cod_if": "cnpj_if",
     "cd_inst_financ": "cnpj_if",
     "cd_programa": "cd_programa",
@@ -373,7 +374,8 @@ _CPF_FMT_RE = re.compile(r"\b\d{3}\.\d{3}\.\d{3}-\d{2}\b")
 _DIGITS_11_14_RE = re.compile(r"(?<!\d)\d{11,14}(?!\d)")
 _DEFERIDO_POS_RE = re.compile(r"\b(?:deferid[oa]s?|procedentes?|aprovad[oa]s?)\b")
 _DEFERIDO_EXCL_RE = re.compile(
-    r"(?:indeferid|nao\s+deferid|improced|sem\s+cobertura|em\s+analise|"
+    r"(?:indeferid|nao[\s_-]+deferid|nao[\s_-]+aprovad|nao[\s_-]+procedent|"
+    r"sem[\s_-]+deferimento|improced|sem[\s_-]+cobertura|em[\s_-]+analise|"
     r"pendente|anulad|desclassificad|extint|cancelad|negad|rejeitad|arquivad|desist)"
 )
 
@@ -875,10 +877,11 @@ class _BoundedPrefixBinaryReader(io.RawIOBase):
                 if remaining == 0:
                     return b"".join(chunks)
 
+        left = max(self._max_bytes - self._read_total, 0) + 1
         if remaining is None or remaining < 0:
-            raw = self._stream.read()
+            raw = self._stream.read(left)
         else:
-            raw = self._stream.read(remaining)
+            raw = self._stream.read(min(remaining, left))
         if raw:
             self._read_total += len(raw)
             if self._read_total > self._max_bytes:
@@ -940,7 +943,7 @@ def _open_csv_stream_with_delimiter(path: Path) -> tuple[io.TextIOWrapper, str]:
         else:
             active_stream = raw_fh
 
-        probe = active_stream.read(65536)
+        probe = active_stream.read(256 * 1024)
         try:
             codecs.getincrementaldecoder("utf-8-sig")().decode(probe, final=False)
             encoding = "utf-8-sig"
@@ -1107,7 +1110,7 @@ def _load_complemento_map(path: Path, valid_ibge: dict[str, str]) -> dict[tuple[
         )
         for row in reader:
             clean = {canon: (row.get(orig) or "").strip() for orig, canon in header_map.items()}
-            ref = clean.get("ref_bacen", "")
+            ref = _normalize_code(clean.get("ref_bacen"))
             ordem = _normalize_code(clean.get("nu_ordem")) or "0"
             ibge = re.sub(r"\D", "", clean.get("codigo_ibge", ""))
             if ref and len(ibge) == 7 and ibge in valid_ibge:
@@ -1125,7 +1128,7 @@ def _load_reneg_set(path: Path) -> set[str]:
         )
         for row in reader:
             clean = {canon: (row.get(orig) or "").strip() for orig, canon in header_map.items()}
-            ref = clean.get("ref_bacen", "")
+            ref = _normalize_code(clean.get("ref_bacen"))
             if ref:
                 out.add(ref)
     return out
@@ -1141,7 +1144,7 @@ def _load_cop_set(path: Path) -> set[tuple[str, str]]:
         )
         for row in reader:
             clean = {canon: (row.get(orig) or "").strip() for orig, canon in header_map.items()}
-            ref = clean.get("ref_bacen", "")
+            ref = _normalize_code(clean.get("ref_bacen"))
             ordem = _normalize_code(clean.get("nu_ordem")) or "0"
             if ref:
                 out.add((ref, ordem))
@@ -1158,7 +1161,7 @@ def _load_parcelas_proagro_map(path: Path) -> dict[tuple[str, str], tuple[Decima
         )
         for row in reader:
             clean = {canon: (row.get(orig) or "").strip() for orig, canon in header_map.items()}
-            ref = clean.get("ref_bacen", "")
+            ref = _normalize_code(clean.get("ref_bacen"))
             if not ref:
                 continue
             ordem = _normalize_code(clean.get("nu_ordem")) or "0"
@@ -1180,7 +1183,7 @@ def _load_sumula_map(path: Path) -> dict[tuple[str, str], Decimal]:
         has_decisao_col = "decisao" in header_map.values()
         for row in reader:
             clean = {canon: (row.get(orig) or "").strip() for orig, canon in header_map.items()}
-            ref = clean.get("ref_bacen", "")
+            ref = _normalize_code(clean.get("ref_bacen"))
             if not ref:
                 continue
             # Quando a coluna de decisão está presente, exige match positivo de deferimento
@@ -1235,6 +1238,7 @@ def _accumulate_operacoes_reader(
     parcelas_map: dict[tuple[str, str], tuple[Decimal, Decimal]],
     cop_set: set[tuple[str, str]],
     sumula_map: dict[tuple[str, str], Decimal],
+    proagro_seen_ops: set[tuple[str, str]] | None = None,
 ) -> None:
     header_map = _map_headers(
         reader.fieldnames,
@@ -1267,7 +1271,7 @@ def _accumulate_operacoes_reader(
         if not in_credito and not in_proagro:
             continue
 
-        ref_bacen = clean.get("ref_bacen", "")
+        ref_bacen = _normalize_code(clean.get("ref_bacen"))
         nu_ordem = _normalize_code(clean.get("nu_ordem")) or "0"
         op_key = (ref_bacen, nu_ordem) if ref_bacen else None
 
@@ -1330,7 +1334,7 @@ def _accumulate_operacoes_reader(
                 is_pre_valid = False
                 if rate_kind == "pos":
                     jb.n_pos += 1
-                elif tx_juros is not None and tx_juros == _ZERO:
+                elif rate_kind == "pre" and tx_juros is not None and tx_juros == _ZERO:
                     jb.n_taxa_zero += 1
                 elif rate_kind == "pre" and tx_juros is not None and tx_juros > _ZERO:
                     is_pre_valid = True
@@ -1401,11 +1405,19 @@ def _accumulate_operacoes_reader(
             if not is_proagro:
                 continue
 
-            modalidade: ProagroMod = (
-                "proagro_mais"
-                if programa == "pronaf" or seg_kind == "proagro_mais"
-                else "proagro_tradicional"
-            )
+            if op_key is not None and proagro_seen_ops is not None:
+                if op_key in proagro_seen_ops:
+                    continue
+                proagro_seen_ops.add(op_key)
+
+            # Não sobrescreve proagro_tradicional explícito mesmo quando programa == pronaf.
+            if seg_kind == "proagro_tradicional":
+                modalidade: ProagroMod = "proagro_tradicional"
+            elif seg_kind == "proagro_mais":
+                modalidade = "proagro_mais"
+            else:
+                modalidade = "proagro_mais" if programa == "pronaf" else "proagro_tradicional"
+
             if parcela is not None:
                 enq_val = parcela[0] if parcela[0] > _ZERO else vl_parc
                 adic_val = parcela[1]
@@ -1421,10 +1433,12 @@ def _accumulate_operacoes_reader(
             pb.n += 1
             pb.enq += enq_val
             pb.adic += adic_val
-            if op_key is not None and op_key in cop_set:
+            cob_val = sumula_map.get(op_key, _ZERO) if op_key is not None else _ZERO
+            has_cop = (op_key in cop_set if op_key is not None else False) or (cob_val > _ZERO)
+            if has_cop:
                 pb.cop += 1
-            if op_key is not None:
-                pb.cob += sumula_map.get(op_key, _ZERO)
+            if cob_val > _ZERO:
+                pb.cob += cob_val
             state.ops_proagro += 1
 
 
@@ -1470,13 +1484,21 @@ def _finalize_proagro_uf(
             "enq": _fmt2(bucket.enq),
             "adic": _fmt2(bucket.adic),
             "cop": bucket.cop,
-            "cob": _fmt2(bucket.cob),
             "fcop": _fmt2((Decimal(bucket.cop) * _CEM) / Decimal(bucket.n)),
         }
-        if bucket.adic > _ZERO:
-            row["sin_adic"] = _fmt2((bucket.cob * _CEM) / bucket.adic)
-        if bucket.enq > _ZERO:
-            row["sin_cust"] = _fmt2((bucket.cob * _CEM) / bucket.enq)
+        # Supressão k=10 sobre cobertura julgada/sinistralidade quando 0 < cop < MIN_N_BUCKET.
+        if bucket.cop == 0:
+            row["cob"] = "0.00"
+            if bucket.adic > _ZERO:
+                row["sin_adic"] = "0.00"
+            if bucket.enq > _ZERO:
+                row["sin_cust"] = "0.00"
+        elif bucket.cop >= MIN_N_BUCKET:
+            row["cob"] = _fmt2(bucket.cob)
+            if bucket.adic > _ZERO:
+                row["sin_adic"] = _fmt2((bucket.cob * _CEM) / bucket.adic)
+            if bucket.enq > _ZERO:
+                row["sin_cust"] = _fmt2((bucket.cob * _CEM) / bucket.enq)
         out.setdefault(uf, []).append(row)
     return out
 
@@ -1545,9 +1567,14 @@ def _build_if_payload(
     )
     id_map: dict[str, int] = {key: idx for idx, key in enumerate(ordered_keys, start=1)}
     ifs_dict: dict[str, list[str]] = {}
+    anon_seq = 0
     for key, int_id in id_map.items():
         info = state.if_info_by_key.get(key, _IfInfo("Instituição Financeira", "outros"))
-        ifs_dict[str(int_id)] = [info.nome, info.segmento]
+        nome = info.nome
+        if nome == "Instituição Financeira":
+            anon_seq += 1
+            nome = f"Instituição Financeira #{anon_seq}"
+        ifs_dict[str(int_id)] = [nome, info.segmento]
 
     ifs_uf_out: dict[str, dict[str, list[list[Any]]]] = {}
     for uf, uf_prog_map in raw_ifs_uf.items():
@@ -1613,7 +1640,8 @@ def _compact_state_to_payload(
             muni_floor=floor,
         )
         if not any((juros_uf, ifs_uf, ifs_muni, proagro_uf)):
-            return {}, b"{}", _gzip_deterministic(b"{}"), []
+            final_notes = [note] if note else []
+            return {}, b"{}", _gzip_deterministic(b"{}"), final_notes
         payload = {
             "ifs": ifs_dict,
             "ifs_muni": ifs_muni,
@@ -1673,6 +1701,7 @@ def aggregate_sicor_files(
     cop_set = _load_cop_set(cop_csv) if cop_csv else set()
     sumula_map = _load_sumula_map(sumula_csv) if sumula_csv else {}
 
+    proagro_seen_ops: set[tuple[str, str]] = set()
     state = _AggregationState()
     try:
         for op_path in operacao_files:
@@ -1689,6 +1718,7 @@ def aggregate_sicor_files(
                     parcelas_map=parcelas_map,
                     cop_set=cop_set,
                     sumula_map=sumula_map,
+                    proagro_seen_ops=proagro_seen_ops,
                 )
     finally:
         # Limpeza imediata de todos os mapas efêmeros com REF_BACEN / NU_ORDEM / CNPJ_IF.
@@ -1697,6 +1727,7 @@ def aggregate_sicor_files(
         parcelas_map.clear()
         cop_set.clear()
         sumula_map.clear()
+        proagro_seen_ops.clear()
         domains.clear()
 
     payload, uncompressed, compressed, compaction_notes = _compact_state_to_payload(state)
