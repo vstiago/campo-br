@@ -19,6 +19,7 @@ export const PNCP_CACHE_NAME = "campo-br-pncp-runtime";
 export const VTN_CACHE_NAME = "campo-br-vtn-runtime";
 export const SISSER_CACHE_NAME = "campo-br-sisser-runtime";
 export const CULTIVARES_CACHE_NAME = "campo-br-cultivares-runtime";
+export const SICOR_CACHE_NAME = "campo-br-sicor-runtime";
 export const APP_ROOT_URL = new URL("../", import.meta.url);
 
 const VALID_UFS = new Set([
@@ -41,6 +42,8 @@ const memCache = {
   sisserData: null,
   cultivaresManifest: null,
   cultivaresData: null,
+  sicorManifest: null,
+  sicorData: null,
 };
 
 function resolveDataUrl(relPath) {
@@ -493,5 +496,37 @@ export async function loadCultivaresResumo() {
     label: manifest.filename,
   });
   memCache.cultivaresData = payload;
+  return { manifest, data: payload };
+}
+
+export async function loadSicorManifest() {
+  if (memCache.sicorManifest) return memCache.sicorManifest;
+  memCache.sicorManifest = await fetchManifestNetworkFirst(
+    resolveDataUrl("data/sicor/sicor-manifest.json"),
+    SICOR_CACHE_NAME,
+    "sicor-manifest.json",
+  );
+  return memCache.sicorManifest;
+}
+
+export async function loadSicorResumo() {
+  if (memCache.sicorData && memCache.sicorManifest) {
+    return { manifest: memCache.sicorManifest, data: memCache.sicorData };
+  }
+  const manifest = await loadSicorManifest();
+  if (manifest.status !== "ok") {
+    memCache.sicorData = {};
+    return { manifest, data: memCache.sicorData };
+  }
+  if (String(manifest.filename || "") !== "sicor-resumo.json.gz") {
+    throw new Error(`Nome de arquivo SICOR inválido: '${manifest.filename}'.`);
+  }
+  const url = resolveDataUrl(`data/sicor/${manifest.filename}`);
+  const payload = await fetchVerifyAndCacheGz(url, SICOR_CACHE_NAME, {
+    expectedSha256: manifest.sha256,
+    expectedSizeBytes: manifest.size_bytes,
+    label: manifest.filename,
+  });
+  memCache.sicorData = payload;
   return { manifest, data: payload };
 }

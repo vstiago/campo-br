@@ -63,6 +63,14 @@ STAGED_WEB_DATA_MAPPINGS: tuple[DataStageMapping, ...] = (
         WEB_DIR / "data" / "sisser" / "sisser-manifest.json",
     ),
     DataStageMapping(
+        PKG_DATA_DIR / "sicor-resumo.json.gz",
+        WEB_DIR / "data" / "sicor" / "sicor-resumo.json.gz",
+    ),
+    DataStageMapping(
+        PKG_DATA_DIR / "sicor-manifest.json",
+        WEB_DIR / "data" / "sicor" / "sicor-manifest.json",
+    ),
+    DataStageMapping(
         PKG_DATA_DIR / "vtn-referencia.json.gz",
         WEB_DIR / "data" / "vtn" / "vtn-referencia.json.gz",
     ),
@@ -82,7 +90,7 @@ STAGED_WEB_DATA_MAPPINGS: tuple[DataStageMapping, ...] = (
 
 
 def stage_web_data(*, check: bool = False) -> list[Path]:
-    """Copia (ou valida) as 10 cópias canônicas de ``src/campo_br/data/`` em ``web/data/``."""
+    """Copia (ou valida) as 12 cópias canônicas de ``src/campo_br/data/`` em ``web/data/``."""
     return stage_data_files(STAGED_WEB_DATA_MAPPINGS, check=check)
 
 
@@ -1230,15 +1238,18 @@ def _build_llms_txt() -> str:
             "15.407 séries município x cultura, estritamente anônimo e verificado via SHA-256.",
             "- Catálogo de cultivares SISZARC (MAPA CC-BY) com ETL limpo e manifesto honesto "
             "em aguardando_coleta.",
+            "- Resumo agregado SICOR/PROAGRO (BCB Dados Abertos, Zero-PII, supressão k=10) "
+            "com ETL anual e manifesto SHA-256 honesto em aguardando_coleta.",
             "- Versões normativas: 2026-12 e 2027-01 (provisório onde pendente de ato).",
             "",
             "## Interfaces e agentes (v0.7.0)",
             "- PWA offline-first com **26 módulos / rotas SEO** "
             "(+ compatibilidade `/campo-util/`), **27 imagens OG** e **22 tools WebMCP**.",
             "- Servidor MCP v2 read-only (`uvx campo-br serve`, `openWorldHint=false`): "
-            "**26 tools MCP**, **7 prompts** e **5 resources** "
+            "**26 tools MCP**, **7 prompts** e **6 resources** "
             "(`campo://parametros/vigentes`, `campo://zarc/manifesto`, "
-            "`campo://sisser/manifesto`, `campo://vtn/manifesto`, `campo://glossario`).",
+            "`campo://sisser/manifesto`, `campo://sicor/manifesto`, "
+            "`campo://vtn/manifesto`, `campo://glossario`).",
         ]
     )
     return "\n".join(lines) + "\n"
@@ -1350,6 +1361,7 @@ def build_all() -> None:
                 "./data/vtn/",
                 "./data/sisser/",
                 "./data/cultivares/",
+                "./data/sicor/",
             ),
         )
     )
@@ -1370,7 +1382,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--stage-data-only",
         action="store_true",
-        help="Apenas copia as 10 cópias canônicas de src/campo_br/data/ para web/data/.",
+        help="Apenas copia as 12 cópias canônicas de src/campo_br/data/ para web/data/.",
     )
     args = parser.parse_args(argv)
     if args.stage_data_only:

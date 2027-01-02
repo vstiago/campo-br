@@ -69,6 +69,7 @@ jobs:
           --require-sw-bypass ./data/vtn/
           --require-sw-bypass ./data/sisser/
           --require-sw-bypass ./data/cultivares/
+          --require-sw-bypass ./data/sicor/
 
       - name: Check version parity
         run: >-

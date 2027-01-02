@@ -41,8 +41,9 @@ Licença: MIT
 - Tabela de referência fiscal VTN 2026 (RFB) com 3.077 municípios em 22 UFs (verificada via SHA-256).
 - Histórico agregado SISSER/PSR (MAPA CC-BY, 2021-2026) com 4.063 municípios e 15.407 séries município x cultura, estritamente anônimo e verificado via SHA-256.
 - Catálogo de cultivares SISZARC (MAPA CC-BY) com ETL limpo e manifesto honesto em aguardando_coleta.
+- Resumo agregado SICOR/PROAGRO (BCB Dados Abertos, Zero-PII, supressão k=10) com ETL anual e manifesto SHA-256 honesto em aguardando_coleta.
 - Versões normativas: 2026-12 e 2027-01 (provisório onde pendente de ato).
 
 ## Interfaces e agentes (v0.7.0)
 - PWA offline-first com **26 módulos / rotas SEO** (+ compatibilidade `/campo-util/`), **27 imagens OG** e **22 tools WebMCP**.
-- Servidor MCP v2 read-only (`uvx campo-br serve`, `openWorldHint=false`): **26 tools MCP**, **7 prompts** e **5 resources** (`campo://parametros/vigentes`, `campo://zarc/manifesto`, `campo://sisser/manifesto`, `campo://vtn/manifesto`, `campo://glossario`).
+- Servidor MCP v2 read-only (`uvx campo-br serve`, `openWorldHint=false`): **26 tools MCP**, **7 prompts** e **6 resources** (`campo://parametros/vigentes`, `campo://zarc/manifesto`, `campo://sisser/manifesto`, `campo://sicor/manifesto`, `campo://vtn/manifesto`, `campo://glossario`).

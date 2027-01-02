@@ -58,8 +58,12 @@ def test_sw_bypasses_all_zarc_shards_without_runtime_cache() -> None:
       hasRuntimeCaches: Boolean(capturedConfig?.runtimeCaches?.length),
       bypassPrefixes: capturedConfig?.bypassPathPrefixes ?? [],
       keepsZarcCache: capturedConfig?.extraKeepCaches?.includes("campo-br-zarc-runtime"),
+      keepsSicorCache: capturedConfig?.extraKeepCaches?.includes("campo-br-sicor-runtime"),
       precachesZarcManifest: capturedConfig?.precacheUrls?.includes(
         "./data/zarc/zarc-manifest.json",
+      ),
+      precachesSicorManifest: capturedConfig?.precacheUrls?.includes(
+        "./data/sicor/sicor-manifest.json",
       ),
     }));
     """
@@ -71,9 +75,12 @@ def test_sw_bypasses_all_zarc_shards_without_runtime_cache() -> None:
         "./data/vtn/",
         "./data/sisser/",
         "./data/cultivares/",
+        "./data/sicor/",
     ]
     assert out["keepsZarcCache"] is True
+    assert out["keepsSicorCache"] is True
     assert out["precachesZarcManifest"] is False
+    assert out["precachesSicorManifest"] is False
 
 
 def test_zarc_shard_corrupted_cache_retries_no_store_and_fails_closed() -> None:
@@ -351,4 +358,81 @@ def test_vtn_offline_reload_and_no_fallback_on_404_or_invalid_json() -> None:
     console.log(JSON.stringify({ ok: true }));
     """
     out = _run_node(js_code, {"manifest": manifest, "vtnBytes": list(vtn_gz)})
+    assert out == {"ok": True}
+
+
+def test_sicor_resumo_corrupted_cache_retries_no_store_and_fails_closed() -> None:
+    payload = json.dumps({"ifs": {"1": ["Banco do Brasil S.A.", "banco_publico"]}}).encode("utf-8")
+    gz_bytes = gzip.compress(payload, compresslevel=9, mtime=0)
+    sha = hashlib.sha256(gz_bytes).hexdigest().lower()
+    manifest = {
+        "schema_version": "campo-br-sicor-v1",
+        "status": "ok",
+        "filename": "sicor-resumo.json.gz",
+        "sha256": sha,
+        "size_bytes": len(gz_bytes),
+        "uncompressed_size_bytes": len(payload),
+    }
+    js_code = """
+    import assert from "node:assert/strict";
+    import fs from "node:fs";
+
+    const { manifest, goodBytes } = JSON.parse(fs.readFileSync(0, "utf8"));
+    const goodArr = new Uint8Array(goodBytes);
+    const badArr = new Uint8Array(goodArr);
+    badArr[badArr.length - 1] ^= 0xff;
+
+    const cacheStore = new Map();
+    const fetchCalls = [];
+    let serveCorrupted = false;
+
+    globalThis.caches = {
+      async open(name) {
+        return {
+          async match(key) {
+            const k = `${name}|${String(key)}`;
+            if (cacheStore.has(k)) return cacheStore.get(k).clone();
+            if (String(key).endsWith("sicor-resumo.json.gz")) {
+              return new Response(badArr, { status: 200 });
+            }
+            return undefined;
+          },
+          async put(key, resp) {
+            cacheStore.set(`${name}|${String(key)}`, resp.clone());
+          },
+        };
+      },
+    };
+
+    globalThis.fetch = async (url, init) => {
+      const u = String(url);
+      fetchCalls.push({ url: u, cache: init?.cache ?? null });
+      if (u.endsWith("sicor-manifest.json")) {
+        return new Response(JSON.stringify(manifest), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (u.endsWith("sicor-resumo.json.gz")) {
+        return new Response(serveCorrupted ? badArr : goodArr, { status: 200 });
+      }
+      return new Response("", { status: 404 });
+    };
+
+    const m1 = await import("./web/js/catalogs.js?sicor=1");
+    const recovered = await m1.loadSicorResumo();
+    assert.deepEqual(recovered.data, { ifs: { "1": ["Banco do Brasil S.A.", "banco_publico"] } });
+    const dataCalls = fetchCalls.filter((c) => c.url.endsWith("sicor-resumo.json.gz"));
+    assert.equal(dataCalls.length, 1);
+    assert.equal(dataCalls[0].cache, "no-store");
+
+    // Se a rede também entregar bytes corrompidos, deve falhar fechado (SHA-256)
+    cacheStore.clear();
+    serveCorrupted = true;
+    const m2 = await import("./web/js/catalogs.js?sicor=2");
+    await assert.rejects(() => m2.loadSicorResumo(), /SHA-256|Integridade/i);
+
+    console.log(JSON.stringify({ ok: true }));
+    """
+    out = _run_node(js_code, {"manifest": manifest, "goodBytes": list(gz_bytes)})
     assert out == {"ok": True}
