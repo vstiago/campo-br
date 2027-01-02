@@ -37,6 +37,7 @@ from pydantic import ConfigDict, Field, ValidationError, create_model
 from campo_br import __version__
 from campo_br.catalog.cultivares import consultar_cultivares as _consultar_cultivares
 from campo_br.catalog.municipios import get_municipio, search_municipios
+from campo_br.catalog.sicor import SICOR_AVISO_PADRAO, get_sicor_manifest
 from campo_br.catalog.sisser import get_sisser_manifest, get_sisser_municipio
 from campo_br.catalog.vtn import VTN_AVISO_PADRAO, get_vtn_manifest, get_vtn_municipio
 from campo_br.catalog.zarc import get_zarc_manifest
@@ -155,6 +156,7 @@ MCP_RESOURCE_URIS: tuple[str, ...] = (
     "campo://parametros/vigentes",
     "campo://zarc/manifesto",
     "campo://sisser/manifesto",
+    "campo://sicor/manifesto",
     "campo://vtn/manifesto",
     "campo://glossario",
 )
@@ -286,6 +288,14 @@ _GLOSSARIO_RURAL: tuple[dict[str, str], ...] = (
             "Programa de Garantia da Atividade Agropecuária (MCR 12-10; Res. CMN nº 5.315/2026). "
             "Exige aderência estrita ao ZARC, foto geoespacial na vistoria única e vinculação "
             "à prorrogação/renegociação de custeio."
+        ),
+    },
+    {
+        "termo": "SICOR / BCB",
+        "definicao": (
+            "Sistema de Operações do Crédito Rural e do Proagro (Banco Central do Brasil). "
+            "Fornece estatísticas agregadas Zero-PII (supressão k=10) de taxas praticadas, "
+            "instituições financeiras ativas e sinistralidade empírica do PROAGRO."
         ),
     },
     {
@@ -545,7 +555,7 @@ def create_mcp_server(
     zarc_cache_dir: Path | None = None,
     zarc_local_dir: Path | None = None,
 ) -> MCPServer:
-    """Constrói e registra 26 tools read-only, 7 prompts e 5 resources no ``MCPServer`` v2."""
+    """Constrói e registra 26 tools read-only, 7 prompts e 6 resources no ``MCPServer`` v2."""
     server = _StrictMCPServer(
         name="campo-br",
         title="campo-br (Ferramentas Rurais BR - Zero-PII)",
@@ -1196,6 +1206,25 @@ def create_mcp_server(
         return json.dumps(payload, ensure_ascii=False, indent=2)
 
     @server.resource(
+        "campo://sicor/manifesto",
+        name="manifesto_sicor_credito",
+        title="Manifesto SICOR/PROAGRO Agregado (BCB Dados Abertos)",
+        description=(
+            "Retorna o manifesto real de integridade SHA-256, safra de crédito/PROAGRO, "
+            "salvaguardas k=10 e cobertura do resumo agregado SICOR/PROAGRO (sem acesso à rede)."
+        ),
+        mime_type="application/json",
+    )
+    def read_sicor_manifesto() -> str:
+        manifest = get_sicor_manifest()
+        payload = {
+            "manifesto": manifest.model_dump(mode="json"),
+            "aviso_sicor": SICOR_AVISO_PADRAO,
+            "aviso_legal": AVISO_LEGAL_CAMPO,
+        }
+        return json.dumps(payload, ensure_ascii=False, indent=2)
+
+    @server.resource(
         "campo://vtn/manifesto",
         name="manifesto_vtn_itr",
         title="Manifesto VTN 2026 de Referência Fiscal (RFB)",
@@ -1263,9 +1292,11 @@ def create_mcp_server(
             "1. Consulte `consultar_municipio_agro` para confirmar Módulo Fiscal (ha), bioma, "
             "flags SUDENE/Semiárido/Amazônia Legal e histórico S2iD/DOU.\n"
             "2. Execute `raio_x_produtor` (`perfil_produtor='pf_familiar_caf'`, usando strings "
-            "decimais exatas) para obter trilha recomendada, alertas e deep-links `#s=`.\n"
+            "decimais exatas) para obter trilha recomendada, alertas da tríade ZARC + SISSER + "
+            "SICOR (quando disponíveis) e deep-links `#s=`.\n"
             "3. Aprofunde crédito/seguro com `simular_credito_safra` (PRONAF, Garantia-Safra "
-            "2026/27 - gatilho 40% e teto 1,5 SM sem aposentadoria rural - e checklist PROAGRO).\n"
+            "2026/27 - gatilho 40% e teto 1,5 SM sem aposentadoria rural -, checklist PROAGRO e "
+            "contexto empírico SICOR/BCB; confira o manifesto em `campo://sicor/manifesto`).\n"
             "4. Consulte `consultar_zarc` para conferir decêndios 20%/30%/40% e solos AD1-AD6.\n"
             f"\nAviso obrigatório: {AVISO_LEGAL_CAMPO}"
         )

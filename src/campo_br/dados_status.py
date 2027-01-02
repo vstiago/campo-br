@@ -11,6 +11,7 @@ from typing import Any
 from campo_br.catalog.cultivares import get_cultivares_manifest
 from campo_br.catalog.municipios import get_municipios_manifest
 from campo_br.catalog.pncp import get_pncp_manifest
+from campo_br.catalog.sicor import get_sicor_manifest
 from campo_br.catalog.sisser import get_sisser_manifest
 from campo_br.catalog.vtn import get_vtn_manifest
 from campo_br.catalog.zarc import (
@@ -128,6 +129,7 @@ def collect_dados_status(
     pncp_manifest = get_pncp_manifest()
     vtn_manifest = get_vtn_manifest()
     sisser_manifest = get_sisser_manifest()
+    sicor_manifest = get_sicor_manifest()
     cultivares_manifest = get_cultivares_manifest()
 
     return {
@@ -163,6 +165,17 @@ def collect_dados_status(
             "series_count": sisser_manifest.series_count,
             "size_bytes": sisser_manifest.size_bytes,
             "sha256": sisser_manifest.sha256,
+        },
+        "sicor": {
+            "status": sicor_manifest.status,
+            "gerado_em": sicor_manifest.gerado_em,
+            "fonte": sicor_manifest.fonte,
+            "safra_credito": sicor_manifest.safra_credito,
+            "ufs_count": sicor_manifest.ufs_count,
+            "municipios_count": sicor_manifest.municipios_count,
+            "proagro_series_count": sicor_manifest.proagro_series_count,
+            "size_bytes": sicor_manifest.size_bytes,
+            "sha256": sicor_manifest.sha256,
         },
         "cultivares": {
             "status": cultivares_manifest.status,

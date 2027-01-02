@@ -546,7 +546,7 @@ def test_cli_zero_pii_and_error_hygiene() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Servidor MCP v2 (26 tools, 7 prompts, 5 resources)
+# Servidor MCP v2 (26 tools, 7 prompts, 6 resources)
 # ---------------------------------------------------------------------------
 
 
@@ -569,7 +569,7 @@ def test_mcp_annotations_prompts_and_resources_catalog() -> None:
         assert tuple(p.name for p in prompts) == MCP_PROMPT_NAMES
 
         resources = await server.list_resources()
-        assert len(resources) == 5
+        assert len(resources) == 6
         assert tuple(str(r.uri) for r in resources) == MCP_RESOURCE_URIS
 
     asyncio.run(_run())
@@ -891,6 +891,8 @@ def test_mcp_prompts_and_resources_end_to_end() -> None:
         assert zarc_payload["resumo"]["total_ufs"] == 27
         assert len(zarc_payload["manifesto"]["ufs"]) == 27
 
+        # 6 resources (parametros, zarc, sisser, sicor, vtn, glossario)
+        from campo_br.catalog.sicor import get_sicor_manifest
         from campo_br.catalog.sisser import get_sisser_manifest
         from campo_br.catalog.vtn import get_vtn_manifest
 
@@ -900,6 +902,12 @@ def test_mcp_prompts_and_resources_end_to_end() -> None:
         assert sisser_payload["manifesto"] == get_sisser_manifest().model_dump(mode="json")
         assert sisser_payload["manifesto"]["status"] == "ok"
         assert "aviso_legal" in sisser_payload
+
+        sicor_payload = _parse_resource_text(await server.read_resource("campo://sicor/manifesto"))
+        assert sicor_payload["manifesto"] == get_sicor_manifest().model_dump(mode="json")
+        assert sicor_payload["manifesto"]["status"] == "aguardando_coleta"
+        assert "aviso_sicor" in sicor_payload
+        assert "aviso_legal" in sicor_payload
 
         vtn_payload = _parse_resource_text(await server.read_resource("campo://vtn/manifesto"))
         assert vtn_payload["manifesto"] == get_vtn_manifest().model_dump(mode="json")
@@ -929,6 +937,7 @@ def test_mcp_prompts_and_resources_end_to_end() -> None:
             "PRONAF",
             "PRONAMP",
             "PROAGRO",
+            "SICOR / BCB",
             "Garantia-Safra",
             "ZARC",
             "AD1-AD6",
@@ -949,6 +958,9 @@ def test_mcp_status_dados_campo_no_host_paths(tmp_path: Path) -> None:
         assert {item["version"] for item in payload["parametros_toml"]} >= {"2026-12", "2027-01"}
         assert "cache_dir" not in payload["zarc"]
         assert "local_dir" not in payload["zarc"]
+        assert "sicor" in payload
+        assert payload["sicor"]["status"] == "aguardando_coleta"
+        assert payload["sicor"]["safra_credito"] == "2025/2026"
         assert str(tmp_path) not in json.dumps(payload)
         assert "aviso_legal" in payload
 
@@ -2617,3 +2629,178 @@ def test_delta_t_clima_cli_mcp_webmcp(monkeypatch: pytest.MonkeyPatch) -> None:
     assert info["count"] == 22
     assert info["dt"] == "5.50"
     assert info["cls"] == "ideal"
+
+
+def test_cli_dados_sicor_and_mcp_simular_credito_sicor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import gzip
+    import hashlib
+
+    from campo_br.catalog.sicor import clear_sicor_cache
+
+    runner = CliRunner()
+    clear_sicor_cache()
+
+    # Status exibe bloco SICOR
+    st_json = runner.invoke(cli_main, ["dados", "status", "--json"])
+    assert st_json.exit_code == 0, st_json.output
+    st_payload = json.loads(st_json.output)
+    assert "sicor" in st_payload
+    assert st_payload["sicor"]["status"] == "aguardando_coleta"
+    assert "sha256" in st_payload["sicor"]
+
+    st_txt = runner.invoke(cli_main, ["dados", "status"])
+    assert st_txt.exit_code == 0, st_txt.output
+    assert "SICOR/PROAGRO (BCB):" in st_txt.output
+
+    # aguardando_coleta (sem CAMPO_BR_SICOR_DIR)
+    res_wait = runner.invoke(cli_main, ["dados", "sicor", "--municipio", "5107925", "--json"])
+    assert res_wait.exit_code == 0, res_wait.output
+    wait_data = json.loads(res_wait.output)
+    assert wait_data["status"] == "aguardando_coleta"
+    assert wait_data["contexto"] is None
+
+    res_wait_txt = runner.invoke(cli_main, ["dados", "sicor", "--municipio", "5107925"])
+    assert res_wait_txt.exit_code == 0, res_wait_txt.output
+    assert "aguardando coleta" in res_wait_txt.output
+
+    # Snapshot sintético populado via CAMPO_BR_SICOR_DIR
+    sicor_dir = tmp_path / "sicor_cli"
+    sicor_dir.mkdir()
+    sample = {
+        "ifs": {"1": ["Banco do Brasil S.A.", "banco_publico"]},
+        "juros_uf": {
+            "MT": {
+                "pronaf": {
+                    "custeio": {
+                        "n": 25,
+                        "vol": "2500000.00",
+                        "p25": "4.50",
+                        "p50": "5.00",
+                        "p75": "5.50",
+                        "mp": "5.10",
+                        "pos_pct": "8.00",
+                        "z_pct": "0.00",
+                    }
+                }
+            }
+        },
+        "ifs_uf": {"MT": {"pronaf": [[1, 25, "100.00", "100.00", "5.00"]]}},
+        "ifs_muni": {"5107925": {"pronaf": {"n": 25, "p50": "5.00", "ifs": [[1, 25, "100.00"]]}}},
+        "proagro_uf": {
+            "MT": [
+                {
+                    "c": "soja",
+                    "m": "proagro_mais",
+                    "n": 12,
+                    "enq": "240000.00",
+                    "adic": "12000.00",
+                    "cop": 2,
+                    "fcop": "16.67",
+                    "cob": "9000.00",
+                    "sin_adic": "75.00",
+                    "sin_cust": "3.75",
+                }
+            ]
+        },
+    }
+    uncomp = json.dumps(sample, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode(
+        "utf-8"
+    )
+    comp = gzip.compress(uncomp, compresslevel=9, mtime=0)
+    (sicor_dir / "sicor-resumo.json.gz").write_bytes(comp)
+    (sicor_dir / "sicor-manifest.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "campo-br-sicor-v1",
+                "status": "ok",
+                "gerado_em": "2027-01-02T04:00:00-03:00",
+                "fonte": "Banco Central do Brasil — SICOR/PROAGRO (Dados Abertos)",
+                "license": "Dados Abertos BCB (Lei 12.527/2011)",
+                "source_url": (
+                    "https://www.bcb.gov.br/estabilidadefinanceira/"
+                    "creditorural?modalAberto=sobre_sicor"
+                ),
+                "safra_credito": "2025/2026",
+                "safras_proagro": ["2022/2023", "2023/2024", "2024/2025"],
+                "min_n_bucket": 10,
+                "min_n_quartis": 20,
+                "filename": "sicor-resumo.json.gz",
+                "sha256": hashlib.sha256(comp).hexdigest().lower(),
+                "size_bytes": len(comp),
+                "uncompressed_size_bytes": len(uncomp),
+                "ufs_count": 1,
+                "municipios_count": 1,
+                "ifs_count": 1,
+                "proagro_series_count": 1,
+                "embedded_in_wheel": True,
+                "notas": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setenv("CAMPO_BR_SICOR_DIR", str(sicor_dir))
+    clear_sicor_cache()
+
+    res_ok = runner.invoke(
+        cli_main,
+        [
+            "dados",
+            "sicor",
+            "--municipio",
+            "5107925",
+            "--programa",
+            "pronaf",
+            "--finalidade",
+            "custeio",
+            "--cultura",
+            "Soja",
+            "--json",
+        ],
+    )
+    assert res_ok.exit_code == 0, res_ok.output
+    ok_data = json.loads(res_ok.output)
+    assert ok_data["status"] == "ok"
+    assert ok_data["contexto"]["nivel_geografico_ifs"] == "municipio"
+    assert ok_data["contexto"]["taxa_praticada"]["p50_pct"] == "5.00"
+    assert ok_data["contexto"]["proagro_resumo"][0]["cultura"] == "soja"
+
+    res_ok_txt = runner.invoke(
+        cli_main,
+        ["dados", "sicor", "--municipio", "5107925", "--programa", "pronaf", "--cultura", "soja"],
+    )
+    assert res_ok_txt.exit_code == 0, res_ok_txt.output
+    assert "Banco do Brasil S.A." in res_ok_txt.output
+    assert "5,00% a.a." in res_ok_txt.output
+    assert "PROAGRO" in res_ok_txt.output
+
+    # MCP simular_credito_safra retorna referencia_sicor quando populado
+    async def _call_mcp() -> dict[str, Any]:
+        server = create_mcp_server()
+        return _parse_mcp_tool_json(
+            await server.call_tool(
+                "simular_credito_safra",
+                {
+                    "entrada": {
+                        "code_muni": 5107925,
+                        "area_total_ha": "20",
+                        "renda_bruta_anual_brl": "100000",
+                        "pct_renda_agropecuaria": "90",
+                        "possui_caf_ativo": True,
+                        "cultura_credito": "soja",
+                    }
+                },
+            )
+        )
+
+    mcp_res = asyncio.run(_call_mcp())
+    assert mcp_res["referencia_sicor"] is not None
+    assert mcp_res["referencia_sicor"]["taxa_praticada"]["p50_pct"] == "5.00"
+    assert mcp_res["diferenca_p50_vs_teto_pp"] is not None
+
+    monkeypatch.delenv("CAMPO_BR_SICOR_DIR", raising=False)
+    clear_sicor_cache()
+    mcp_wait = asyncio.run(_call_mcp())
+    assert mcp_wait["referencia_sicor"] is None
