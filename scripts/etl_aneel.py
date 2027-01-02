@@ -160,6 +160,7 @@ class _TarifaRow:
     vf: date | None
     tusd: Decimal
     te: Decimal
+    class_rank: int = 0
 
 
 @dataclass
@@ -474,14 +475,27 @@ def _map_headers(
     return header_map
 
 
+def _a4_class_rank(classe: str, subclasse: str) -> int | None:
+    """Retorna prioridade determinística para A4 Verde Fora Ponta (ou ``None`` se excluída)."""
+    if classe == "rural":
+        if subclasse == "rural":
+            return 0
+        if subclasse in {"", "nao se aplica"}:
+            return 1
+        return None
+    if classe in {"", "nao se aplica"} and subclasse in {"", "nao se aplica"}:
+        return 2
+    return None
+
+
 def _select_active_row(rows: list[_TarifaRow], data_ref: date | None) -> _TarifaRow | None:
     if not rows:
         return None
     if data_ref is not None:
         active = [r for r in rows if r.vi <= data_ref and (r.vf is None or data_ref <= r.vf)]
         if active:
-            return max(active, key=lambda r: (r.vi, r.vf or date.max, r.reh))
-    return max(rows, key=lambda r: (r.vi, r.vf or date.max, r.reh))
+            return max(active, key=lambda r: (r.vi, r.vf or date.max, -r.class_rank, r.reh))
+    return max(rows, key=lambda r: (r.vi, r.vf or date.max, -r.class_rank, r.reh))
 
 
 def _is_tarifa_base_valida(clean: dict[str, str]) -> bool:
@@ -535,7 +549,12 @@ def _load_tarifas(
                 and classe == "rural"
                 and subclasse == "rural"
             )
-            is_a4_fp = subgrupo == "a4" and modalidade == "verde" and "fora ponta" in posto
+            a4_rank = (
+                _a4_class_rank(classe, subclasse)
+                if subgrupo == "a4" and modalidade == "verde" and "fora ponta" in posto
+                else None
+            )
+            is_a4_fp = a4_rank is not None
             if not is_b2_rural and not is_a4_fp:
                 continue
 
@@ -549,6 +568,7 @@ def _load_tarifas(
                 vf=vf,
                 tusd=tusd,
                 te=te,
+                class_rank=0 if is_b2_rural else (a4_rank if a4_rank is not None else 2),
             )
             acc = dists_by_cnpj.get(cnpj)
             if acc is None:
@@ -570,7 +590,7 @@ def _load_indger(
     *,
     dists_by_cnpj: dict[str, _DistAccum],
     valid_ibge: set[str],
-    muni_uc_by_cnpj: dict[tuple[str, str], int],
+    muni_uc_by_cnpj: dict[tuple[str, str], tuple[int, int]],
 ) -> int:
     matched = 0
     with _open_csv_or_zip_reader_nofollow(path, allow_zip=True) as reader:
@@ -582,28 +602,29 @@ def _load_indger(
             cnpj = _normalize_cnpj_key(clean.get("cnpj"))
             if not cnpj:
                 continue
+            acc = dists_by_cnpj.get(cnpj)
+            if acc is None:
+                continue
             ibge = re.sub(r"\D", "", clean.get("codigo_ibge", ""))
             if len(ibge) != 7 or ibge not in valid_ibge:
                 continue
             uc_rural = _parse_uc_count(clean.get("uc_rural"))
             uc_total = _parse_uc_count(clean.get("uc_total"))
-            uc_score = uc_rural if uc_rural > 0 else uc_total
 
             sigla = _sanitize_label(clean.get("sigla", ""))
             nome = _sanitize_label(clean.get("nome", ""))
             tipo = _classify_tipo_outorga(clean.get("tipo_outorga", ""))
 
-            acc = dists_by_cnpj.get(cnpj)
-            if acc is not None:
-                if not acc.sigla and sigla:
-                    acc.sigla = sigla
-                if not acc.nome and nome:
-                    acc.nome = nome
-                if clean.get("tipo_outorga"):
-                    acc.tipo = tipo
+            if not acc.sigla and sigla:
+                acc.sigla = sigla
+            if not acc.nome and nome:
+                acc.nome = nome
+            if clean.get("tipo_outorga"):
+                acc.tipo = tipo
 
             key = (ibge, cnpj)
-            muni_uc_by_cnpj[key] = muni_uc_by_cnpj.get(key, 0) + uc_score
+            prev_rural, prev_total = muni_uc_by_cnpj.get(key, (0, 0))
+            muni_uc_by_cnpj[key] = (prev_rural + uc_rural, prev_total + uc_total)
             matched += 1
     return matched
 
@@ -630,7 +651,8 @@ def aggregate_aneel_files(
     """Executa ETL ANEEL em streaming com descarte imediato de CNPJs em ``finally:``."""
     valid_ibge = {str(m.code_muni) for m in list_all_municipios()}
     dists_by_cnpj: dict[str, _DistAccum] = {}
-    muni_uc_by_cnpj: dict[tuple[str, str], int] = {}
+    muni_uc_by_cnpj: dict[tuple[str, str], tuple[int, int]] = {}
+    cnpj_to_id: dict[str, int] = {}
 
     try:
         tarifas_rows = _load_tarifas(tarifas_csv, dists_by_cnpj)
@@ -657,7 +679,6 @@ def aggregate_aneel_files(
 
         selected.sort(key=lambda item: (item[1].sigla or item[1].nome, item[0]))
 
-        cnpj_to_id: dict[str, int] = {}
         dists_out: dict[str, dict[str, str]] = {}
         for idx, (cnpj, acc, b2, a4_fp) in enumerate(selected, start=1):
             cnpj_to_id[cnpj] = idx
@@ -680,22 +701,26 @@ def aggregate_aneel_files(
                 entry["a4_fp"] = _mwh_to_kwh_str(a4_fp.tusd + a4_fp.te)
             dists_out[str(idx)] = entry
 
-        # Ordena distribuidoras por município (1:N) por UCs ativas decrescente.
-        muni_grouped: dict[str, list[tuple[int, int]]] = {}
-        for (ibge, cnpj), uc_count in muni_uc_by_cnpj.items():
+        # Ordena distribuidoras por município (1:N): (-uc_rural, -uc_total, dist_id).
+        muni_grouped: dict[str, list[tuple[int, int, int]]] = {}
+        for (ibge, cnpj), (uc_rural, uc_total) in muni_uc_by_cnpj.items():
             dist_id = cnpj_to_id.get(cnpj)
             if dist_id is None:
                 continue
-            muni_grouped.setdefault(ibge, []).append((uc_count, dist_id))
+            muni_grouped.setdefault(ibge, []).append((uc_rural, uc_total, dist_id))
 
         muni_out: dict[str, list[int]] = {}
         for ibge in sorted(muni_grouped):
-            ordered = sorted(muni_grouped[ibge], key=lambda pair: (-pair[0], pair[1]))
-            muni_out[ibge] = [dist_id for _uc, dist_id in ordered]
+            ordered = sorted(
+                muni_grouped[ibge],
+                key=lambda triple: (-triple[0], -triple[1], triple[2]),
+            )
+            muni_out[ibge] = [dist_id for _r, _t, dist_id in ordered]
     finally:
         # Limpeza imediata das estruturas efêmeras que continham CNPJ de 14 dígitos.
         dists_by_cnpj.clear()
         muni_uc_by_cnpj.clear()
+        cnpj_to_id.clear()
 
     payload: dict[str, Any] = {"dists": dists_out, "muni": muni_out} if dists_out else {}
     uncompressed = _serialize_json_compact(payload)

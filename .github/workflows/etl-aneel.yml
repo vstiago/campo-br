@@ -52,7 +52,7 @@ jobs:
             local out="$2"
             local max_time="${3:-300}"
             curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 \
-              -A "$UA" --max-time "$max_time" -o "$out" "$url"
+              -A "$UA" --max-time "$max_time" -o "$out" -- "$url"
           }
 
           if ! curl_safe "$TARIFAS_URL" "$TMP_DIR/tarifas.csv" 300; then
