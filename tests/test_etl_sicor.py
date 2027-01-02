@@ -891,3 +891,95 @@ def test_wbs_14_6_etl_hardening_and_polish(tmp_path: Path) -> None:
         assert any("Compactação etapa 3" in n for n in empty_notes)
     finally:
         etl_mod.TARGET_GZIP_BYTES = orig_target
+
+
+def test_etl_to_catalog_roundtrip_proagro_cop_suppression(tmp_path: Path) -> None:
+    from campo_br.catalog.sicor import get_sicor_municipio
+
+    emp_csv = _write_plain_csv(
+        tmp_path / "Empreendimento.csv",
+        "#CODIGO;FINALIDADE;ATIVIDADE;PRODUTO",
+        [
+            "1;Custeio;Agrícola;Soja",
+            "2;Custeio;Agrícola;Milho",
+        ],
+    )
+    seg_csv = _write_plain_csv(
+        tmp_path / "TipoSeguro.csv",
+        "#CODIGO;DESCRICAO",
+        ["1;PROAGRO Mais"],
+    )
+    op_rows: list[str] = []
+    parcelas_rows: list[str] = []
+    cop_rows: list[str] = []
+    sumula_rows: list[str] = []
+
+    # Soja: 12 ops, 4 COPs (0 < cop < 10) -> ETL omite cob/sin_adic/sin_cust; catálogo retorna None
+    for i in range(1, 13):
+        op_rows.append(f"SJ{i:03d};1;2024-03-01;MT;0001;1;10000,00;1")
+        parcelas_rows.append(f"SJ{i:03d};1;10000,00;500,00")
+        if i <= 4:
+            cop_rows.append(f"SJ{i:03d};1")
+            sumula_rows.append(f"SJ{i:03d};1;1000,00;DEFERIDO")
+
+    # Milho: 10 ops, 0 COPs -> ETL emite "0.00" para cob/sin_adic/sin_cust
+    for i in range(1, 11):
+        op_rows.append(f"ML{i:03d};1;2024-03-01;MT;0001;2;10000,00;1")
+        parcelas_rows.append(f"ML{i:03d};1;10000,00;500,00")
+
+    op_csv = _write_plain_csv(
+        tmp_path / "ops_rt.csv",
+        "REF_BACEN;NU_ORDEM;DT_EMISSAO;SG_UF;CD_PROGRAMA;CD_EMPREENDIMENTO;"
+        "VL_PARC_CREDITO;CD_TIPO_SEGURO",
+        op_rows,
+    )
+    parcelas_csv = _write_plain_csv(
+        tmp_path / "parcelas_rt.csv",
+        "REF_BACEN;NU_ORDEM;VL_ENQUADRADO;VL_ADICIONAL",
+        parcelas_rows,
+    )
+    cop_csv = _write_plain_csv(tmp_path / "cop_rt.csv", "REF_BACEN;NU_ORDEM", cop_rows)
+    sumula_csv = _write_plain_csv(
+        tmp_path / "sumula_rt.csv",
+        "REF_BACEN;NU_ORDEM;VL_COBERTURA_DEFERIDA;DECISAO",
+        sumula_rows,
+    )
+
+    payload, uncomp, comp, _ = aggregate_sicor_files(
+        operacao_files=[op_csv],
+        safra_credito="2025/2026",
+        safras_proagro=("2023/2024",),
+        parcelas_proagro_csv=parcelas_csv,
+        cop_csv=cop_csv,
+        sumula_csv=sumula_csv,
+        empreendimento_csv=emp_csv,
+        tipo_seguro_csv=seg_csv,
+    )
+    out_dir = tmp_path / "sicor_rt"
+    write_sicor_artifacts(
+        payload,
+        uncompressed=uncomp,
+        compressed=comp,
+        pkg_data_dir=out_dir,
+        gerado_em="2027-01-02T04:00:00-03:00",
+        status="ok",
+        safra_credito="2025/2026",
+        safras_proagro=("2023/2024",),
+    )
+
+    manifest, ctx = get_sicor_municipio("5107925", local_dir=out_dir)
+    assert manifest.status == "ok"
+    assert ctx is not None
+    by_cult = {row.cultura: row for row in ctx.proagro_resumo}
+
+    soja = by_cult["soja"]
+    assert soja.cops_count == 4
+    assert soja.cobertura_deferida_brl is None
+    assert soja.sinistralidade_sobre_adicional_pct is None
+    assert soja.taxa_sinistro_custeio_pct is None
+
+    milho = by_cult["milho"]
+    assert milho.cops_count == 0
+    assert milho.cobertura_deferida_brl == Decimal("0.00")
+    assert milho.sinistralidade_sobre_adicional_pct == Decimal("0.00")
+    assert milho.taxa_sinistro_custeio_pct == Decimal("0.00")
