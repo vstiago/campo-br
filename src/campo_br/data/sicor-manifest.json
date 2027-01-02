@@ -1,0 +1,30 @@
+{
+  "embedded_in_wheel": true,
+  "filename": "sicor-resumo.json.gz",
+  "fonte": "Banco Central do Brasil — SICOR/PROAGRO (Dados Abertos)",
+  "gerado_em": "2027-01-02T04:21:03-03:00",
+  "ifs_count": 0,
+  "license": "Dados Abertos BCB (Lei 12.527/2011)",
+  "min_n_bucket": 10,
+  "min_n_quartis": 20,
+  "municipios_count": 0,
+  "notas": [
+    "Agregação estrita Zero-PII: REF_BACEN, NU_ORDEM, AGENCIA_IF e CNPJs de 14 dígitos são descartados imediatamente após os joins efêmeros em memória.",
+    "Supressão k=10 em todos os buckets; quartis P25/P75 omitidos quando n_pre_fixado < 20; valores min/max nunca são emitidos.",
+    "Coleta inicial offline (--no-network): aguardando microdados BCB."
+  ],
+  "proagro_series_count": 0,
+  "safra_credito": "2025/2026",
+  "safras_proagro": [
+    "2022/2023",
+    "2023/2024",
+    "2024/2025"
+  ],
+  "schema_version": "campo-br-sicor-v1",
+  "sha256": "694735d2026dd25f1fcedb44649393c5ae6c3644b717e84d9cc9f44750c50e2a",
+  "size_bytes": 22,
+  "source_url": "https://www.bcb.gov.br/estabilidadefinanceira/creditorural?modalAberto=sobre_sicor",
+  "status": "aguardando_coleta",
+  "ufs_count": 0,
+  "uncompressed_size_bytes": 2
+}
