@@ -30,10 +30,18 @@ via ``load_params``:
 from __future__ import annotations
 
 import unicodedata
+from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal, localcontext
+from pathlib import Path
 
 from campo_br.catalog.municipios import MunicipioAgro, get_municipio
+from campo_br.catalog.sicor import (
+    SICOR_AVISO_PADRAO,
+    SicorContextoCredito,
+    SicorProagroResumo,
+    get_sicor_municipio,
+)
 from campo_br.core.citations import AVISO_LEGAL_CAMPO, ActionStep, LegalCitation
 from campo_br.core.money import CEM, ONE, ZERO, format_brl, quantize_brl, quantize_pct
 from campo_br.models.credito_safra import (
@@ -834,11 +842,32 @@ def _build_citations(
     ]
 
 
+def select_proagro_resumo(
+    resumos: Sequence[SicorProagroResumo],
+    *,
+    enquadramento: EnquadramentoPlanoSafra,
+    cultura: str | None,
+) -> SicorProagroResumo | None:
+    """Seleciona o resumo empírico PROAGRO aderente à cultura e modalidade do produtor.
+
+    Exige cultura informada e prioriza ``proagro_mais`` para PRONAF ou
+    ``proagro_tradicional`` para PRONAMP/empresarial, desempatando por maior
+    ``n_operacoes`` e ordem alfabética determinística de ``cultura``.
+    """
+    if not cultura or not cultura.strip() or not resumos:
+        return None
+    pref_mod = "proagro_mais" if enquadramento == "pronaf" else "proagro_tradicional"
+    matching = [item for item in resumos if item.modalidade == pref_mod]
+    pool = matching if matching else list(resumos)
+    return min(pool, key=lambda item: (-item.n_operacoes, item.cultura))
+
+
 def calcular_credito_safra(
     payload: CreditoSafraInput,
     *,
     params: StatutoryParams | None = None,
     version_or_date: str | date | None = None,
+    sicor_local_dir: Path | None = None,
 ) -> CreditoSafraResult:
     """Executa enquadramento Plano Safra, SAC/Price, PROAGRO e Garantia-Safra."""
     if params is not None and version_or_date is not None:
@@ -934,6 +963,70 @@ def calcular_credito_safra(
     proagro = _avaliar_proagro(payload, pr, alertas)
     garantia_safra = _avaliar_garantia_safra(payload, muni, gs, sm, alertas)
 
+    cultura_ref = payload.cultura_credito or payload.cultura_garantia_safra
+    referencia_sicor: SicorContextoCredito | None = None
+    diferenca_p50_vs_teto_pp: Decimal | None = None
+    try:
+        _, referencia_sicor = get_sicor_municipio(
+            muni.code_muni,
+            programa=enquadramento,
+            finalidade=payload.finalidade_credito,
+            cultura=cultura_ref,
+            local_dir=sicor_local_dir,
+        )
+    except FileNotFoundError:
+        referencia_sicor = None
+
+    if referencia_sicor is not None:
+        taxa_ref = referencia_sicor.taxa_praticada
+        if taxa_ref is not None and taxa_ref.p50_pct is not None:
+            diferenca_p50_vs_teto_pp = quantize_pct(
+                taxa_ref.p50_pct - simulacao.taxa_nominal_anual_pct,
+                places=2,
+            )
+            sinal = "+" if diferenca_p50_vs_teto_pp > ZERO else ""
+            alertas.append(
+                f"SICOR {referencia_sicor.safra_credito} ({muni.uf}, {enquadramento.upper()}, "
+                f"{payload.finalidade_credito}): taxa P50 praticada de "
+                f"{_fmt_pct_br(taxa_ref.p50_pct)}% a.a. ({taxa_ref.n_operacoes} ops) vs. "
+                f"teto nominal da linha de {_fmt_pct_br(simulacao.taxa_nominal_anual_pct)}% a.a. "
+                f"(diferença {sinal}{_fmt_pct_br(diferenca_p50_vs_teto_pp)} p.p.)."
+            )
+        if referencia_sicor.instituicoes_ativas:
+            top_ifs = ", ".join(
+                f"{inst.nome} ({_fmt_pct_br(inst.participacao_ops_pct)}%)"
+                for inst in referencia_sicor.instituicoes_ativas[:3]
+            )
+            escopo_txt = (
+                f"município {muni.name}/{muni.uf} (crédito público/PROAGRO)"
+                if referencia_sicor.nivel_geografico_ifs == "municipio"
+                else f"UF {muni.uf} (universo completo)"
+            )
+            alertas.append(f"SICOR — principais instituições ativas em {escopo_txt}: {top_ifs}.")
+        p0 = select_proagro_resumo(
+            referencia_sicor.proagro_resumo,
+            enquadramento=enquadramento,
+            cultura=cultura_ref,
+        )
+        if p0 is not None:
+            sin_adic = p0.sinistralidade_sobre_adicional_pct
+            sin_txt = (
+                f", sinistralidade s/ adicional {_fmt_pct_br(sin_adic)}%"
+                if sin_adic is not None
+                else ""
+            )
+            fcop_txt = (
+                f", frequência COP {_fmt_pct_br(p0.frequencia_cop_pct)}%"
+                if p0.frequencia_cop_pct is not None
+                else ""
+            )
+            alertas.append(
+                f"PROAGRO empírico ({muni.uf}, {p0.cultura}, {p0.modalidade}, "
+                f"safras {', '.join(referencia_sicor.safras_proagro)}): "
+                f"{p0.n_operacoes} ops{fcop_txt}{sin_txt}."
+            )
+        alertas.append(SICOR_AVISO_PADRAO)
+
     alertas.append(
         "A disponibilidade das linhas do Plano Safra depende de dotação orçamentária, "
         "equalização de juros, limites por CPF/CNPJ e análise de crédito na instituição financeira."
@@ -968,10 +1061,16 @@ def calcular_credito_safra(
         simulacao=simulacao,
         proagro=proagro,
         garantia_safra=garantia_safra,
+        referencia_sicor=referencia_sicor,
+        diferenca_p50_vs_teto_pp=diferenca_p50_vs_teto_pp,
         alertas=alertas,
         citacoes=citacoes,
         aviso_legal=AVISO_LEGAL_CAMPO,
     )
 
 
-__all__ = ["calcular_credito_safra", "simular_cronograma_amortizacao"]
+__all__ = [
+    "calcular_credito_safra",
+    "select_proagro_resumo",
+    "simular_cronograma_amortizacao",
+]

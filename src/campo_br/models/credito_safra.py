@@ -8,6 +8,7 @@ from typing import Literal
 
 from pydantic import Field, StrictBool, model_validator
 
+from campo_br.catalog.sicor import SicorContextoCredito
 from campo_br.core.citations import ActionStep, LegalCitation
 from campo_br.core.money import ZERO
 from campo_br.models._base import StrictInputModel, StrictOutputModel, UfBrasil
@@ -17,6 +18,7 @@ _MAX_VALOR_BRL = Decimal("1000000000000.00")  # R$ 1 trilhão
 _MAX_AREA_HA = Decimal("100000000.00")  # 100 milhões de hectares
 
 EnquadramentoPlanoSafra = Literal["pronaf", "pronamp", "empresarial"]
+FinalidadeCredito = Literal["custeio", "investimento", "comercializacao"]
 SistemaAmortizacao = Literal["sac", "price"]
 JurosCarencia = Literal["pagar", "capitalizar"]
 RegimeHidrico = Literal["sequeiro", "irrigado"]
@@ -214,6 +216,20 @@ class CreditoSafraInput(StrictInputModel):
         ),
     )
 
+    # Contexto empírico SICOR/PROAGRO (opcional e retrocompatível)
+    finalidade_credito: FinalidadeCredito = Field(
+        default="custeio",
+        description="Finalidade do crédito para consulta de taxas empíricas SICOR.",
+    )
+    cultura_credito: str | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "Cultura opcional para consulta de sinistralidade empírica PROAGRO no SICOR. "
+            "Quando None, utiliza cultura_garantia_safra."
+        ),
+    )
+
     @model_validator(mode="after")
     def _validate_consistency(self) -> CreditoSafraInput:
         if self.carencia_meses >= self.prazo_total_meses:
@@ -396,6 +412,8 @@ class CreditoSafraResult(StrictOutputModel):
     simulacao: SimulacaoFinanciamento
     proagro: ProagroAvaliacao
     garantia_safra: GarantiaSafraAvaliacao
+    referencia_sicor: SicorContextoCredito | None = None
+    diferenca_p50_vs_teto_pp: Decimal | None = None
     alertas: list[str]
     citacoes: list[LegalCitation]
     aviso_legal: str = Field(min_length=1)
@@ -405,6 +423,7 @@ __all__ = [
     "CreditoSafraInput",
     "CreditoSafraResult",
     "EnquadramentoPlanoSafra",
+    "FinalidadeCredito",
     "GarantiaSafraAvaliacao",
     "JurosCarencia",
     "LinhaPlanoSafraAvaliada",

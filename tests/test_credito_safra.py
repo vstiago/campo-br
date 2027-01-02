@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -1187,3 +1188,324 @@ def test_proagro_edges_unknown_ibge_and_strict_inputs() -> None:
                     "possui_car_validado": bad_bool,
                 }
             )
+
+
+def _write_sicor_fixture(out_dir: Path) -> Path:
+    import gzip
+    import hashlib
+    import json
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "ifs": {
+            "1": ["Banco do Brasil S.A.", "banco_publico"],
+            "2": ["Sicoob (Sistema Cooperativo)", "cooperativa"],
+        },
+        "juros_uf": {
+            "PE": {
+                "pronaf": {
+                    "custeio": {
+                        "n": 30,
+                        "vol": "1800000.00",
+                        "p25": "3.00",
+                        "p50": "4.25",
+                        "p75": "5.00",
+                        "mp": "4.10",
+                        "pos_pct": "10.00",
+                        "z_pct": "0.00",
+                        "vl_ha": "1800.00",
+                    }
+                },
+                "demais": {
+                    "custeio": {
+                        "n": 25,
+                        "vol": "25000000.00",
+                        "p25": "10.50",
+                        "p50": "12.00",
+                        "p75": "13.50",
+                        "mp": "11.90",
+                        "pos_pct": "20.00",
+                        "z_pct": "0.00",
+                    }
+                },
+            }
+        },
+        "ifs_uf": {
+            "PE": {
+                "pronaf": [[1, 20, "66.67", "70.00", "4.25"], [2, 10, "33.33", "30.00", "4.50"]],
+                "demais": [[1, 15, "60.00", "65.00", "12.00"], [2, 10, "40.00", "35.00", "12.50"]],
+            }
+        },
+        "ifs_muni": {
+            "2611101": {
+                "pronaf": {"n": 30, "p50": "4.25", "ifs": [[2, 18, "60.00"], [1, 12, "40.00"]]},
+                "demais": {"n": 10, "ifs": [[2, 10, "100.00"]]},
+            }
+        },
+        "proagro_uf": {
+            "PE": [
+                {
+                    "c": "feijao",
+                    "m": "proagro_mais",
+                    "n": 14,
+                    "enq": "140000.00",
+                    "adic": "7000.00",
+                    "cop": 3,
+                    "fcop": "21.43",
+                    "cob": "8400.00",
+                    "sin_adic": "120.00",
+                    "sin_cust": "6.00",
+                }
+            ]
+        },
+    }
+    uncomp = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode(
+        "utf-8"
+    )
+    comp = gzip.compress(uncomp, compresslevel=9, mtime=0)
+    manifest = {
+        "schema_version": "campo-br-sicor-v1",
+        "status": "ok",
+        "gerado_em": "2027-01-02T04:00:00-03:00",
+        "fonte": "Banco Central do Brasil — SICOR/PROAGRO (Dados Abertos)",
+        "license": "Dados Abertos BCB (Lei 12.527/2011)",
+        "source_url": (
+            "https://www.bcb.gov.br/estabilidadefinanceira/creditorural?modalAberto=sobre_sicor"
+        ),
+        "safra_credito": "2025/2026",
+        "safras_proagro": ["2022/2023", "2023/2024", "2024/2025"],
+        "min_n_bucket": 10,
+        "min_n_quartis": 20,
+        "filename": "sicor-resumo.json.gz",
+        "sha256": hashlib.sha256(comp).hexdigest().lower(),
+        "size_bytes": len(comp),
+        "uncompressed_size_bytes": len(uncomp),
+        "ufs_count": 1,
+        "municipios_count": 1,
+        "ifs_count": 2,
+        "proagro_series_count": 1,
+        "embedded_in_wheel": True,
+        "notas": [],
+    }
+    (out_dir / "sicor-resumo.json.gz").write_bytes(comp)
+    (out_dir / "sicor-manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    return out_dir
+
+
+def test_credito_safra_integracao_sicor_e_retrocompatibilidade(tmp_path: Path) -> None:
+    from campo_br.catalog.sicor import SICOR_AVISO_PADRAO
+
+    # Sem sicor_local_dir (manifesto embutido aguardando_coleta): retrocompatível
+    base_res = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_PETROLINA_PE,
+            area_total_ha=Decimal("10.00"),
+            renda_bruta_anual_brl=Decimal("100000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+            possui_caf_ativo=True,
+            valor_financiado_brl=Decimal("50000.00"),
+        ),
+        version_or_date="2026-12",
+    )
+    assert base_res.referencia_sicor is None
+    assert base_res.diferenca_p50_vs_teto_pp is None
+
+    # Com dados SICOR sintéticos: spread exato Decimal, top IFs, PROAGRO e aviso legal
+    sicor_dir = _write_sicor_fixture(tmp_path / "sicor")
+    res_sicor = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_PETROLINA_PE,
+            area_total_ha=Decimal("10.00"),
+            renda_bruta_anual_brl=Decimal("100000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+            possui_caf_ativo=True,
+            valor_financiado_brl=Decimal("50000.00"),
+            cultura_garantia_safra="feijão",
+        ),
+        version_or_date="2026-12",
+        sicor_local_dir=sicor_dir,
+    )
+    # Cálculos SAC/Price permanecem idênticos ao baseline
+    assert res_sicor.simulacao == base_res.simulacao
+    assert res_sicor.referencia_sicor is not None
+    assert res_sicor.referencia_sicor.nivel_geografico_ifs == "municipio"
+    assert res_sicor.referencia_sicor.escopo_ifs == "credito_publico_e_proagro"
+    expected_diff = (Decimal("4.25") - res_sicor.simulacao.taxa_nominal_anual_pct).quantize(
+        Decimal("0.01")
+    )
+    assert res_sicor.diferenca_p50_vs_teto_pp == expected_diff
+    assert any("Sicoob (Sistema Cooperativo)" in a for a in res_sicor.alertas)
+    assert any("PROAGRO empírico" in a and "feijao" in a for a in res_sicor.alertas)
+    assert SICOR_AVISO_PADRAO in res_sicor.alertas
+
+    # Perfil empresarial prioriza ifs_uf (universo completo) e suporta cultura_credito
+    res_emp = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_PETROLINA_PE,
+            area_total_ha=Decimal("100.00"),
+            renda_bruta_anual_brl=Decimal("5000000.00"),
+            pct_renda_agropecuaria=Decimal("95.00"),
+            cultura_credito="Feijão",
+        ),
+        version_or_date="2026-12",
+        sicor_local_dir=sicor_dir,
+    )
+    assert res_emp.enquadramento_plano_safra == "empresarial"
+    assert res_emp.referencia_sicor is not None
+    assert res_emp.referencia_sicor.nivel_geografico_ifs == "uf"
+    assert res_emp.referencia_sicor.escopo_ifs == "universo_completo_uf"
+    assert res_emp.referencia_sicor.instituicoes_ativas[0].nome == "Banco do Brasil S.A."
+    assert any("UF PE (universo completo)" in a for a in res_emp.alertas)
+
+
+def test_credito_safra_proagro_guard_and_modality_selection(tmp_path: Path) -> None:
+    import gzip
+    import hashlib
+    import json
+
+    out_dir = tmp_path / "sicor_mod"
+    out_dir.mkdir()
+    payload = {
+        "ifs": {"1": ["Banco do Brasil S.A.", "banco_publico"]},
+        "juros_uf": {},
+        "ifs_uf": {
+            "PE": {
+                "pronaf": [[1, 15, "100.00", "100.00", "4.00"]],
+                "pronamp": [[1, 15, "100.00", "100.00", "8.00"]],
+                "demais": [[1, 15, "100.00", "100.00", "12.00"]],
+            }
+        },
+        "ifs_muni": {},
+        "proagro_uf": {
+            "PE": [
+                {
+                    "c": "feijao",
+                    "m": "proagro_mais",
+                    "n": 25,
+                    "enq": "250000.00",
+                    "adic": "12500.00",
+                    "cop": 5,
+                    "fcop": "20.00",
+                    "cob": "15000.00",
+                    "sin_adic": "120.00",
+                    "sin_cust": "6.00",
+                },
+                {
+                    "c": "feijao",
+                    "m": "proagro_tradicional",
+                    "n": 12,
+                    "enq": "240000.00",
+                    "adic": "12000.00",
+                    "cop": 1,
+                    "fcop": "8.33",
+                    "cob": "6000.00",
+                    "sin_adic": "50.00",
+                    "sin_cust": "2.50",
+                },
+            ]
+        },
+    }
+    uncomp = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode(
+        "utf-8"
+    )
+    comp = gzip.compress(uncomp, compresslevel=9, mtime=0)
+    (out_dir / "sicor-resumo.json.gz").write_bytes(comp)
+    (out_dir / "sicor-manifest.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "campo-br-sicor-v1",
+                "status": "ok",
+                "gerado_em": "2027-01-02T04:00:00-03:00",
+                "fonte": "Banco Central do Brasil — SICOR/PROAGRO (Dados Abertos)",
+                "license": "Dados Abertos BCB (Lei 12.527/2011)",
+                "source_url": (
+                    "https://www.bcb.gov.br/estabilidadefinanceira/"
+                    "creditorural?modalAberto=sobre_sicor"
+                ),
+                "safra_credito": "2025/2026",
+                "safras_proagro": ["2022/2023", "2023/2024", "2024/2025"],
+                "min_n_bucket": 10,
+                "min_n_quartis": 20,
+                "filename": "sicor-resumo.json.gz",
+                "sha256": hashlib.sha256(comp).hexdigest().lower(),
+                "size_bytes": len(comp),
+                "uncompressed_size_bytes": len(uncomp),
+                "ufs_count": 1,
+                "municipios_count": 0,
+                "ifs_count": 1,
+                "proagro_series_count": 2,
+                "embedded_in_wheel": True,
+                "notas": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    # Sem cultura informada: NÃO deve emitir alerta PROAGRO empírico
+    res_no_cult = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_PETROLINA_PE,
+            area_total_ha=Decimal("10.00"),
+            renda_bruta_anual_brl=Decimal("100000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+            possui_caf_ativo=True,
+        ),
+        version_or_date="2026-12",
+        sicor_local_dir=out_dir,
+    )
+    assert res_no_cult.referencia_sicor is not None
+    assert len(res_no_cult.referencia_sicor.proagro_resumo) == 2
+    assert not any("PROAGRO empírico" in a for a in res_no_cult.alertas)
+
+    # PRONAF com cultura -> escolhe proagro_mais
+    res_pronaf = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_PETROLINA_PE,
+            area_total_ha=Decimal("10.00"),
+            renda_bruta_anual_brl=Decimal("100000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+            possui_caf_ativo=True,
+            cultura_credito="feijao",
+        ),
+        version_or_date="2026-12",
+        sicor_local_dir=out_dir,
+    )
+    assert any("PROAGRO empírico" in a and "proagro_mais" in a for a in res_pronaf.alertas)
+    assert not any(
+        "PROAGRO empírico" in a and "proagro_tradicional" in a for a in res_pronaf.alertas
+    )
+
+    # PRONAMP com cultura -> escolhe proagro_tradicional (mesmo com proagro_mais tendo mais ops)
+    res_pronamp = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_PETROLINA_PE,
+            area_total_ha=Decimal("50.00"),
+            renda_bruta_anual_brl=Decimal("1000000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+            possui_caf_ativo=False,
+            cultura_credito="feijao",
+        ),
+        version_or_date="2026-12",
+        sicor_local_dir=out_dir,
+    )
+    assert res_pronamp.enquadramento_plano_safra == "pronamp"
+    assert any("PROAGRO empírico" in a and "proagro_tradicional" in a for a in res_pronamp.alertas)
+    assert not any("PROAGRO empírico" in a and "proagro_mais" in a for a in res_pronamp.alertas)
+
+    # Empresarial com cultura -> escolhe proagro_tradicional
+    res_emp = calcular_credito_safra(
+        CreditoSafraInput(
+            code_muni=IBGE_PETROLINA_PE,
+            area_total_ha=Decimal("100.00"),
+            renda_bruta_anual_brl=Decimal("5000000.00"),
+            pct_renda_agropecuaria=Decimal("90.00"),
+            cultura_credito="feijao",
+        ),
+        version_or_date="2026-12",
+        sicor_local_dir=out_dir,
+    )
+    assert res_emp.enquadramento_plano_safra == "empresarial"
+    assert any("PROAGRO empírico" in a and "proagro_tradicional" in a for a in res_emp.alertas)
