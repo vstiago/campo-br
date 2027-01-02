@@ -371,7 +371,21 @@ _SAFRA_RE = re.compile(r"^(\d{4})/(\d{4})$")
 _CNPJ_FMT_RE = re.compile(r"\b\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}\b")
 _CPF_FMT_RE = re.compile(r"\b\d{3}\.\d{3}\.\d{3}-\d{2}\b")
 _DIGITS_11_14_RE = re.compile(r"(?<!\d)\d{11,14}(?!\d)")
-_REJEITADO_RE = re.compile(r"(?:indeferid|negad|cancelad|arquivad|desist|improced|rejeitad)")
+_DEFERIDO_POS_RE = re.compile(r"\b(?:deferid[oa]s?|procedentes?|aprovad[oa]s?)\b")
+_DEFERIDO_EXCL_RE = re.compile(
+    r"(?:indeferid|nao\s+deferid|improced|sem\s+cobertura|em\s+analise|"
+    r"pendente|anulad|desclassificad|extint|cancelad|negad|rejeitad|arquivad|desist)"
+)
+
+
+def _is_deferred_decision(raw_decisao: str) -> bool:
+    """Aceita apenas decisões positivamente deferidas/procedentes/aprovadas."""
+    norm = _normalize_text(raw_decisao)
+    if not norm:
+        return False
+    if _DEFERIDO_EXCL_RE.search(norm):
+        return False
+    return _DEFERIDO_POS_RE.search(norm) is not None
 
 RateKind = Literal["pre", "pos", "desconhecido"]
 ProagroMod = Literal["proagro_mais", "proagro_tradicional"]
@@ -764,11 +778,11 @@ def parse_safra_window(safra: str) -> tuple[date, date]:
     cleaned = safra.strip()
     match = _SAFRA_RE.match(cleaned)
     if match is None:
-        raise ValueError(f"Formato de safra inválido: {safra!r} (esperado YYYY/YYYY+1).")
+        raise ValueError("Formato de safra inválido (esperado YYYY/YYYY+1).")
     start_year = int(match.group(1))
     end_year = int(match.group(2))
     if end_year != start_year + 1:
-        raise ValueError(f"Ano-safra deve ser consecutivo: {safra!r}.")
+        raise ValueError("Ano-safra deve ser consecutivo (esperado YYYY/YYYY+1).")
     return date(start_year, 7, 1), date(end_year, 6, 30)
 
 
@@ -951,12 +965,14 @@ def _open_csv_stream_with_delimiter(path: Path) -> tuple[io.TextIOWrapper, str]:
         wrapper = io.TextIOWrapper(buffered, encoding=encoding, newline="", errors="replace")
         return wrapper, delimiter
     except Exception:
-        if gz_fh is not None:
-            gz_fh.close()
-        if raw_fh is not None:
-            raw_fh.close()
-        elif not fd_owned:
-            os.close(fd)
+        try:
+            if gz_fh is not None:
+                gz_fh.close()
+        finally:
+            if raw_fh is not None:
+                raw_fh.close()
+            elif not fd_owned:
+                os.close(fd)
         raise
 
 
@@ -1008,7 +1024,9 @@ def _load_domain_ifs(path: Path) -> dict[str, _IfInfo]:
         header_map = _map_headers(
             reader.fieldnames,
             _IF_ALIASES,
-            allow_join_keys=frozenset({"cnpj_if", "cd_cnpj_if", "nr_cnpj_if", "cnpj_basico"}),
+            allow_join_keys=frozenset(
+                {"cnpj_if", "cd_cnpj_if", "nr_cnpj_if", "cnpj_basico", "cnpj_inst_financ"}
+            ),
         )
         for row in reader:
             clean = {canon: (row.get(orig) or "").strip() for orig, canon in header_map.items()}
@@ -1158,13 +1176,16 @@ def _load_sumula_map(path: Path) -> dict[tuple[str, str], Decimal]:
             _SUMULA_ALIASES,
             allow_join_keys=frozenset({"ref_bacen", "nu_ordem"}),
         )
+        has_decisao_col = "decisao" in header_map.values()
         for row in reader:
             clean = {canon: (row.get(orig) or "").strip() for orig, canon in header_map.items()}
             ref = clean.get("ref_bacen", "")
             if not ref:
                 continue
-            decisao_norm = _normalize_text(clean.get("decisao", ""))
-            if decisao_norm and _REJEITADO_RE.search(decisao_norm):
+            # Quando a coluna de decisão está presente, exige match positivo de deferimento
+            # e rejeita strings vazias/desconhecidas ou termos excludentes. Quando a coluna
+            # não existe no arquivo, assume-se pré-filtragem externa da tabela de súmulas.
+            if has_decisao_col and not _is_deferred_decision(clean.get("decisao", "")):
                 continue
             ordem = _normalize_code(clean.get("nu_ordem")) or "0"
             cob_total = _parse_decimal_opt(clean.get("vl_cob_total"))
@@ -1218,7 +1239,15 @@ def _accumulate_operacoes_reader(
         reader.fieldnames,
         _OPERACAO_ALIASES,
         allow_join_keys=frozenset(
-            {"ref_bacen", "nu_ordem", "cnpj_if", "cd_cnpj_if", "nr_cnpj_if", "cnpj_basico"}
+            {
+                "ref_bacen",
+                "nu_ordem",
+                "cnpj_if",
+                "cd_cnpj_if",
+                "nr_cnpj_if",
+                "cnpj_basico",
+                "cnpj_inst_financ",
+            }
         ),
     )
     if not header_map:
@@ -1845,8 +1874,8 @@ def main(argv: list[str] | None = None) -> int:
     extra_notas: list[str] = []
     status = "aguardando_coleta"
 
-    try:
-        if args.operacao_csv:
+    if args.operacao_csv:
+        try:
             payload, uncompressed, compressed, stats = aggregate_sicor_files(
                 operacao_files=args.operacao_csv,
                 safra_credito=args.safra_credito,
@@ -1862,31 +1891,40 @@ def main(argv: list[str] | None = None) -> int:
                 tipo_encargo_csv=args.tipo_encargo_csv,
                 tipo_seguro_csv=args.tipo_seguro_csv,
             )
-            extra_notas.append(
-                f"Operações processadas: crédito={stats['ops_credito']}, "
-                f"proagro={stats['ops_proagro']}, "
-                f"renegociações excluídas={stats['reneg_excluded']}."
+        except Exception as exc:
+            print(
+                f"[sicor] Erro ao processar microdados locais ({type(exc).__name__}); "
+                "artefatos existentes não foram sobrescritos.",
+                file=sys.stderr,
             )
-            extra_notas.extend(stats["compaction_notes"])
-            status = "ok" if payload else "aguardando_coleta"
-        elif not args.no_network:
+            return 1
+        extra_notas.append(
+            f"Operações processadas: crédito={stats['ops_credito']}, "
+            f"proagro={stats['ops_proagro']}, "
+            f"renegociações excluídas={stats['reneg_excluded']}."
+        )
+        extra_notas.extend(stats["compaction_notes"])
+        status = "ok" if payload else "aguardando_coleta"
+    elif not args.no_network:
+        try:
             probe_bcb_sicor_portal(timeout=args.timeout)
             extra_notas.append(
                 "Diretório BCB acessível; forneça os microdados via --operacao-csv "
                 "(workflow anual etl-sicor.yml)."
             )
-        else:
-            extra_notas.append("Coleta inicial offline (--no-network): aguardando microdados BCB.")
-    except Exception as exc:
-        print(
-            f"[sicor] Coleta indisponível ({exc}); gerando manifesto aguardando_coleta.",
-            file=sys.stderr,
-        )
-        payload = {}
-        uncompressed = b"{}"
-        compressed = _gzip_deterministic(uncompressed)
-        extra_notas = ["Coleta indisponível neste ambiente: aguardando execução anual."]
-        status = "aguardando_coleta"
+        except Exception as exc:
+            print(
+                f"[sicor] Coleta indisponível ({type(exc).__name__}); "
+                "gerando manifesto aguardando_coleta.",
+                file=sys.stderr,
+            )
+            payload = {}
+            uncompressed = b"{}"
+            compressed = _gzip_deterministic(uncompressed)
+            extra_notas = ["Coleta indisponível neste ambiente: aguardando execução anual."]
+            status = "aguardando_coleta"
+    else:
+        extra_notas.append("Coleta inicial offline (--no-network): aguardando microdados BCB.")
 
     manifest = write_sicor_artifacts(
         payload,
