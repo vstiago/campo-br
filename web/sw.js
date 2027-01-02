@@ -1,19 +1,21 @@
 importScripts("./vendor/ecobr/sw-runtime.js");
 
-const CACHE_NAME = "campo-br-v0.7.0-8";
+const CACHE_NAME = "campo-br-v0.7.0-9";
 const ZARC_CACHE_NAME = "campo-br-zarc-runtime";
 const PNCP_CACHE_NAME = "campo-br-pncp-runtime";
 const VTN_CACHE_NAME = "campo-br-vtn-runtime";
 const SISSER_CACHE_NAME = "campo-br-sisser-runtime";
 const CULTIVARES_CACHE_NAME = "campo-br-cultivares-runtime";
+const SICOR_CACHE_NAME = "campo-br-sicor-runtime";
 
-// Impede o SW de gravar shards/manifestos ZARC/PNCP/VTN/SISSER/Cultivares antes da verificação SHA-256 em catalogs.js.
+// Impede o SW de gravar shards/manifestos ZARC/PNCP/VTN/SISSER/Cultivares/SICOR antes da verificação SHA-256 em catalogs.js.
 const VERIFIED_DATA_BYPASS_PATHS = [
   "./data/zarc/",
   "./data/pncp/",
   "./data/vtn/",
   "./data/sisser/",
   "./data/cultivares/",
+  "./data/sicor/",
 ];
 
 const PRECACHE_URLS = [
@@ -88,6 +90,7 @@ self.EcoBrSw.registerServiceWorker(self, {
     VTN_CACHE_NAME,
     SISSER_CACHE_NAME,
     CULTIVARES_CACHE_NAME,
+    SICOR_CACHE_NAME,
   ],
   bypassPathPrefixes: VERIFIED_DATA_BYPASS_PATHS,
   precacheUrls: PRECACHE_URLS,
