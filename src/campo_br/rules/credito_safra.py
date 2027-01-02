@@ -30,12 +30,18 @@ via ``load_params``:
 from __future__ import annotations
 
 import unicodedata
+from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal, localcontext
 from pathlib import Path
 
 from campo_br.catalog.municipios import MunicipioAgro, get_municipio
-from campo_br.catalog.sicor import SICOR_AVISO_PADRAO, SicorContextoCredito, get_sicor_municipio
+from campo_br.catalog.sicor import (
+    SICOR_AVISO_PADRAO,
+    SicorContextoCredito,
+    SicorProagroResumo,
+    get_sicor_municipio,
+)
 from campo_br.core.citations import AVISO_LEGAL_CAMPO, ActionStep, LegalCitation
 from campo_br.core.money import CEM, ONE, ZERO, format_brl, quantize_brl, quantize_pct
 from campo_br.models.credito_safra import (
@@ -836,6 +842,26 @@ def _build_citations(
     ]
 
 
+def select_proagro_resumo(
+    resumos: Sequence[SicorProagroResumo],
+    *,
+    enquadramento: EnquadramentoPlanoSafra,
+    cultura: str | None,
+) -> SicorProagroResumo | None:
+    """Seleciona o resumo empírico PROAGRO aderente à cultura e modalidade do produtor.
+
+    Exige cultura informada e prioriza ``proagro_mais`` para PRONAF ou
+    ``proagro_tradicional`` para PRONAMP/empresarial, desempatando por maior
+    ``n_operacoes`` e ordem alfabética determinística de ``cultura``.
+    """
+    if not cultura or not cultura.strip() or not resumos:
+        return None
+    pref_mod = "proagro_mais" if enquadramento == "pronaf" else "proagro_tradicional"
+    matching = [item for item in resumos if item.modalidade == pref_mod]
+    pool = matching if matching else list(resumos)
+    return min(pool, key=lambda item: (-item.n_operacoes, item.cultura))
+
+
 def calcular_credito_safra(
     payload: CreditoSafraInput,
     *,
@@ -977,8 +1003,12 @@ def calcular_credito_safra(
                 else f"UF {muni.uf} (universo completo)"
             )
             alertas.append(f"SICOR — principais instituições ativas em {escopo_txt}: {top_ifs}.")
-        if referencia_sicor.proagro_resumo:
-            p0 = referencia_sicor.proagro_resumo[0]
+        p0 = select_proagro_resumo(
+            referencia_sicor.proagro_resumo,
+            enquadramento=enquadramento,
+            cultura=cultura_ref,
+        )
+        if p0 is not None:
             sin_adic = p0.sinistralidade_sobre_adicional_pct
             sin_txt = (
                 f", sinistralidade s/ adicional {_fmt_pct_br(sin_adic)}%"
@@ -1039,4 +1069,8 @@ def calcular_credito_safra(
     )
 
 
-__all__ = ["calcular_credito_safra", "simular_cronograma_amortizacao"]
+__all__ = [
+    "calcular_credito_safra",
+    "select_proagro_resumo",
+    "simular_cronograma_amortizacao",
+]

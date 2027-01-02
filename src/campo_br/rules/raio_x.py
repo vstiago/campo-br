@@ -74,7 +74,7 @@ from campo_br.models.terra_itr import TerraItrInput, TerraItrResult
 from campo_br.models.zarc import HistoricoClimaticoMunicipal, ZarcInput, ZarcResult
 from campo_br.params import StatutoryParams, load_params, load_pgpm_pgpaf_params
 from campo_br.rules.contratos_agrarios import analisar_contrato_agrario
-from campo_br.rules.credito_safra import calcular_credito_safra
+from campo_br.rules.credito_safra import calcular_credito_safra, select_proagro_resumo
 from campo_br.rules.energia_irrigacao import calcular_energia_irrigacao
 from campo_br.rules.funrural import calcular_funrural
 from campo_br.rules.pecuaria import calcular_pecuaria
@@ -738,8 +738,12 @@ def _build_alerts(
                 for inst in sicor_ref.instituicoes_ativas[:3]
             )
             partes_sicor.append(f"IFs ativas ({escopo}): {top_if_txt}")
-        if sicor_ref.proagro_resumo:
-            p0 = sicor_ref.proagro_resumo[0]
+        p0 = select_proagro_resumo(
+            sicor_ref.proagro_resumo,
+            enquadramento=credito.enquadramento_plano_safra,
+            cultura=payload.cultura_principal,
+        )
+        if p0 is not None:
             sin_adic = p0.sinistralidade_sobre_adicional_pct
             sin_p = (
                 f", sinistralidade s/ adicional {_fmt_pct_br(sin_adic)}%"
