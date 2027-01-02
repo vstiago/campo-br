@@ -41,6 +41,7 @@ from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
 from campo_br.catalog.municipios import MunicipioAgro, get_municipio
+from campo_br.catalog.sisser import SisserResumoCultura, get_sisser_municipio
 from campo_br.core.citations import AVISO_LEGAL_CAMPO, LegalCitation, StatutoryDeadline
 from campo_br.core.money import CEM, ZERO, format_brl, quantize_brl
 from campo_br.core.zero_pii import assert_no_pii_in_mapping
@@ -395,6 +396,7 @@ def _build_alerts(
     historico: HistoricoClimaticoMunicipal,
     culturas_disp: tuple[str, ...],
     deeplinks: dict[str, str],
+    sisser_resumos: tuple[SisserResumoCultura, ...] = (),
 ) -> list[AlertaRaioX]:
     alertas: list[AlertaRaioX] = []
 
@@ -711,6 +713,68 @@ def _build_alerts(
                     f"{format_brl(gs.beneficio_valor_brl)}).{complemento}"
                 ),
                 provisional=gs.provisional,
+                deeplink=deeplinks["credito-safra"],
+            )
+        )
+
+    sicor_ref = credito.referencia_sicor
+    if sicor_ref is not None:
+        partes_sicor: list[str] = []
+        taxa_s = sicor_ref.taxa_praticada
+        if taxa_s is not None and taxa_s.p50_pct is not None:
+            diff_txt = ""
+            if credito.diferenca_p50_vs_teto_pp is not None:
+                sinal = "+" if credito.diferenca_p50_vs_teto_pp > ZERO else ""
+                diff_txt = (
+                    f" ({sinal}{_fmt_pct_br(credito.diferenca_p50_vs_teto_pp)} p.p. vs. teto)"
+                )
+            partes_sicor.append(
+                f"Taxa P50 {_fmt_pct_br(taxa_s.p50_pct)}% a.a. ({taxa_s.n_operacoes} ops){diff_txt}"
+            )
+        if sicor_ref.instituicoes_ativas:
+            escopo = "município" if sicor_ref.nivel_geografico_ifs == "municipio" else muni.uf
+            top_if_txt = ", ".join(
+                f"{inst.nome} ({_fmt_pct_br(inst.participacao_ops_pct)}%)"
+                for inst in sicor_ref.instituicoes_ativas[:3]
+            )
+            partes_sicor.append(f"IFs ativas ({escopo}): {top_if_txt}")
+        if sicor_ref.proagro_resumo:
+            p0 = sicor_ref.proagro_resumo[0]
+            sin_adic = p0.sinistralidade_sobre_adicional_pct
+            sin_p = (
+                f", sinistralidade s/ adicional {_fmt_pct_br(sin_adic)}%"
+                if sin_adic is not None
+                else ""
+            )
+            partes_sicor.append(
+                f"PROAGRO {p0.cultura}/{p0.modalidade}: {p0.n_operacoes} ops{sin_p}"
+            )
+        if partes_sicor:
+            alertas.append(
+                AlertaRaioX(
+                    severidade="info",
+                    modulo="credito-safra",
+                    titulo=f"SICOR {sicor_ref.safra_credito}: crédito e risco ({muni.uf})",
+                    detalhe=". ".join(partes_sicor) + ".",
+                    deeplink=deeplinks["credito-safra"],
+                )
+            )
+
+    if sisser_resumos and payload.cultura_principal is not None:
+        s0 = max(sisser_resumos, key=lambda item: item.apolices_count)
+        partes_s: list[str] = [f"{s0.apolices_count} apólices ({s0.cultura})"]
+        if s0.premio_medio_ha_brl is not None:
+            partes_s.append(f"prêmio médio {format_brl(s0.premio_medio_ha_brl)}/ha")
+        if s0.subvencao_media_pct is not None:
+            partes_s.append(f"subvenção média {_fmt_pct_br(s0.subvencao_media_pct)}%")
+        if s0.sinistralidade_pct is not None:
+            partes_s.append(f"sinistralidade {_fmt_pct_br(s0.sinistralidade_pct)}%")
+        alertas.append(
+            AlertaRaioX(
+                severidade="info",
+                modulo="credito-safra",
+                titulo=f"SISSER/PSR: seguro rural empírico ({s0.cultura})",
+                detalhe=f"Histórico municipal em {muni.name}/{muni.uf}: {', '.join(partes_s)}.",
                 deeplink=deeplinks["credito-safra"],
             )
         )
@@ -1345,6 +1409,8 @@ def calcular_raio_x(
     zarc_fetcher: Callable[[str], bytes] | None = None,
     atlas_live_path: Path | None = None,
     http_opener: HttpOpener | None = None,
+    sicor_local_dir: Path | None = None,
+    sisser_local_dir: Path | None = None,
 ) -> RaioXResult:
     """Executa o diagnóstico unificado Raio-X orquestrando os 5 motores base + v2 opcional.
 
@@ -1405,8 +1471,10 @@ def calcular_raio_x(
             possui_caf_ativo=possui_caf_ativo,
             possui_car_validado=payload.possui_car_validado,
             cultura_garantia_safra=payload.cultura_principal,
+            cultura_credito=payload.cultura_principal,
         ),
         params=resolved_params,
+        sicor_local_dir=sicor_local_dir,
     )
 
     # 5) ZARC & Risco Climático Municipal (offline=True restringe download de shards ZARC)
@@ -1462,6 +1530,19 @@ def calcular_raio_x(
     )
     atlas_risco_deeplink = gerar_deeplink_atlas_risco(muni.code_muni)
 
+    sisser_resumos: list[SisserResumoCultura] = []
+    if payload.cultura_principal is not None and (
+        credito_res.referencia_sicor is not None or sisser_local_dir is not None
+    ):
+        try:
+            _, sisser_resumos = get_sisser_municipio(
+                muni.code_muni,
+                cultura=payload.cultura_principal,
+                local_dir=sisser_local_dir,
+            )
+        except FileNotFoundError:
+            sisser_resumos = []
+
     alertas_priorizados = _build_alerts(
         payload=payload,
         muni=muni,
@@ -1474,6 +1555,7 @@ def calcular_raio_x(
         historico=historico,
         culturas_disp=culturas_disp,
         deeplinks=deeplinks,
+        sisser_resumos=tuple(sisser_resumos),
     )
 
     oportunidades_v2, alertas_v2, links_v2 = _build_v2_opportunities(
