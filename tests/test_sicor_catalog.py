@@ -501,3 +501,28 @@ def test_wbs_14_7_catalog_hardening(tmp_path: Path) -> None:
     assert p0.cobertura_deferida_brl is None
     assert p0.sinistralidade_sobre_adicional_pct is None
     assert p0.taxa_sinistro_custeio_pct is None
+
+    # 9. Valor negativo em cob é rejeitado (ge=0)
+    neg_cob_payload = {
+        "ifs": {},
+        "juros_uf": {},
+        "ifs_uf": {},
+        "ifs_muni": {},
+        "proagro_uf": {
+            "MT": [
+                {
+                    "c": "milho",
+                    "m": "proagro_mais",
+                    "n": 15,
+                    "enq": "150000.00",
+                    "adic": "7500.00",
+                    "cop": 10,
+                    "fcop": "66.67",
+                    "cob": "-1.00",
+                }
+            ]
+        },
+    }
+    neg_dir, _, _ = _make_snapshot(tmp_path / "neg_cob", neg_cob_payload)
+    with pytest.raises(ValidationError):
+        get_sicor_municipio("5107925", cultura="milho", local_dir=neg_dir)

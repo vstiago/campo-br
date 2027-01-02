@@ -1239,6 +1239,7 @@ def _accumulate_operacoes_reader(
     cop_set: set[tuple[str, str]],
     sumula_map: dict[tuple[str, str], Decimal],
     proagro_seen_ops: set[tuple[str, str]] | None = None,
+    credito_seen_ops: set[tuple[str, str]] | None = None,
 ) -> None:
     header_map = _map_headers(
         reader.fieldnames,
@@ -1309,10 +1310,23 @@ def _accumulate_operacoes_reader(
 
         # --- Salvaguarda 1 & 2: Recorte safra crédito + exclusão renegociações ---
         if in_credito:
-            is_reneg = (ref_bacen in reneg_refs if ref_bacen else False) or _is_truthy_flag(
-                clean.get("reneg_flag")
+            dup_credito = False
+            if op_key is not None and credito_seen_ops is not None:
+                if op_key in credito_seen_ops:
+                    dup_credito = True
+                else:
+                    credito_seen_ops.add(op_key)
+            is_reneg = (
+                False
+                if dup_credito
+                else (
+                    (ref_bacen in reneg_refs if ref_bacen else False)
+                    or _is_truthy_flag(clean.get("reneg_flag"))
+                )
             )
-            if is_reneg:
+            if dup_credito:
+                pass
+            elif is_reneg:
                 state.reneg_excluded += 1
             else:
                 state.ops_credito += 1
@@ -1702,6 +1716,7 @@ def aggregate_sicor_files(
     sumula_map = _load_sumula_map(sumula_csv) if sumula_csv else {}
 
     proagro_seen_ops: set[tuple[str, str]] = set()
+    credito_seen_ops: set[tuple[str, str]] = set()
     state = _AggregationState()
     try:
         for op_path in operacao_files:
@@ -1719,6 +1734,7 @@ def aggregate_sicor_files(
                     cop_set=cop_set,
                     sumula_map=sumula_map,
                     proagro_seen_ops=proagro_seen_ops,
+                    credito_seen_ops=credito_seen_ops,
                 )
     finally:
         # Limpeza imediata de todos os mapas efêmeros com REF_BACEN / NU_ORDEM / CNPJ_IF.
@@ -1728,6 +1744,7 @@ def aggregate_sicor_files(
         cop_set.clear()
         sumula_map.clear()
         proagro_seen_ops.clear()
+        credito_seen_ops.clear()
         domains.clear()
 
     payload, uncompressed, compressed, compaction_notes = _compact_state_to_payload(state)

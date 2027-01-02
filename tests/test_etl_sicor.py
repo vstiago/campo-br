@@ -983,3 +983,61 @@ def test_etl_to_catalog_roundtrip_proagro_cop_suppression(tmp_path: Path) -> Non
     assert milho.cobertura_deferida_brl == Decimal("0.00")
     assert milho.sinistralidade_sobre_adicional_pct == Decimal("0.00")
     assert milho.taxa_sinistro_custeio_pct == Decimal("0.00")
+
+
+def test_wbs_14_10_bounded_eof_and_credito_dedup(tmp_path: Path) -> None:
+    import io
+
+    from scripts.etl_sicor import _BoundedPrefixBinaryReader
+
+    # 1. read(-1) exatamente no EOF em max_bytes passa sem erro
+    inner_exact = io.BytesIO(b"4567890")  # 3 + 7 = 10 == max_bytes
+    exact_reader = _BoundedPrefixBinaryReader(
+        inner_exact, b"123", max_bytes=10, close_callback=lambda: None
+    )
+    assert exact_reader.read(-1) == b"1234567890"
+
+    # 2. Deduplicação cross-file de in_credito (operação repetida e renegociação repetida)
+    emp_csv = _write_plain_csv(
+        tmp_path / "Empreendimento.csv",
+        "#CODIGO;FINALIDADE;ATIVIDADE;PRODUTO",
+        ["1;Custeio;Agrícola;Soja"],
+    )
+    enc_csv = _write_plain_csv(
+        tmp_path / "TipoEncargoFinanceiro.csv",
+        "#CODIGO;DESCRICAO",
+        ["1;Taxa pré-fixada"],
+    )
+    reneg_csv = _write_plain_csv(tmp_path / "reneg.csv", "REF_BACEN", ["9000"])
+    rows_a = [
+        f"{i:06d};1;2025-10-01;MT;11111111000101;0001;1;10000,00;5,00;1;N" for i in range(1, 11)
+    ]
+    rows_a.append("009000;1;2025-10-01;MT;11111111000101;0001;1;10000,00;5,00;1;N")
+    # Arquivo B sobrepõe 5 operações válidas + a mesma renegociação (com zeros omitidos)
+    rows_b = [f"{i};1;2025-10-01;MT;11111111000101;0001;1;10000,00;5,00;1;N" for i in range(1, 6)]
+    rows_b.append("9000;1;2025-10-01;MT;11111111000101;0001;1;10000,00;5,00;1;N")
+    rows_b.append("000011;1;2025-10-01;MT;11111111000101;0001;1;10000,00;5,00;1;N")
+
+    op_a = _write_plain_csv(
+        tmp_path / "op_a.csv",
+        "REF_BACEN;NU_ORDEM;DT_EMISSAO;SG_UF;CNPJ_IF;CD_PROGRAMA;"
+        "CD_EMPREENDIMENTO;VL_PARC_CREDITO;VL_JUROS;CD_TIPO_ENCARG_FINANC;IN_RENEGOCIACAO",
+        rows_a,
+    )
+    op_b = _write_plain_csv(
+        tmp_path / "op_b.csv",
+        "REF_BACEN;NU_ORDEM;DT_EMISSAO;SG_UF;CNPJ_IF;CD_PROGRAMA;"
+        "CD_EMPREENDIMENTO;VL_PARC_CREDITO;VL_JUROS;CD_TIPO_ENCARG_FINANC;IN_RENEGOCIACAO",
+        rows_b,
+    )
+    payload, _, _, stats = aggregate_sicor_files(
+        operacao_files=[op_a, op_b],
+        safra_credito="2025/2026",
+        renegociacao_csv=reneg_csv,
+        empreendimento_csv=emp_csv,
+        tipo_encargo_csv=enc_csv,
+    )
+    assert stats["ops_credito"] == 11
+    assert stats["reneg_excluded"] == 1
+    assert payload["juros_uf"]["MT"]["pronaf"]["custeio"]["n"] == 11
+    assert payload["juros_uf"]["MT"]["pronaf"]["custeio"]["vol"] == "110000.00"
