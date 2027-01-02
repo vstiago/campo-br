@@ -17,6 +17,7 @@ from pydantic import ValidationError
 
 from campo_br import __version__
 from campo_br.catalog.cultivares import consultar_cultivares
+from campo_br.catalog.sicor import SICOR_AVISO_PADRAO, get_sicor_municipio
 from campo_br.catalog.sisser import get_sisser_municipio
 from campo_br.catalog.vtn import VTN_AVISO_PADRAO, get_vtn_manifest, get_vtn_municipio
 from campo_br.catalog.zarc import (
@@ -3661,6 +3662,13 @@ def cmd_dados_status(
             f"municípios={sisser['municipios_count']} | "
             f"séries={sisser['series_count']} | {sisser['size_bytes']} bytes"
         )
+        sicor = status["sicor"]
+        click.echo(
+            f"SICOR/PROAGRO (BCB): status={sicor['status']} | "
+            f"safra={sicor['safra_credito']} | UFs={sicor['ufs_count']} | "
+            f"municípios={sicor['municipios_count']} | "
+            f"PROAGRO={sicor['proagro_series_count']} | {sicor['size_bytes']} bytes"
+        )
         cult = status["cultivares"]
         click.echo(
             f"Cultivares SISZARC (MAPA): status={cult['status']} | "
@@ -3668,6 +3676,94 @@ def cmd_dados_status(
             f"cultivares={cult['cultivares_count']} | {cult['size_bytes']} bytes"
         )
         click.echo(f"\nAviso: {status['aviso_legal']}")
+
+    _run_safe(_exec)
+
+
+@grp_dados.command("sicor", help="Consulta resumo agregado SICOR/PROAGRO (BCB, Zero-PII).")
+@click.option("--municipio", required=True, type=str, help="Código IBGE municipal (7 dígitos).")
+@click.option(
+    "--programa",
+    default=None,
+    type=click.Choice(["pronaf", "pronamp", "empresarial"], case_sensitive=False),
+    help="Linha opcional do Plano Safra.",
+)
+@click.option(
+    "--finalidade",
+    default="custeio",
+    type=click.Choice(["custeio", "investimento", "comercializacao"], case_sensitive=False),
+    help="Finalidade da operação de crédito.",
+)
+@click.option("--cultura", default=None, type=str, help="Filtro opcional por cultura PROAGRO.")
+@click.option("--json", "as_json", is_flag=True, help="Emite saída JSON exata.")
+def cmd_dados_sicor(
+    municipio: str,
+    programa: str | None,
+    finalidade: str,
+    cultura: str | None,
+    as_json: bool,
+) -> None:
+    def _exec() -> None:
+        _reject_control_chars(cultura, "cultura")
+        manifest, ctx = get_sicor_municipio(
+            municipio,
+            programa=programa,
+            finalidade=finalidade,
+            cultura=cultura,
+        )
+        payload: dict[str, Any] = {
+            "status": manifest.status,
+            "gerado_em": manifest.gerado_em,
+            "fonte": manifest.fonte,
+            "safra_credito": manifest.safra_credito,
+            "safras_proagro": list(manifest.safras_proagro),
+            "contexto": ctx.model_dump(mode="json") if ctx is not None else None,
+            "aviso_sicor": SICOR_AVISO_PADRAO,
+            "aviso_legal": AVISO_LEGAL_CAMPO,
+        }
+        if as_json:
+            _emit_json(payload)
+            return
+        if manifest.status != "ok":
+            click.echo(
+                "Resumo agregado SICOR/PROAGRO aguardando coleta anual dos microdados do BCB "
+                f"(status={manifest.status})."
+            )
+            click.echo(f"\nAviso SICOR: {SICOR_AVISO_PADRAO}")
+            click.echo(f"Aviso: {AVISO_LEGAL_CAMPO}")
+            return
+        if ctx is None:
+            click.echo(f"Sem registros agregados SICOR/PROAGRO para o município IBGE {municipio}.")
+            return
+        click.echo(
+            f"SICOR/PROAGRO - {ctx.municipio}/{ctx.uf} (IBGE {ctx.codigo_ibge}) | "
+            f"safra {ctx.safra_credito} | {ctx.programa}/{ctx.finalidade}"
+        )
+        if ctx.taxa_praticada is not None:
+            t = ctx.taxa_praticada
+            p50 = f"{_fmt_pct_br_cli(t.p50_pct)}% a.a." if t.p50_pct is not None else "n/d"
+            click.echo(f"  Taxa P50 ({ctx.uf}): {p50} ({t.n_operacoes} ops)")
+        if ctx.instituicoes_ativas:
+            click.echo(f"  Instituições ativas ({ctx.nivel_geografico_ifs}, {ctx.escopo_ifs}):")
+            for inst in ctx.instituicoes_ativas[:5]:
+                click.echo(
+                    f"    - {inst.nome}: {inst.operacoes_count} ops "
+                    f"({_fmt_pct_br_cli(inst.participacao_ops_pct)}%)"
+                )
+        if ctx.proagro_resumo:
+            click.echo(f"  PROAGRO ({', '.join(ctx.safras_proagro)}):")
+            for pr in ctx.proagro_resumo:
+                sin = (
+                    f"{_fmt_pct_br_cli(pr.sinistralidade_sobre_adicional_pct)}%"
+                    if pr.sinistralidade_sobre_adicional_pct is not None
+                    else "n/d"
+                )
+                click.echo(
+                    f"    - {pr.cultura} ({pr.modalidade}): {pr.n_operacoes} ops | "
+                    f"COPs={pr.cops_count} | sinistralidade s/ adicional={sin}"
+                )
+        click.echo(f"\nAviso SICOR: {SICOR_AVISO_PADRAO}")
+        click.echo(f"Aviso: {AVISO_LEGAL_CAMPO}")
 
     _run_safe(_exec)
 
