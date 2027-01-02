@@ -251,3 +251,53 @@ def test_no_network_cli_and_committed_manifest_integrity(tmp_path: Path) -> None
     )
     assert (web_dir / ANEEL_MANIFEST_FILENAME).exists()
     assert (web_dir / ANEEL_FILENAME).exists()
+
+
+def test_a4_class_ranking_and_1n_rural_uc_priority(tmp_path: Path) -> None:
+    # 1. A4 Verde FP: "Serviço Público" antes de "Não se aplica" e "Rural" -> "Rural" vence!
+    rows_order_a = [
+        "DIST-A;11111111000101;REH 1/2026;2026-01-01;2026-12-31;"
+        "Tarifa de Aplicação;B2;Convencional;Rural;Rural;Não se aplica;"
+        "Não se aplica;MWh;Não se aplica;400,00;200,00",
+        "DIST-A;11111111000101;REH 1/2026;2026-01-01;2026-12-31;"
+        "Tarifa de Aplicação;A4;Verde;Serviço Público;Não se aplica;Não se aplica;"
+        "Fora ponta;MWh;Não se aplica;900,00;900,00",
+        "DIST-A;11111111000101;REH 1/2026;2026-01-01;2026-12-31;"
+        "Tarifa de Aplicação;A4;Verde;Não se aplica;Não se aplica;Não se aplica;"
+        "Fora ponta;MWh;Não se aplica;300,00;200,00",
+        "DIST-A;11111111000101;REH 1/2026;2026-01-01;2026-12-31;"
+        "Tarifa de Aplicação;A4;Verde;Rural;Rural;Não se aplica;"
+        "Fora ponta;MWh;Não se aplica;150,00;250,00",
+        # DIST-B: apenas A4 de classe não elegível (Serviço Público) -> omite a4_fp
+        "DIST-B;22222222000102;REH 2/2026;2026-01-01;2026-12-31;"
+        "Tarifa de Aplicação;B2;Convencional;Rural;Rural;Não se aplica;"
+        "Não se aplica;MWh;Não se aplica;350,00;250,00",
+        "DIST-B;22222222000102;REH 2/2026;2026-01-01;2026-12-31;"
+        "Tarifa de Aplicação;A4;Verde;Serviço Público;Água, esgoto e saneamento;Não se aplica;"
+        "Fora ponta;MWh;Não se aplica;800,00;800,00",
+    ]
+    tarifas_a = _write_csv(tmp_path / "t_a.csv", _tarifa_header(), rows_order_a)
+    tarifas_b = _write_csv(tmp_path / "t_b.csv", _tarifa_header(), list(reversed(rows_order_a)))
+
+    # 2. 1:N ordering: DIST-A (0 rural, 50000 total) vs DIST-B (1000 rural, 1200 total)
+    indger = _write_csv(
+        tmp_path / "indger_prio.csv",
+        "NumCNPJ;SigAgente;NomAgente;NomTipoOutorga;CodMunicipioIBGE;QtdUCAtivo;QtdUCAtivoRural",
+        [
+            "11111111000101;DIST-A;Dist A;Concessionária;3106200;50000;0",
+            "22222222000102;DIST-B;Dist B;Permissionária;3106200;1200;1000",
+        ],
+    )
+    pa, _, _, _ = aggregate_aneel_files(
+        tarifas_csv=tarifas_a, indger_csv=indger, data_referencia=date(2026, 6, 1)
+    )
+    pb, _, _, _ = aggregate_aneel_files(
+        tarifas_csv=tarifas_b, indger_csv=indger, data_referencia=date(2026, 6, 1)
+    )
+    assert pa == pb
+    assert pa["dists"]["1"]["s"] == "DIST-A"
+    assert pa["dists"]["1"]["a4_fp"] == "0.4000"  # Rural/Rural venceu!
+    assert pa["dists"]["2"]["s"] == "DIST-B"
+    assert "a4_fp" not in pa["dists"]["2"]
+    # DIST-B (id=2, 1000 UCs rurais) vence DIST-A (id=1, 0 UCs rurais / 50000 totais)
+    assert pa["muni"]["3106200"] == [2, 1]
