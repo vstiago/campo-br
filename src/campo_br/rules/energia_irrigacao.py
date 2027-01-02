@@ -14,7 +14,13 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 from fractions import Fraction
+from pathlib import Path
 
+from campo_br.catalog.aneel import (
+    ANEEL_AVISO_PADRAO,
+    AneelContextoMunicipio,
+    get_aneel_municipio,
+)
 from campo_br.core.citations import LegalCitation
 from campo_br.core.money import CEM, ZERO
 from campo_br.models.energia_irrigacao import (
@@ -208,6 +214,7 @@ def calcular_energia_irrigacao(
     entrada: EnergiaIrrigacaoInput,
     *,
     data_referencia: str | date | None = None,
+    aneel_local_dir: Path | None = None,
 ) -> EnergiaIrrigacaoResult:
     """Calcula consumo, economia TUSD+TE, payback simples e checklist regulatório."""
     ref = data_referencia if data_referencia is not None else entrada.competencia
@@ -242,12 +249,37 @@ def calcular_energia_irrigacao(
     consumo_ben_f = pot_ele_f * horas_aplicadas_f * dias_f
     consumo_fora_f = consumo_total_f - consumo_ben_f
 
-    usou_tarifa_ref = entrada.tarifa_brl_kwh is None
-    tarifa_dec = (
-        ep.tarifa_referencia_default_brl_kwh
-        if entrada.tarifa_brl_kwh is None
-        else entrada.tarifa_brl_kwh
-    )
+    referencia_aneel: AneelContextoMunicipio | None = None
+    if entrada.code_muni is not None:
+        try:
+            _, referencia_aneel = get_aneel_municipio(
+                entrada.code_muni,
+                distribuidora=entrada.distribuidora_sigla,
+                local_dir=aneel_local_dir,
+            )
+        except FileNotFoundError:
+            referencia_aneel = None
+
+    usou_tarifa_ref = False
+    usou_tarifa_aneel = False
+    aneel_fallback_a4_para_b2 = False
+    if entrada.tarifa_brl_kwh is not None:
+        tarifa_dec = entrada.tarifa_brl_kwh
+    elif referencia_aneel is not None:
+        dist = referencia_aneel.distribuidora_principal
+        if entrada.grupo_tarifario == "grupo_a":
+            if dist.a4_verde_fp_brl_kwh is not None:
+                tarifa_dec = dist.a4_verde_fp_brl_kwh
+            else:
+                tarifa_dec = dist.b2_brl_kwh
+                aneel_fallback_a4_para_b2 = True
+        else:
+            tarifa_dec = dist.b2_brl_kwh
+        usou_tarifa_aneel = True
+    else:
+        tarifa_dec = ep.tarifa_referencia_default_brl_kwh
+        usou_tarifa_ref = True
+
     tarifa_f = _to_fraction(tarifa_dec)
     desc_frac_f = _to_fraction(desconto_pct) / _to_fraction(CEM)
 
@@ -265,6 +297,30 @@ def calcular_energia_irrigacao(
             f"Foi utilizada a tarifa mediana ilustrativa de R$ {_fmt_ptbr(tarifa_dec)}/kWh "
             "(editável). Informe a tarifa cheia da sua distribuidora para estimativa personalizada."
         )
+    if referencia_aneel is not None:
+        dist = referencia_aneel.distribuidora_principal
+        reh_txt = f" ({dist.reh})" if dist.reh else ""
+        if usou_tarifa_aneel:
+            mod_lbl = (
+                "A4 Verde Fora Ponta"
+                if entrada.grupo_tarifario == "grupo_a" and not aneel_fallback_a4_para_b2
+                else "B2 Rural Convencional"
+            )
+            fb_txt = (
+                " (sem A4 Verde Fora Ponta homologada; aplicado fallback B2 Rural)"
+                if aneel_fallback_a4_para_b2
+                else ""
+            )
+            alertas.append(
+                f"Tarifa homologada ANEEL {dist.sigla}{reh_txt} — {mod_lbl}: "
+                f"R$ {_fmt_ptbr(tarifa_dec)}/kWh (vigência {dist.vigencia_inicio}){fb_txt}."
+            )
+        else:
+            alertas.append(
+                f"Tarifa manual informada prevaleceu sobre a referência ANEEL {dist.sigla}"
+                f"{reh_txt} (B2 Rural: R$ {_fmt_ptbr(dist.b2_brl_kwh)}/kWh)."
+            )
+        alertas.append(ANEEL_AVISO_PADRAO)
     if teto_excedido:
         assert entrada.horas_diarias_beneficio is not None
         sol_txt = _fmt_horas_exact(entrada.horas_diarias_beneficio)
@@ -356,6 +412,7 @@ def calcular_energia_irrigacao(
         nota_formula=nota_formula,
         nota_extincao_b2_rural=ep.nota_extincao_b2_rural,
         checklist_enquadramento=_build_checklist(entrada, ep),
+        referencia_aneel=referencia_aneel,
         alertas=alertas,
         citacoes=_build_citations(ep),
         aviso_legal=AVISO_LEGAL_ENERGIA_IRRIGACAO,

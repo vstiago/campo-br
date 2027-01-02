@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -219,3 +220,183 @@ def test_validacoes_estritas_e_sem_float() -> None:
     ):
         with pytest.raises(ValidationError):
             EnergiaIrrigacaoInput.model_validate(bad)
+
+
+def test_energia_irrigacao_aneel_precedencia_e_validacoes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import gzip
+    import hashlib
+    import json
+
+    from campo_br.catalog.aneel import ANEEL_DATA_FILENAME, ANEEL_MANIFEST_FILENAME
+
+    # Rejeição de caracteres de controle (\n, \t, \r, \x00) e max_length=60
+    for bad_dist in ("CEMIG\x00", "CEMIG\n", "COOP\t", "A\rB", "D" * 61):
+        with pytest.raises(ValidationError):
+            EnergiaIrrigacaoInput.model_validate(
+                {
+                    "potencia_valor": "10",
+                    "horas_diarias_totais": "8",
+                    "distribuidora_sigla": bad_dist,
+                }
+            )
+
+    aneel_dir = tmp_path / "aneel"
+    aneel_dir.mkdir()
+    payload = {
+        "dists": {
+            "1": {
+                "s": "CEMIG-D",
+                "n": "CEMIG Distribuição",
+                "t": "concessionaria",
+                "reh": "REH 200/2026",
+                "vi": "2026-05-28",
+                "b2_tusd": "0.4123",
+                "b2_te": "0.2891",
+                "b2": "0.7014",
+                "a4_fp": "0.4510",
+            },
+            "2": {
+                "s": "COOP-A",
+                "n": "Cooperativa Alpha",
+                "t": "permissionaria",
+                "vi": "2026-01-01",
+                "b2_tusd": "0.3000",
+                "b2_te": "0.2000",
+                "b2": "0.5000",
+            },
+        },
+        "muni": {"3106200": [1, 2]},
+    }
+    uncomp = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode(
+        "utf-8"
+    )
+    comp = gzip.compress(uncomp, compresslevel=9, mtime=0)
+    (aneel_dir / ANEEL_DATA_FILENAME).write_bytes(comp)
+    (aneel_dir / ANEEL_MANIFEST_FILENAME).write_text(
+        json.dumps(
+            {
+                "schema_version": "campo-br-aneel-v1",
+                "status": "ok",
+                "gerado_em": "2027-01-02T12:00:00-03:00",
+                "data_referencia": "2027-01-02",
+                "fonte": "ANEEL — Tarifas Homologadas e INDGER (Dados Abertos)",
+                "license": "Dados Abertos ANEEL (Lei 12.527/2011)",
+                "source_url": (
+                    "https://dadosabertos.aneel.gov.br/dataset/"
+                    "tarifas-distribuidoras-energia-eletrica"
+                ),
+                "filename": ANEEL_DATA_FILENAME,
+                "sha256": hashlib.sha256(comp).hexdigest().lower(),
+                "size_bytes": len(comp),
+                "uncompressed_size_bytes": len(uncomp),
+                "distribuidoras_count": 2,
+                "municipios_count": 1,
+                "embedded_in_wheel": True,
+                "notas": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    # 1. Precedência manual > ANEEL (mantém referencia_aneel anexada para transparência)
+    res_manual = calcular_energia_irrigacao(
+        EnergiaIrrigacaoInput(
+            potencia_valor=Decimal("10"),
+            horas_diarias_totais=Decimal("8"),
+            tarifa_brl_kwh=Decimal("0.9500"),
+            code_muni=3106200,
+        ),
+        aneel_local_dir=aneel_dir,
+    )
+    assert res_manual.tarifa_brl_kwh == Decimal("0.9500")
+    assert res_manual.usou_tarifa_referencia is False
+    assert res_manual.referencia_aneel is not None
+    assert any("Tarifa manual informada prevaleceu" in a for a in res_manual.alertas)
+
+    # 2. Grupo B usa B2 Rural ANEEL (0.7014)
+    res_b2 = calcular_energia_irrigacao(
+        EnergiaIrrigacaoInput(
+            potencia_valor=Decimal("10"),
+            horas_diarias_totais=Decimal("8"),
+            grupo_tarifario="grupo_b",
+            code_muni=3106200,
+        ),
+        aneel_local_dir=aneel_dir,
+    )
+    assert res_b2.tarifa_brl_kwh == Decimal("0.7014")
+    assert res_b2.usou_tarifa_referencia is False
+    assert any("CEMIG-D" in a and "B2 Rural Convencional" in a for a in res_b2.alertas)
+
+    # 3. Grupo A usa A4 Verde Fora Ponta ANEEL (0.4510)
+    res_a4 = calcular_energia_irrigacao(
+        EnergiaIrrigacaoInput(
+            potencia_valor=Decimal("10"),
+            horas_diarias_totais=Decimal("8"),
+            grupo_tarifario="grupo_a",
+            code_muni=3106200,
+        ),
+        aneel_local_dir=aneel_dir,
+    )
+    assert res_a4.tarifa_brl_kwh == Decimal("0.4510")
+    assert any("A4 Verde Fora Ponta" in a for a in res_a4.alertas)
+
+    # 4. Grupo A sem A4 homologada (COOP-A) faz fallback para B2 Rural (0.5000)
+    res_a4_fb = calcular_energia_irrigacao(
+        EnergiaIrrigacaoInput(
+            potencia_valor=Decimal("10"),
+            horas_diarias_totais=Decimal("8"),
+            grupo_tarifario="grupo_a",
+            code_muni=3106200,
+            distribuidora_sigla="COOP-A",
+        ),
+        aneel_local_dir=aneel_dir,
+    )
+    assert res_a4_fb.tarifa_brl_kwh == Decimal("0.5000")
+    assert any("fallback B2 Rural" in a for a in res_a4_fb.alertas)
+
+    # 5. Sem dado ANEEL (município ausente) cai no default TOML
+    res_toml = calcular_energia_irrigacao(
+        EnergiaIrrigacaoInput(
+            potencia_valor=Decimal("10"),
+            horas_diarias_totais=Decimal("8"),
+            code_muni=3550308,
+        ),
+        aneel_local_dir=aneel_dir,
+    )
+    assert res_toml.usou_tarifa_referencia is True
+    assert res_toml.referencia_aneel is None
+
+    # 6. ValueError (symlink / SHA-256 inválido) propaga fail-closed
+    bad_dir = tmp_path / "aneel_bad"
+    bad_dir.mkdir()
+    (bad_dir / ANEEL_MANIFEST_FILENAME).write_text(
+        (aneel_dir / ANEEL_MANIFEST_FILENAME).read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    (bad_dir / ANEEL_DATA_FILENAME).symlink_to(aneel_dir / ANEEL_DATA_FILENAME)
+    with pytest.raises(ValueError, match="Acesso seguro recusado"):
+        calcular_energia_irrigacao(
+            EnergiaIrrigacaoInput(
+                potencia_valor=Decimal("10"),
+                horas_diarias_totais=Decimal("8"),
+                code_muni=3106200,
+            ),
+            aneel_local_dir=bad_dir,
+        )
+
+    # 7. FileNotFoundError faz fallback gracioso para TOML default
+    def _raise_fnf(*_args: Any, **_kwargs: Any) -> Any:
+        raise FileNotFoundError("ausente")
+
+    monkeypatch.setattr("campo_br.rules.energia_irrigacao.get_aneel_municipio", _raise_fnf)
+    res_fnf = calcular_energia_irrigacao(
+        EnergiaIrrigacaoInput(
+            potencia_valor=Decimal("10"),
+            horas_diarias_totais=Decimal("8"),
+            code_muni=3106200,
+        ),
+    )
+    assert res_fnf.usou_tarifa_referencia is True
+    assert res_fnf.referencia_aneel is None

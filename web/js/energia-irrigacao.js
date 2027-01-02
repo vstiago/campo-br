@@ -63,6 +63,8 @@ const ALLOWED_KEYS = new Set([
   "medicao_separada_ou_programada",
   "inclui_carregamento_bateria_bess",
   "competencia",
+  "code_muni",
+  "distribuidora_sigla",
 ]);
 
 function checkExtraKeys(obj) {
@@ -353,6 +355,32 @@ export function calcularEnergiaIrrigacao(input, paramsPayload, competenciaOverri
     ),
   };
 
+  if (input.code_muni !== undefined && input.code_muni !== null && input.code_muni !== "") {
+    if (typeof input.code_muni === "boolean") {
+      throw new Error("Código IBGE inválido: booleano não permitido.");
+    }
+    const rawMuni = String(input.code_muni).trim();
+    if (!/^[0-9]{7}$/.test(rawMuni)) {
+      throw new Error("Código IBGE inválido. Informe 7 dígitos.");
+    }
+  }
+  if (
+    input.distribuidora_sigla !== undefined &&
+    input.distribuidora_sigla !== null &&
+    input.distribuidora_sigla !== ""
+  ) {
+    if (typeof input.distribuidora_sigla !== "string") {
+      throw new Error("Campo 'distribuidora_sigla' exige texto.");
+    }
+    if (
+      input.distribuidora_sigla.length > 60 ||
+      // eslint-disable-next-line no-control-regex
+      /[\x00-\x1f\x7f]/.test(input.distribuidora_sigla)
+    ) {
+      throw new Error("Identificador de distribuidora inválido.");
+    }
+  }
+
   const ref = competenciaOverride || input.competencia || null;
   const params = selectParamsVersion(paramsPayload, ref);
   const ep = params.energia_irrigacao;
@@ -499,6 +527,7 @@ export function calcularEnergiaIrrigacao(input, paramsPayload, competenciaOverri
     nota_formula: notaFormula,
     nota_extincao_b2_rural: ep.nota_extincao_b2_rural,
     checklist_enquadramento: buildChecklist(flags, grupoTarifario, ep),
+    referencia_aneel: null,
     alertas,
     citacoes: buildCitations(ep),
     aviso_legal: AVISO_LEGAL_ENERGIA_IRRIGACAO,

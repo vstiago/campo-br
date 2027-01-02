@@ -5,11 +5,12 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import Field, StrictBool, StrictInt
+from pydantic import Field, StrictBool, StrictInt, field_validator
 
+from campo_br.catalog.aneel import AneelContextoMunicipio
 from campo_br.core.citations import LegalCitation
 from campo_br.models._base import StrictInputModel, StrictOutputModel
-from campo_br.models.terra_itr import StrictDecimalInput
+from campo_br.models.terra_itr import CodeMuniInput, StrictDecimalInput
 
 AVISO_LEGAL_ENERGIA_IRRIGACAO = (
     "Simulação informativa e educacional baseada na REN ANEEL nº 1.000/2021 (arts. 186 e 207), "
@@ -121,6 +122,29 @@ class EnergiaIrrigacaoInput(StrictInputModel):
         default=None,
         description="Versão normativa opcional ('2026-12' ou '2027-01').",
     )
+    code_muni: CodeMuniInput | None = Field(
+        default=None,
+        description=(
+            "Código IBGE municipal opcional (7 dígitos) para consultar tarifa rural "
+            "homologada ANEEL (B2 Rural / A4 Verde Fora Ponta)."
+        ),
+    )
+    distribuidora_sigla: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=60,
+        description=(
+            "Sigla, nome ou ID opcional da distribuidora para desempate em municípios "
+            "atendidos por mais de uma concessionária/permissionária (1:N)."
+        ),
+    )
+
+    @field_validator("distribuidora_sigla", mode="before")
+    @classmethod
+    def _reject_control_chars_distribuidora(cls, value: object) -> object:
+        if isinstance(value, str) and any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+            raise ValueError("Caracteres de controle não são permitidos na distribuidora.")
+        return value
 
 
 class ChecklistEnquadramentoItem(StrictOutputModel):
@@ -174,6 +198,7 @@ class EnergiaIrrigacaoResult(StrictOutputModel):
     nota_formula: str = Field(min_length=1)
     nota_extincao_b2_rural: str = Field(min_length=1)
     checklist_enquadramento: list[ChecklistEnquadramentoItem]
+    referencia_aneel: AneelContextoMunicipio | None = None
     alertas: list[str]
     citacoes: list[LegalCitation]
     aviso_legal: str = Field(min_length=1)
