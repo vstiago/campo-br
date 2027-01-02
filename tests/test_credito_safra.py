@@ -1520,7 +1520,7 @@ def test_wbs_14_8_credito_safra_polish_and_edge_cases(
 
     # 1. Rejeição de caracteres de controle e max_length=80 nas culturas
     for field_name in ("cultura_credito", "cultura_garantia_safra"):
-        for bad_val in ("soja\x00", "milho\n", "a" * 81):
+        for bad_val in ("soja\x00", "milho\n", "arroz\t", "trigo\r", "a" * 81):
             with pytest.raises(ValidationError):
                 CreditoSafraInput.model_validate(
                     {
@@ -1611,6 +1611,7 @@ def test_wbs_14_8_credito_safra_polish_and_edge_cases(
     assert res_cross.simulacao.linha_enquadramento == "pronamp"
     assert res_cross.enquadramento_plano_safra == "pronaf"
     assert res_cross.diferenca_p50_vs_teto_pp is None
+    assert not any("taxa P50 praticada" in a for a in res_cross.alertas)
 
     # 6. taxa_praticada sem p50_pct -> omite diferenca_p50_vs_teto_pp
     no_p50_dir = tmp_path / "sicor_nop50"

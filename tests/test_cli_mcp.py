@@ -2916,7 +2916,7 @@ def test_cli_dados_sicor_wbs_14_9_defense_in_depth(
         cli_main, ["dados", "sicor", "--municipio", "5107925", "--programa", "pronaf"]
     )
     assert res_edge.exit_code == 0, res_edge.output
-    assert "n/d" in res_edge.output
+    assert "Taxa P50 (MT): n/d" in res_edge.output
     assert "pós-fixado=20,00%" in res_edge.output
     assert "taxa zero=13,33%" in res_edge.output
     assert "sinistralidade s/ adicional=n/d" in res_edge.output
